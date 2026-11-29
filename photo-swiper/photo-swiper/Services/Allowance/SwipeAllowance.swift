@@ -3,7 +3,9 @@ import Foundation
 /// Free swipes, refilled over time like energy in a game.
 ///
 /// Every card decision spends one. Below the cap a refill timer runs: each `refillInterval` adds
-/// `refillAmount`, clamped to the cap, and the timer stops once the cap is reached. Nothing ticks in
+/// `refillAmount`, clamped to the cap, and the timer stops once the cap is reached. A balance over the
+/// cap (the cap was lowered, JUN-126) is never trimmed: it's spent down, and refills start below the cap.
+/// Nothing ticks in
 /// the background; `settle(at:)` works out what's owed from the stored anchor and the time it's given,
 /// so time away from the app is credited in full. Pure and clock-free, so tests pin it to fixed dates.
 /// The unlock bypasses all of this in `FeedViewModel`.
@@ -69,7 +71,8 @@ struct SwipeAllowance: Codable, Equatable, Sendable {
         let refills = Int(now.timeIntervalSince(start) / t.refillInterval)
         guard refills > 0 else { return false }
         let before = balance
-        balance = min(t.cap, balance + refills * t.refillAmount)
+        // Refills stop at the cap, but never take away swipes over a lowered one.
+        balance = max(balance, min(t.cap, balance + refills * t.refillAmount))
         // At the cap the timer stops; below it the next one starts where the last one ended.
         anchor = balance >= t.cap ? nil : start.addingTimeInterval(Double(refills) * t.refillInterval)
         return balance > before
@@ -85,10 +88,10 @@ struct SwipeAllowance: Codable, Equatable, Sendable {
     }
 
     /// Follows a change of tunables (Developer mode): credits refills owed under the old ones first,
-    /// then trims the balance to a lower cap, or starts the refill timer below a higher one.
+    /// then starts the refill timer below a higher cap. A lower cap keeps the balance as it is (nothing
+    /// is taken away, JUN-126) and stops the timer until the balance is spent below it.
     mutating func adjust(from old: Tunables, to new: Tunables, at now: Date) {
         settle(at: now, old)
-        balance = min(balance, new.cap)
         if balance >= new.cap {
             anchor = nil
         } else if anchor == nil {
@@ -96,10 +99,11 @@ struct SwipeAllowance: Codable, Equatable, Sendable {
         }
     }
 
-    /// Gives back a swipe (undo), up to the cap.
+    /// Gives back a swipe (undo), up to the cap. Over a lowered cap it gives the swipe back in full,
+    /// since the swipe it undoes was spent from the extra ones.
     mutating func refund(at now: Date, _ t: Tunables) {
         settle(at: now, t)
-        balance = min(t.cap, balance + 1)
+        balance = balance > t.cap ? balance + 1 : min(t.cap, balance + 1)
         if balance >= t.cap { anchor = nil }
     }
 }
