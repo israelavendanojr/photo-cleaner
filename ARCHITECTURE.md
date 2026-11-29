@@ -70,7 +70,7 @@ Shared helpers: ThumbnailPipeline.shared (PHCachingImageManager), DevMode.shared
 
 - Views never touch PhotoKit or SwiftData. Pixels go through `ItemImage` / `ThumbnailPipeline`, video through `VideoSource`, and a Live Photo's motion through `LivePhotoSource` (played by `LivePhotoPlayer`, a `PHLivePhotoView`).
 - Collaborators never call each other. Effects that span them are sequenced in `FeedViewModel`. `AdminController` changes the deck only through the view model's own intents.
-- Admin Tools are a tab (`AppTab.admin`, `AdminToolsView`) shown only while Developer mode is on; turning it off on that tab goes back to Feed. Settings keeps only the Developer mode switch and the version-row taps. Anything Admin Tools raise (upsell screens, the swipe wall, a test notification) comes up over the Admin tab and closes back to it; RootView presents the swipe wall over any tab.
+- Admin Tools are a tab (`AppTab.admin`, `AdminToolsView`) shown only while Developer mode is on, which is only ever possible in Debug builds and Release builds run from Xcode, never in TestFlight or the App Store (JUN-127); turning it off on that tab goes back to Feed. Settings keeps only the Developer mode switch and the version-row taps. Anything Admin Tools raise (upsell screens, the swipe wall, a test notification) comes up over the Admin tab and closes back to it; RootView presents the swipe wall over any tab.
 - Anything that touches the system sits behind a protocol, with a mock in `Services/Mock/` (`#if DEBUG`) or a fake in the tests (`AssetCatalog`, `Geocoding`).
 - Ranking and grouping stay pure and deterministic (ties broken by ID), so they can be tested with made-up features and vectors.
 
@@ -116,7 +116,7 @@ The models are versioned (`BristleSchemaV1`, `BristleSchemaV2`, `BristleSchemaV3
 ## Build variants
 
 - **Debug.** Launch arguments are documented on `launch()` in `photo_swiperApp.swift`. Mocks and `MockAssets.xcassets` are available. Developer mode is on.
-- **Release.** Mocks are compiled out. Developer mode exists only for TestFlight and Xcode installs (`DevMode`, via `AppTransaction`), never for App Store builds.
+- **Release.** Mocks are compiled out. Developer mode exists only when the build is run from Xcode (`DistributionEnvironment.xcode`, via `AppTransaction`). TestFlight and App Store builds never have it (JUN-127): the version-row taps do nothing, and a switch saved by an earlier Xcode install is ignored, along with every tuned value, the unlock override and "Simulate 100% complete". So TestFlight testers see exactly what App Store users see. Admin Tools' code still ships in Release.
 
 ## Safety properties
 
@@ -131,7 +131,7 @@ Every change must keep these. Each names what guards it; run the guard after tou
 | **Write-through persistence.** Every mutating `ProgressStoring` call is durable when it returns | `ProgressWritesTests`, `ProgressStoreTests` |
 | **Versioned schema.** Model changes go through `BristleSchema.swift` | `SchemaVersioningTests` (unversioned and V1 stores open as V2, V2 stores as V3), `FeatureIndexStoreTests` (older index layouts) |
 | **No new network use.** The only network calls go to Apple: iCloud downloads (display, the bin's edited copies, and an item the user shares), StoreKit, and `CLGeocoder` with a ~1 km cell's centre (`PlaceNamer.Cell`), never a photo's own coordinate. The privacy copy ("approximate locations") depends on it | `PlaceNamerTests`; `pre-pr` greps for `URLSession`, `CLGeocoder` and `import Network` |
-| **Mocks and debug switches stay in `#if DEBUG`.** Release never reads launch arguments or unlocks for free | `DevModeTests` for Developer mode; otherwise review (`pre-pr` checks the diff) |
+| **Mocks and debug switches stay in `#if DEBUG`.** Release never reads launch arguments or unlocks for free, and TestFlight and App Store builds never get Developer mode, by taps or a saved switch | `DevModeTests` for Developer mode (`testFlightNeverHasDeveloperMode`, `testFlightIgnoresTunedValuesAndTheUnlockOverride`, `productionNeverHasDeveloperMode`); otherwise review (`pre-pr` checks the diff) |
 
 ## Decisions worth knowing (lightweight ADRs)
 

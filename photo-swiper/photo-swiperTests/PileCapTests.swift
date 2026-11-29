@@ -321,7 +321,7 @@ struct PileCapTests {
     // MARK: Live limits
 
     @Test func theLimitFollowsTheFreeTierTunables() throws {
-        let devMode = DevMode(environment: .testFlight, defaults: freshDefaults())
+        let devMode = DevMode(environment: .xcode, defaults: freshDefaults())
         devMode.setEnabled(true)
         let tier = FreeTierTunables(defaults: freshDefaults(), devMode: devMode)
         let builder = MockFeedBuilder()

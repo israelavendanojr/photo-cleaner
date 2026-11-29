@@ -2,7 +2,8 @@ import Foundation
 import Observation
 import StoreKit
 
-/// Where this build was installed from. Decides whether Developer mode can exist at all.
+/// Where this build was installed from. Decides whether Developer mode can exist at all: only in builds
+/// from Xcode, so TestFlight testers see exactly what App Store users see (JUN-127).
 enum DistributionEnvironment: Sendable, Equatable {
     /// A debug build, from Xcode.
     case debug
@@ -13,7 +14,7 @@ enum DistributionEnvironment: Sendable, Equatable {
     /// The App Store, or anything that couldn't be determined.
     case production
 
-    var allowsDevMode: Bool { self != .production }
+    var allowsDevMode: Bool { self == .debug || self == .xcode }
 
     /// What a build assumes before `resolve()` answers: debug builds know at compile time,
     /// everything else starts as production.
@@ -53,9 +54,10 @@ extension DefaultsKey {
 
 /// Developer mode: Settings' Admin Tools section, the unlock override, and the free-tier tuning panel.
 ///
-/// Always available in debug builds, where it starts on. In TestFlight it's off until the version row
-/// in Settings is tapped `tapsToToggle` times. App Store builds never have it: the stored switch is
-/// ignored and the taps do nothing. Until `AppTransaction` answers, a release build counts as production.
+/// Always available in debug builds, where it starts on. In a release build run from Xcode it's off until
+/// the version row in Settings is tapped `tapsToToggle` times. TestFlight and App Store builds never have
+/// it: the stored switch (which survives installing TestFlight over an Xcode build) is ignored, and the
+/// taps do nothing. Until `AppTransaction` answers, a release build counts as production.
 @Observable
 @MainActor
 final class DevMode {
@@ -84,7 +86,7 @@ final class DevMode {
     /// This build may have Developer mode.
     var isAvailable: Bool { environment.allowsDevMode }
 
-    /// Developer mode is on. Never in production, whatever was saved.
+    /// Developer mode is on. Never in TestFlight or production, whatever was saved.
     var isEnabled: Bool { isAvailable && (stored ?? (environment == .debug)) }
 
     func setEnabled(_ enabled: Bool) {
@@ -94,7 +96,7 @@ final class DevMode {
     }
 
     /// A tap on Settings' version row. The last of `tapsToToggle` quick taps flips Developer mode
-    /// and returns what the toast says. Nil otherwise, and always in production.
+    /// and returns what the toast says. Nil otherwise, and always in TestFlight and production.
     func registerVersionTap(at now: Date = .now) -> String? {
         guard isAvailable else { return nil }
         if let lastTap, now.timeIntervalSince(lastTap) > Self.tapWindow { taps = 0 }

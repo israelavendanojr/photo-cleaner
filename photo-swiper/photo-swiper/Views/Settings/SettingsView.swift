@@ -10,7 +10,8 @@ import UIKit
 ///
 /// In Developer mode (`DevMode`) a Developer section holds its switch; Admin Tools themselves are the
 /// Admin tab (`AdminToolsView`). Tapping the version row `DevMode.tapsToToggle` times turns Developer
-/// mode on or off where the build allows it.
+/// mode on or off where the build allows it: debug builds and release builds run from Xcode. In
+/// TestFlight and App Store builds the taps do nothing.
 struct SettingsView: View {
     @Environment(FeedViewModel.self) private var vm
     @Environment(\.dismiss) private var dismiss
