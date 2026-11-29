@@ -138,6 +138,7 @@ Every change must keep these. Each names what guards it; run the guard after tou
 - **On-device only.** No accounts, analytics or crash SDKs. Apple is the only network peer (see Safety properties).
 - **Write-through persistence.** Every decision is durable when `decide` returns, so force-quitting never loses work.
 - **Pile, then confirm, then system prompt.** A swipe never deletes. That's the main safety property; keep it.
+- **Lowering a limit takes nothing away** (JUN-126). A lower swipe cap, from Developer mode or a tester upgrading from tuned values to the defaults, never trims the balance: `SwipeAllowance`'s refills, `adjust` and undo leave the extra swipes, which are spent down, and the refill timer starts once the balance is below the cap.
 - **Limited access is not deletion.** Under `.limited`, "not found" may mean "not selected", so nothing is settled as `gone`.
 - **Endless deck.** Pages are appended. Cards more than 30 behind (`keptBehind`) are trimmed, and their pending deletes carry on in the pile.
 - **Index is resumable by diff, not cursor.** A cancelled run loses nothing.
