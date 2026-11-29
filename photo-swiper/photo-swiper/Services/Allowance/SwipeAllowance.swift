@@ -4,10 +4,9 @@ import Foundation
 ///
 /// Every card decision spends one. Below the cap a refill timer runs: each `refillInterval` adds
 /// `refillAmount`, clamped to the cap, and the timer stops once the cap is reached. A balance over the
-/// cap (the cap was lowered, JUN-126) is never trimmed: it's spent down, and refills start below the cap.
-/// Nothing ticks in
-/// the background; `settle(at:)` works out what's owed from the stored anchor and the time it's given,
-/// so time away from the app is credited in full. Pure and clock-free, so tests pin it to fixed dates.
+/// cap (the cap was lowered, JUN-126) is never trimmed: it's spent down, and refills start below the
+/// cap. Nothing ticks in the background; `settle(at:)` works out what's owed from the stored anchor and
+/// the time it's given, so time away from the app is credited in full. Pure and clock-free, so tests pin it to fixed dates.
 /// The unlock bypasses all of this in `FeedViewModel`.
 struct SwipeAllowance: Codable, Equatable, Sendable {
     struct Tunables: Equatable, Sendable {
@@ -66,6 +65,11 @@ struct SwipeAllowance: Codable, Equatable, Sendable {
         // The clock went backwards (or was set back): grant nothing until it catches up.
         guard now >= lastSeen else { return false }
         lastSeen = now
+        // At or over the cap no timer runs, even one started under an older, higher cap (JUN-126).
+        if balance >= t.cap {
+            anchor = nil
+            return false
+        }
         guard let start = anchor else { return false }
         // Absolute intervals, so daylight saving changes neither shorten nor stretch a refill.
         let refills = Int(now.timeIntervalSince(start) / t.refillInterval)
@@ -99,11 +103,12 @@ struct SwipeAllowance: Codable, Equatable, Sendable {
         }
     }
 
-    /// Gives back a swipe (undo), up to the cap. Over a lowered cap it gives the swipe back in full,
-    /// since the swipe it undoes was spent from the extra ones.
-    mutating func refund(at now: Date, _ t: Tunables) {
+    /// Gives back a swipe (undo), up to the cap, or up to `before` (the balance the undone swipe was
+    /// spent from) when that was over a lowered cap, so extra swipes aren't lost (JUN-126). Never more
+    /// than one.
+    mutating func refund(at now: Date, _ t: Tunables, before: Int? = nil) {
         settle(at: now, t)
-        balance = balance > t.cap ? balance + 1 : min(t.cap, balance + 1)
+        balance = max(min(t.cap, balance + 1), min(before ?? 0, balance + 1))
         if balance >= t.cap { anchor = nil }
     }
 }

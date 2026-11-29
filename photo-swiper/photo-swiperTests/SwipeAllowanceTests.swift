@@ -185,12 +185,39 @@ struct SwipeAllowanceTests {
         #expect(allowance.remaining == 20, "Refills follow the new cap")
     }
 
+    @Test func noTimerRunsOverTheCapEvenOneFromAnOlderCap() {
+        var allowance = SwipeAllowance(balance: 30, tunables: SwipeAllowance.Tunables(cap: 50), now: start)
+        allowance.settle(at: hours(1), t)
+        #expect(allowance.nextRefillAt(t) == nil)
+        for _ in 0..<11 { _ = allowance.spend(at: hours(1), t) }
+        #expect(allowance.remaining == 19)
+        #expect(allowance.nextRefillAt(t) == hours(7), "A full interval from dropping below the cap")
+    }
+
+    @Test func undoingASwipeFromOneOverTheCapGivesItBack() {
+        var allowance = SwipeAllowance(tunables: SwipeAllowance.Tunables(cap: 21), now: start)
+        allowance.adjust(from: SwipeAllowance.Tunables(cap: 21), to: t, at: start)
+        let before = allowance.remaining
+        _ = allowance.spend(at: start, t)
+        #expect(allowance.remaining == 20)
+        allowance.refund(at: start, t, before: before)
+        #expect(allowance.remaining == 21)
+    }
+
+    @Test func undoNeverGivesBackMoreThanOne() {
+        var allowance = spent(1)
+        allowance.settle(at: hours(6), t)
+        #expect(allowance.remaining == 20, "A refill landed between the swipe and the undo")
+        allowance.refund(at: hours(6), t, before: 20)
+        #expect(allowance.remaining == 20)
+    }
+
     @Test func aRefundAboveTheCapGivesTheSwipeBack() {
         var allowance = SwipeAllowance(tunables: SwipeAllowance.Tunables(cap: 50), now: start)
         allowance.adjust(from: SwipeAllowance.Tunables(cap: 50), to: t, at: start)
         _ = allowance.spend(at: start, t)
         #expect(allowance.remaining == 49)
-        allowance.refund(at: start, t)
+        allowance.refund(at: start, t, before: 50)
         #expect(allowance.remaining == 50)
         #expect(allowance.nextRefillAt(t) == nil)
     }
@@ -353,5 +380,24 @@ struct LoweredSwipeCapTests {
         #expect(gate.swipesLeft == 45)
         #expect(gate.spend())
         #expect(gate.swipesLeft == 44)
+    }
+
+    @Test func undoGivesBackASwipeSpentFromOneOverTheCap() {
+        // Over the cap no refill timer runs, so the wall clock doesn't matter here.
+        let now = Date.now
+        var saved = SwipeAllowance(tunables: SwipeAllowance.Tunables(cap: 21), now: now)
+        saved.adjust(from: SwipeAllowance.Tunables(cap: 21), to: .standard, at: now)
+        let builder = MockFeedBuilder()
+        let vm = FeedViewModel(
+            library: FakeLibrary(), builder: builder, entitlements: TestEntitlements(isUnlocked: false),
+            session: builder.makeSessionNow(number: 1),
+            stats: LibraryStats(totalItems: 500, reviewedItems: 0, freedBytes: 0),
+            allowanceStore: SwipeAllowanceStore(initial: saved), freeTier: .fixed(.standard)
+        )
+        #expect(vm.swipesLeft == 21)
+        vm.decideCurrent(.right)
+        #expect(vm.swipesLeft == 20)
+        vm.undo()
+        #expect(vm.swipesLeft == 21)
     }
 }

@@ -34,6 +34,8 @@ final class FeedViewModel {
         var stored: [LibraryItem.ID: StoredDecision?]
         /// The swipe spent one from the allowance, so undo gives it back.
         let charged: Bool
+        /// Free swipes left before it was spent, so undo can give back one over a lowered cap.
+        var swipesBefore: Int?
     }
 
     // MARK: State
@@ -781,7 +783,7 @@ final class FeedViewModel {
         marks = last.marks
         drafts = last.drafts
         draftEdits = last.draftEdits
-        if last.charged { gate.refund() }
+        if last.charged { gate.refund(before: last.swipesBefore) }
         returningCard = ReturningCard(cardID: last.cardID, direction: last.direction)
         dismissChip()
         dismissTrimToast()
@@ -1547,8 +1549,10 @@ final class FeedViewModel {
         let ids = card.items.map(\.id)
         let before = isMock ? [:] : store.decisions(for: Set(ids))
         let stored = isMock ? [:] : Dictionary(uniqueKeysWithValues: ids.map { ($0, before[$0]) })
+        let swipesBefore = gate.allowance.remaining
         let charged = isMock ? false : spendSwipe()
-        history.append(Snapshot(index: index, decisions: decisions, marks: marks, drafts: drafts, draftEdits: draftEdits, cardID: card.id, direction: direction, stored: stored, charged: charged))
+        history.append(Snapshot(index: index, decisions: decisions, marks: marks, drafts: drafts, draftEdits: draftEdits, cardID: card.id, direction: direction,
+                                stored: stored, charged: charged, swipesBefore: swipesBefore))
         decisions.merge(outcome) { _, new in new }
         drafts[card.id] = nil
         draftEdits[card.id] = nil
