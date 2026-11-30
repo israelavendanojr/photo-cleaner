@@ -270,16 +270,21 @@ final class LivePhotoFlattenUITests: XCTestCase {
     }
 
     /// Answers the "Save changes?" dialog with Keep editing. It's the dialog's cancel button, which iOS 26
-    /// and later don't draw: a tap outside the dialog cancels it there. iOS 18 shows the button.
+    /// and later don't draw: a tap outside the dialog cancels it there. iOS 18 shows the button. On a busy
+    /// simulator the tap outside has been missed, like taps on the frame strip, so it's made once more if the
+    /// dialog is still up.
     @MainActor
     private func keepEditing(_ app: XCUIApplication) {
+        let title = app.staticTexts["Save changes?"]
         let button = app.buttons["Keep editing"]
         if button.waitForExistence(timeout: 1) {
             button.tap()
         } else {
-            app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.2)).tap()
+            let outside = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.2))
+            outside.tap()
+            if !title.waitForNonExistence(timeout: 3) { outside.tap() }
         }
-        XCTAssertTrue(app.staticTexts["Save changes?"].waitForNonExistence(timeout: 3), "Keep editing closes the dialog")
+        XCTAssertTrue(title.waitForNonExistence(timeout: 5), "Keep editing closes the dialog")
     }
 
     /// The debug `feed.currentCard` markers, each naming the top card. Normally there's one. After the viewer
