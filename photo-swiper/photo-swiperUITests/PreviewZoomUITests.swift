@@ -134,13 +134,14 @@ final class PreviewZoomUITests: XCTestCase {
         app.buttons.matching(NSPredicate(format: "label == %@", label)).allElementsBoundByIndex.last { $0.isHittable }
     }
 
-    /// Polls every 0.1 s for the play button to read `label`.
+    /// Polls every 0.25 s for the play button to read `label`. Each check lists the buttons with that label,
+    /// so it isn't run more often than it needs to be.
     @MainActor
     private func waitForPlayButton(_ app: XCUIApplication, _ label: String, timeout: TimeInterval = 3) -> Bool {
         let deadline = Date.now.addingTimeInterval(timeout)
         repeat {
             if playButton(app, label) != nil { return true }
-            RunLoop.current.run(until: .now.addingTimeInterval(0.1))
+            RunLoop.current.run(until: .now.addingTimeInterval(0.25))
         } while Date.now < deadline
         return false
     }
