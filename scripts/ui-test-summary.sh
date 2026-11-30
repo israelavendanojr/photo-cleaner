@@ -1,9 +1,12 @@
 #!/usr/bin/env bash
 # Writes a Markdown summary of one or more .xcresult bundles: each failed test with file:line and its
-# message, then the tests that failed and passed on a retry (flaky). CI appends it to the job summary,
-# and the ci-results skill reads it there first.
+# message, then the tests that failed and passed on a retry (flaky). CI appends it to the job summary and
+# the step's log.
 #
 #   scripts/ui-test-summary.sh "Shard 1" build/results/ui-1.xcresult >> "$GITHUB_STEP_SUMMARY"
+#
+# With ANNOTATE=1 it prints GitHub annotations instead (an error per failure, a warning per flaky test),
+# which `gh run view <run>` lists with their file and line: the ci-results skill reads those first.
 #
 # Exits 0 whatever the results say; the test step's own exit status fails the job.
 set -euo pipefail
@@ -11,8 +14,11 @@ set -euo pipefail
 title=${1:?usage: ui-test-summary.sh <title> <bundle.xcresult>...}
 shift
 
-echo "### $title"
-echo
+annotate=${ANNOTATE:-0}
+if [[ "$annotate" != 1 ]]; then
+    echo "### $title"
+    echo
+fi
 if [[ $# -eq 0 ]]; then
     echo "No result bundle: the tests didn't run (see the step's log)."
     exit 0
@@ -24,7 +30,7 @@ for bundle in "$@"; do
         continue
     fi
     xcrun xcresulttool get test-results tests --path "$bundle" \
-        | python3 -I -c '
+        | ANNOTATE="$annotate" python3 -I -c '
 import json, os, sys
 
 data = json.load(sys.stdin)
@@ -42,7 +48,9 @@ def messages(node):
                 path = path[len(repo) + 1:]
             line = loc.get("lineNumber")
             where = f"{path}:{line}" if path else "unknown location"
-            found.append((where, child.get("name", "").strip()))
+            # The first line says what failed; XCTest can follow it with the whole element list.
+            text = child.get("name", "").strip().split("\n")[0]
+            found.append((where, text[:300] + ("…" if len(text) > 300 else "")))
         else:
             found.extend(messages(child))
     return found
@@ -65,6 +73,20 @@ def walk(node):
 
 for node in data.get("testNodes", []):
     walk(node)
+
+if os.environ.get("ANNOTATE") == "1":
+    def escape(text):
+        return text.replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
+    def annotation(kind, name, where, text):
+        path, _, line = where.rpartition(":")
+        place = f" file={path},line={line}," if path and line.isdigit() else " "
+        print(f"::{kind}{place}title={escape(name)}::{escape(text)}")
+    for name, notes in failed:
+        for where, text in notes or [("unknown location", "no failure message recorded")]:
+            annotation("error", name, where, text)
+    for name, notes in flaky:
+        annotation("warning", f"Flaky (passed on retry): {name}", *notes[0])
+    sys.exit(0)
 
 print(f"{passed + len(flaky)} passed, {len(failed)} failed, {len(flaky)} flaky (passed on retry).")
 print()

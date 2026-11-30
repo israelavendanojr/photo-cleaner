@@ -131,8 +131,13 @@ jobs:
         run: make test-ui-run SHARD=${{ matrix.shard }} RETRY=1 RESULT="$RUNNER_TEMP/ui-${{ matrix.shard }}.xcresult"
 
       - name: Summary
+        # The job summary and this log get the Markdown; the annotations put each failure on the run's page
+        # with its file and line, where `gh run view` lists them.
         if: always()
-        run: scripts/ui-test-summary.sh "UI tests, shard ${{ matrix.shard }}" "$RUNNER_TEMP/ui-${{ matrix.shard }}.xcresult" | tee -a "$GITHUB_STEP_SUMMARY"
+        run: |
+          bundle="$RUNNER_TEMP/ui-${{ matrix.shard }}.xcresult"
+          scripts/ui-test-summary.sh "UI tests, shard ${{ matrix.shard }}" "$bundle" | tee -a "$GITHUB_STEP_SUMMARY"
+          ANNOTATE=1 scripts/ui-test-summary.sh "UI tests, shard ${{ matrix.shard }}" "$bundle"
 
       - name: Upload the result bundle
         if: failure()
