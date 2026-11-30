@@ -203,19 +203,26 @@ final class LivePhotoFlattenUITests: XCTestCase {
     /// Taps the frame strip near its start, well before the key photo (1.25 s into the mock motion). The strip
     /// fades in once the motion has loaded.
     ///
-    /// Even once hittable, a strip that has only just appeared can miss a synthesized tap: the tap reaches
-    /// nothing in the app at all. So the tap is repeated, at most three times, until the strip's value says a
-    /// frame was picked. That waits on the strip being ready; it doesn't retry the test, and anything else
-    /// that's wrong still fails.
+    /// Even once hittable, the strip sometimes misses a synthesized tap: the tap reaches nothing in the app at
+    /// all, and in one run three taps in a row missed. A held press that drags a little gives the strip's seek
+    /// gesture a longer touch with movement. So the test tries a tap, then press-and-drags, at most four times
+    /// in all, until the strip's value says a frame was picked. That waits on the strip taking the touch; it
+    /// doesn't retry the test, and anything else that's wrong still fails.
     @MainActor
     private func pickEarlyFrame(_ app: XCUIApplication) {
         let strip = app.descendants(matching: .any)["videoScrubber"]
         XCTAssertTrue(waitForStill(strip), "The frame strip shows")
-        for _ in 0..<3 {
-            strip.coordinate(withNormalizedOffset: CGVector(dx: 0.08, dy: 0.5)).tap()
+        let start = strip.coordinate(withNormalizedOffset: CGVector(dx: 0.06, dy: 0.5))
+        let end = strip.coordinate(withNormalizedOffset: CGVector(dx: 0.08, dy: 0.5))
+        for attempt in 0..<4 {
+            if attempt == 0 {
+                end.tap()
+            } else {
+                start.press(forDuration: 0.3, thenDragTo: end)
+            }
             if waitForValue(strip, notEqual: "Key photo", timeout: 1) { return }
         }
-        XCTFail("Tapping the frame strip picks a frame")
+        XCTFail("Touching the frame strip picks a frame")
     }
 
     /// Polls every 0.1 s for an element's accessibility value to be anything but `value`.

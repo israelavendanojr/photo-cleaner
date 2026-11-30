@@ -78,7 +78,7 @@ test-all-unit: build ## Every unit test, no skips (real Mac only; StoreKit tests
 	@$(PIPEFAIL) $(XCB) test-without-building -only-testing:photo-swiperTests 2>&1 \
 		| tee $(LOGS)/test-all-unit.log | { grep -E "$(TEST_FILTER)" || true; } | $(LAST_TOTAL)
 
-test-ui: build ## The full UI suite, serially, mostly for CI (ONLY=Class[/test],… or SHARD=n to narrow)
+test-ui: build ## The full UI suite, serially, ~40 min, mostly for CI (ONLY=Class[/test],… or SHARD=n to narrow; run alone)
 	@$(MAKE) --no-print-directory test-ui-run
 
 test-ui-affected: ## Only the UI tests your change needs (scripts/ui-test-map.txt, diff against BASE); says which and why
