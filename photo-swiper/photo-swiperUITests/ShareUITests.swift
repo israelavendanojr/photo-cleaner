@@ -24,8 +24,10 @@ final class ShareUITests: XCTestCase {
         card.coordinate(withNormalizedOffset: CGVector(dx: 0.89, dy: 0.92)).tap()
         attachScreenshot(app, "preparing")
 
+        // The system sheet loads its share targets before it shows, which on a busy simulator has taken over
+        // 8 s, so this waits longer than most.
         let sheet = app.otherElements["ActivityListView"]
-        XCTAssertTrue(sheet.waitForExistence(timeout: 8), "The share sheet opens once the file is ready")
+        XCTAssertTrue(sheet.waitForExistence(timeout: 20), "The share sheet opens once the file is ready")
         attachScreenshot(app, "sheet")
         // The sheet attaches late while it loads its targets; that mustn't be taken for a refusal, which
         // deletes the file under the open sheet and shows this toast.
