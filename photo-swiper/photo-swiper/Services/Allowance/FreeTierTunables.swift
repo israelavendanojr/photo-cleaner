@@ -127,7 +127,9 @@ final class FreeTierTunables {
         for tunable in FreeTierTunable.allCases {
             if let value = defaults?.object(forKey: tunable.defaultsKey) as? Int {
                 let value = tunable.range.clamped(value)
-                if value == tunable.value(in: baseline) {
+                // Only when it's also the shipped value: under debug's `-refillSoon` the baseline isn't,
+                // and a tuned one-minute refill must survive that launch.
+                if value == tunable.value(in: baseline), value == tunable.value(in: .standard) {
                     defaults?.removeObject(forKey: tunable.defaultsKey)
                 } else {
                     saved[tunable] = value

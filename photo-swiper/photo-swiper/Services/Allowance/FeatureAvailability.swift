@@ -2,8 +2,8 @@ import Foundation
 import Observation
 
 /// A feature each plan gets off, locked or unlocked (`FeatureAccess`). Adding one is a case here plus
-/// its arms below and its baseline in `standard`, and in `FeedCard.feature` for a card bundle; the
-/// Settings panel lists every case on its own.
+/// its arms below, its line in `ShippedDefaults.json` (the default for each plan), and in
+/// `FeedCard.feature` for a card bundle; the Settings panel lists every case on its own.
 enum TierFeature: String, CaseIterable, Identifiable, Sendable {
     case similarShots
     case duplicates
