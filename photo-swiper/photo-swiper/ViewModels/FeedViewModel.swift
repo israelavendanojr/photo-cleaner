@@ -197,8 +197,9 @@ final class FeedViewModel {
     /// - Parameters:
     ///   - allowanceStore: Where the free swipes are saved. Nil keeps them in memory, starting full.
     ///   - allowanceTunables: Fixed swipe tunables, used when `freeTier` is nil.
-    ///   - freeTier: The live free-tier limits. Nil fixes them at `allowanceTunables` and the standard pile limit.
-    ///   - features: Live feature access per plan. Nil uses the hardcoded `.standard` baseline.
+    ///   - freeTier: The live free-tier limits. Nil fixes them at `allowanceTunables` and the shipped pile limit
+    ///     and upsell interval (`FreeTierLimits.standard`).
+    ///   - features: Live feature access per plan. Nil uses the shipped `.standard` defaults.
     ///   - progressLoadFailed: Saved progress couldn't be opened, so `store` is a stand-in. The user is told once.
     ///   - editor: Makes the bin's edited copies. Nil leaves edits waiting in the bin when it's cleared.
     ///   - photoEditor: Makes the bin's flattened stills. Nil leaves flattens waiting in the bin when it's cleared.
@@ -241,7 +242,11 @@ final class FeedViewModel {
         self.firstSessionMinimum = firstSessionMinimum
         self.now = now
         self.notifier = notifier
-        let freeTier = freeTier ?? .fixed(FreeTierLimits(allowance: allowanceTunables))
+        let freeTier = freeTier ?? {
+            var limits = FreeTierLimits.standard
+            limits.allowance = allowanceTunables
+            return .fixed(limits)
+        }()
         self.freeTier = freeTier
         self.features = features ?? .fixed()
         followUps = FollowUpCoordinator(defaults: defaults, freeTier: freeTier, now: now)
