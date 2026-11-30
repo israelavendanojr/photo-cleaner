@@ -29,6 +29,28 @@ struct UnlockRuleTests {
         }
     }
 
+    /// Xcode serves `Products.storekit`, and App Store Connect must hold the same products
+    /// (`docs/app-store-connect.md`). `StoreKitEntitlementStoreTests` reads the file too, but CI skips that
+    /// suite, so a typo in either file would otherwise go unnoticed: the paywall would list no plans.
+    @Test func theStoreKitConfigurationSellsExactlyOurProducts() throws {
+        let url = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .appending(path: "Products.storekit")
+        let config = try #require(JSONSerialization.jsonObject(with: Data(contentsOf: url)) as? [String: Any])
+        let oneTime = config["products"] as? [[String: Any]] ?? []
+        let groups = config["subscriptionGroups"] as? [[String: Any]] ?? []
+        let subscriptions = groups.flatMap { $0["subscriptions"] as? [[String: Any]] ?? [] }
+
+        #expect(oneTime.compactMap { $0["productID"] as? String } == [StoreProducts.unlock])
+        #expect(oneTime.first?["type"] as? String == "NonConsumable")
+        #expect(subscriptions.compactMap { $0["productID"] as? String } == [StoreProducts.monthly])
+        #expect(groups.first?["name"] as? String == "Bristle Unlock")
+        // What the paywall's copy promises, so `matchesMonthlyCopy` lists it.
+        #expect(subscriptions.first?["recurringSubscriptionPeriod"] as? String == "P1M")
+        #expect(subscriptions.first?["introductoryOffer"] is NSNull, "No introductory offer")
+    }
+
     /// App Store Connect rejects any other character in a product ID, so a hyphen like the bundle ID's
     /// means a product that can never exist there, and a paywall with no prices (JUN-129).
     @Test func productIDsUseOnlyCharactersAppStoreConnectAllows() {

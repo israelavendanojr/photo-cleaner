@@ -246,19 +246,21 @@ final class StoreKitEntitlementStore: EntitlementStore {
     /// Tried at launch, and again while a product is missing: when the paywall opens (`reloadPlans`) and
     /// on a purchase.
     ///
-    /// Each fetch logs how many products came back and the storefront, so a paywall with no prices is one
-    /// log line to diagnose (`docs/app-store-connect.md`). App Store Connect answers an unready product with
-    /// an empty list and no error. The storefront is the App Store account's country, not anything from
-    /// the library, so it's logged in the clear, like the product names.
+    /// Each fetch logs how many products came back and whether there's an App Store account, so a paywall
+    /// with no prices is one log line to diagnose (`docs/app-store-connect.md`). App Store Connect answers an
+    /// unready product with an empty list and no error. The account's country is a place tied to the user,
+    /// so it's logged private; the count, whether an account exists and the plan names are in the clear.
     private func loadProducts() async {
-        let storefront = await Storefront.current?.countryCode ?? "none"
+        // Alongside the fetch, so it adds no wait to `ready()`.
+        async let storefront = Storefront.current?.countryCode
         do {
             let loaded = try await Product.products(for: StoreProducts.all)
             for product in loaded {
                 products[product.id] = product
             }
+            let country = await storefront
             Self.log.notice(
-                "Loaded \(loaded.count, privacy: .public) of \(StoreProducts.all.count, privacy: .public) products, storefront \(storefront, privacy: .public)"
+                "Loaded \(loaded.count, privacy: .public) of \(StoreProducts.all.count, privacy: .public) products, storefront \(country == nil ? "none" : "present", privacy: .public) \(country ?? "", privacy: .private)"
             )
             for plan in UnlockPlan.Kind.allCases where products[StoreProducts.id(for: plan)] == nil {
                 Self.log.error("A product wasn't found: \(plan.rawValue, privacy: .public)")
@@ -267,8 +269,9 @@ final class StoreKitEntitlementStore: EntitlementStore {
                 Self.log.error("The subscription isn't one month with no offer, so it isn't listed")
             }
         } catch {
+            let country = await storefront
             Self.log.error(
-                "Couldn't load the products: \(error.localizedDescription, privacy: .public), storefront \(storefront, privacy: .public)"
+                "Couldn't load the products: \(error.localizedDescription, privacy: .public), storefront \(country == nil ? "none" : "present", privacy: .public) \(country ?? "", privacy: .private)"
             )
         }
     }

@@ -39,16 +39,16 @@ New products can take from minutes to a few hours to reach the sandbox.
 
 1. Run the build on a device, signed in with a sandbox account, with Console.app open on the Mac and the device selected.
 2. Filter to subsystem `com.israelavendanojr.photo-swiper` (`Logger.appSubsystem`) and category `entitlement`.
-3. Open the paywall. Each fetch, at launch and again when the paywall opens with a plan missing, logs:
+3. Launch the app with Console already open, then open the paywall. The products are fetched at launch, again each time the paywall opens while a product hasn't loaded, and before buying a product that hasn't loaded. Each fetch logs:
 
 | Line | Means |
 |---|---|
-| `Loaded N of 2 products, storefront USA` | The fetch worked. `0 of 2` with no error means App Store Connect has nothing ready: check the agreement, then "Ready to Submit", then the IDs. `storefront none` means the device has no App Store account |
+| `Loaded N of 2 products, storefront present <private>` | The fetch worked. `0 of 2` with no error means App Store Connect has nothing ready: check the agreement, then "Ready to Submit", then the IDs. `storefront none` means the device has no App Store account |
 | `A product wasn't found: once` / `monthly` | That product isn't ready in App Store Connect, or its ID doesn't match exactly |
-| `The subscription isn't one month with no offer, so it isn't listed` | The monthly product has another period or an introductory offer |
+| `The subscription isn't one month with no offer, so it isn't listed` | The monthly product has another period or an introductory offer. A loaded product isn't fetched again, so this line shows only at launch |
 | `Couldn't load the products: …, storefront …` | A StoreKit or network error, not a setup problem |
 
-Product IDs and the storefront's country aren't user data, so they're logged in the clear and Console shows them without a logging profile.
+The counts, plan names and whether there's an App Store account are logged in the clear, so Console shows them without a logging profile. The account's country is a place tied to the user, so it's logged private and shows as `<private>`.
 
 ## Not needed for the sandbox
 
