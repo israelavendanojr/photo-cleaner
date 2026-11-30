@@ -201,12 +201,32 @@ final class LivePhotoFlattenUITests: XCTestCase {
     }
 
     /// Taps the frame strip near its start, well before the key photo (1.25 s into the mock motion). The strip
-    /// fades in once the motion has loaded, and takes no touches until it has.
+    /// fades in once the motion has loaded.
+    ///
+    /// Even once hittable, a strip that has only just appeared can miss a synthesized tap: the tap reaches
+    /// nothing in the app at all. So the tap is repeated, at most three times, until the strip's value says a
+    /// frame was picked. That waits on the strip being ready; it doesn't retry the test, and anything else
+    /// that's wrong still fails.
     @MainActor
     private func pickEarlyFrame(_ app: XCUIApplication) {
         let strip = app.descendants(matching: .any)["videoScrubber"]
         XCTAssertTrue(waitForStill(strip), "The frame strip shows")
-        strip.coordinate(withNormalizedOffset: CGVector(dx: 0.08, dy: 0.5)).tap()
+        for _ in 0..<3 {
+            strip.coordinate(withNormalizedOffset: CGVector(dx: 0.08, dy: 0.5)).tap()
+            if waitForValue(strip, notEqual: "Key photo", timeout: 1) { return }
+        }
+        XCTFail("Tapping the frame strip picks a frame")
+    }
+
+    /// Polls every 0.1 s for an element's accessibility value to be anything but `value`.
+    @MainActor
+    private func waitForValue(_ element: XCUIElement, notEqual value: String, timeout: TimeInterval) -> Bool {
+        let deadline = Date.now.addingTimeInterval(timeout)
+        repeat {
+            if element.exists, let current = element.value as? String, current != value { return true }
+            RunLoop.current.run(until: .now.addingTimeInterval(0.1))
+        } while Date.now < deadline
+        return false
     }
 
     @MainActor
@@ -255,39 +275,33 @@ final class LivePhotoFlattenUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Save changes?"].waitForNonExistence(timeout: 3), "Keep editing closes the dialog")
     }
 
-    /// The id of the top card, from the debug `feed.currentCard` marker. After the viewer closes from under
-    /// its "Save changes?" dialog, iOS 26 and later can keep a stale copy of the feed in the accessibility
-    /// tree, frozen on the card it showed; the live marker is the last one.
+    /// The debug `feed.currentCard` markers, each naming the top card. Normally there's one. After the viewer
+    /// closes from under its "Save changes?" dialog, iOS 26 and later can keep a stale copy of the feed in the
+    /// accessibility tree, frozen on the card it showed. So waits ask whether any marker matches, in one
+    /// query that XCTest polls itself, rather than reading a single marker (or reading them all, which is a
+    /// full snapshot each time and can stall testmanagerd).
     @MainActor
-    private func currentCard(_ app: XCUIApplication) -> String? {
-        app.descendants(matching: .any).matching(identifier: "feed.currentCard").allElementsBoundByIndex.last?.label
+    private func cardMarkers(_ app: XCUIApplication) -> XCUIElementQuery {
+        app.descendants(matching: .any).matching(identifier: "feed.currentCard")
     }
 
+    /// Waits for the feed, then names its top card. At launch there's no stale copy yet.
     @MainActor
     private func topCard(_ app: XCUIApplication) -> String {
-        XCTAssertTrue(waitForCard(app, timeout: 5) { $0 != "none" }, "The feed shows")
-        return currentCard(app) ?? "none"
+        let marker = cardMarkers(app).matching(NSPredicate(format: "label != %@", "none")).firstMatch
+        XCTAssertTrue(marker.waitForExistence(timeout: 5), "The feed shows")
+        return marker.label
     }
 
     @MainActor
     private func waitForTopCard(_ app: XCUIApplication, is id: String, timeout: TimeInterval = 3) -> Bool {
-        waitForCard(app, timeout: timeout) { $0 == id }
+        cardMarkers(app).matching(NSPredicate(format: "label == %@", id)).firstMatch.waitForExistence(timeout: timeout)
     }
 
+    /// A stale copy keeps the old id, so this waits for the live marker to name another card.
     @MainActor
     private func waitForTopCard(_ app: XCUIApplication, not id: String, timeout: TimeInterval = 3) -> Bool {
-        waitForCard(app, timeout: timeout) { $0 != id }
-    }
-
-    /// Polls the live marker every 0.1 s until `matches` holds.
-    @MainActor
-    private func waitForCard(_ app: XCUIApplication, timeout: TimeInterval, _ matches: (String) -> Bool) -> Bool {
-        let deadline = Date.now.addingTimeInterval(timeout)
-        repeat {
-            if let id = currentCard(app), matches(id) { return true }
-            RunLoop.current.run(until: .now.addingTimeInterval(0.1))
-        } while Date.now < deadline
-        return false
+        cardMarkers(app).matching(NSPredicate(format: "label != %@", id)).firstMatch.waitForExistence(timeout: timeout)
     }
 
     @MainActor
