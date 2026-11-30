@@ -47,10 +47,14 @@ final class PreviewZoomUITests: XCTestCase {
         let scrubber = app.descendants(matching: .any)["videoScrubber"]
         XCTAssertTrue(scrubber.waitForExistence(timeout: 3))
         XCTAssertTrue(onScreen(app, "Pause").waitForExistence(timeout: 5), "Playback starts on open")
-        // The mock clip is short: back to the start so it's still playing after the pinch.
+        // The mock clip is short: back to the start so it's still playing after the pinch. On a slow simulator
+        // the 8 s clip can already have finished, and a scrub doesn't restart a finished clip, so press Play then.
         scrubber.coordinate(withNormalizedOffset: CGVector(dx: 0.1, dy: 0.5))
             .press(forDuration: 0.05, thenDragTo: scrubber.coordinate(withNormalizedOffset: CGVector(dx: 0, dy: 0.5)))
-        XCTAssertTrue(onScreen(app, "Pause").waitForExistence(timeout: 2), "Scrubbing resumes playback")
+        if !waitForPlayButton(app, "Pause", timeout: 1), let play = playButton(app, "Play") {
+            tapCenter(play)
+        }
+        XCTAssertTrue(waitForPlayButton(app, "Pause"), "Playing from the start")
         let startedAt = scrubber.value as? String
 
         app.pinch(withScale: 3, velocity: 2)
