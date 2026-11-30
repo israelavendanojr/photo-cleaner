@@ -27,8 +27,8 @@ enum UnlockOverride: String, CaseIterable, Identifiable {
 /// The StoreKit store with Developer mode's override on top, remembered across launches.
 /// Purchases and restores still go through StoreKit; only `isUnlocked` is overridden.
 ///
-/// The override counts only while `devMode.isEnabled`, checked on every read. App Store builds
-/// never enable Developer mode, so there `isUnlocked` is always StoreKit's answer.
+/// The override counts only while `devMode.isEnabled`, checked on every read. TestFlight and
+/// App Store builds never enable Developer mode, so there `isUnlocked` is always StoreKit's answer.
 @Observable
 @MainActor
 final class DebugOverrideEntitlementStore: EntitlementStore {

@@ -95,9 +95,10 @@ final class SwipeGate {
         return true
     }
 
-    /// Gives back a swipe an undone decision spent.
-    func refund() {
-        allowance.refund(at: now(), allowanceTunables)
+    /// Gives back a swipe an undone decision spent. `before` is the balance it was spent from, so an
+    /// extra swipe over a lowered cap comes back too.
+    func refund(before: Int? = nil) {
+        allowance.refund(at: now(), allowanceTunables, before: before)
         allowanceStore.save(allowance)
     }
 

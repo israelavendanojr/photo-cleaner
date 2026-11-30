@@ -156,10 +156,69 @@ struct SwipeAllowanceTests {
 
     // MARK: Changing tunables (Developer mode)
 
-    @Test func aLowerCapTrimsTheBalanceAndStopsTheTimer() {
+    /// JUN-126: lowering a limit takes nothing away. Extra swipes are kept until used.
+    @Test func aLowerCapKeepsExtraSwipesUntilUsed() {
         var allowance = spent(5)
-        allowance.adjust(from: t, to: SwipeAllowance.Tunables(cap: 10), at: start)
-        #expect(allowance.remaining == 10)
+        let lower = SwipeAllowance.Tunables(cap: 10)
+        allowance.adjust(from: t, to: lower, at: start)
+        #expect(allowance.remaining == 15)
+        #expect(allowance.nextRefillAt(lower) == nil, "At or over the cap, no timer runs")
+    }
+
+    @Test func aRefillUnderALowerCapNeverTakesSwipesAway() {
+        // Saved under a cap of 50 with its refill timer running; the build now ships a cap of 20.
+        let old = SwipeAllowance.Tunables(cap: 50)
+        var allowance = SwipeAllowance(balance: 30, tunables: old, now: start)
+        let refilled = allowance.settle(at: hours(6), t)
+        #expect(!refilled)
+        #expect(allowance.remaining == 30)
+        #expect(allowance.nextRefillAt(t) == nil)
+    }
+
+    @Test func spendingBelowANewCapRefillsToIt() {
+        var allowance = SwipeAllowance(balance: 30, tunables: SwipeAllowance.Tunables(cap: 50), now: start)
+        allowance.settle(at: start, t)
+        for _ in 0..<11 { _ = allowance.spend(at: start, t) }
+        #expect(allowance.remaining == 19)
+        #expect(allowance.nextRefillAt(t) == hours(6), "The timer starts once below the cap")
+        allowance.settle(at: hours(12), t)
+        #expect(allowance.remaining == 20, "Refills follow the new cap")
+    }
+
+    @Test func noTimerRunsOverTheCapEvenOneFromAnOlderCap() {
+        var allowance = SwipeAllowance(balance: 30, tunables: SwipeAllowance.Tunables(cap: 50), now: start)
+        allowance.settle(at: hours(1), t)
+        #expect(allowance.nextRefillAt(t) == nil)
+        for _ in 0..<11 { _ = allowance.spend(at: hours(1), t) }
+        #expect(allowance.remaining == 19)
+        #expect(allowance.nextRefillAt(t) == hours(7), "A full interval from dropping below the cap")
+    }
+
+    @Test func undoingASwipeFromOneOverTheCapGivesItBack() {
+        var allowance = SwipeAllowance(tunables: SwipeAllowance.Tunables(cap: 21), now: start)
+        allowance.adjust(from: SwipeAllowance.Tunables(cap: 21), to: t, at: start)
+        let before = allowance.remaining
+        _ = allowance.spend(at: start, t)
+        #expect(allowance.remaining == 20)
+        allowance.refund(at: start, t, before: before)
+        #expect(allowance.remaining == 21)
+    }
+
+    @Test func undoNeverGivesBackMoreThanOne() {
+        var allowance = spent(1)
+        allowance.settle(at: hours(6), t)
+        #expect(allowance.remaining == 20, "A refill landed between the swipe and the undo")
+        allowance.refund(at: hours(6), t, before: 20)
+        #expect(allowance.remaining == 20)
+    }
+
+    @Test func aRefundAboveTheCapGivesTheSwipeBack() {
+        var allowance = SwipeAllowance(tunables: SwipeAllowance.Tunables(cap: 50), now: start)
+        allowance.adjust(from: SwipeAllowance.Tunables(cap: 50), to: t, at: start)
+        _ = allowance.spend(at: start, t)
+        #expect(allowance.remaining == 49)
+        allowance.refund(at: start, t, before: 50)
+        #expect(allowance.remaining == 50)
         #expect(allowance.nextRefillAt(t) == nil)
     }
 
@@ -184,7 +243,7 @@ struct SwipeAllowanceTests {
 @MainActor
 struct FreeTierTunablesTests {
     private func devMode(on: Bool) -> DevMode {
-        let devMode = DevMode(environment: .testFlight, defaults: freshDefaults())
+        let devMode = DevMode(environment: .xcode, defaults: freshDefaults())
         devMode.setEnabled(on)
         return devMode
     }
@@ -293,14 +352,52 @@ struct FreeTierTunablesTests {
         #expect(vm.swipesLeft == 20)
 
         vm.admin.setFreeTierValue(.swipeCap, 5)
-        #expect(vm.swipesLeft == 5)
+        #expect(vm.swipesLeft == 20, "A lower cap keeps the swipes already there (JUN-126)")
         #expect(vm.allowanceTunables.cap == 5)
+        #expect(vm.nextRefillAt == nil, "Over the cap, no refill timer runs")
 
-        vm.admin.setFreeTierValue(.swipeCap, 8)
-        #expect(vm.swipesLeft == 5)
+        vm.admin.setFreeTierValue(.swipeCap, 30)
+        #expect(vm.swipesLeft == 20)
         #expect(vm.nextRefillAt != nil, "Below the new cap, the refill timer runs")
 
         vm.admin.resetFreeTierToDefaults()
         #expect(vm.allowanceTunables == .standard)
+    }
+}
+
+/// JUN-127: a TestFlight tester who had tuned limits keeps the swipes they had after upgrading.
+@MainActor
+struct LoweredSwipeCapTests {
+    @Test func upgradingWithTunedSwipesKeepsThem() {
+        let start = Date(timeIntervalSince1970: 1_800_000_000)
+        // Saved under a tuned cap of 50, with its refill timer running.
+        let saved = SwipeAllowance(balance: 45, tunables: SwipeAllowance.Tunables(cap: 50), now: start)
+        let gate = SwipeGate(
+            entitlements: TestEntitlements(isUnlocked: false), allowanceStore: SwipeAllowanceStore(initial: saved),
+            freeTier: .fixed(.standard), now: { start.addingTimeInterval(7 * 3600) }
+        )
+        _ = gate.creditRefills()
+        #expect(gate.swipesLeft == 45)
+        #expect(gate.spend())
+        #expect(gate.swipesLeft == 44)
+    }
+
+    @Test func undoGivesBackASwipeSpentFromOneOverTheCap() {
+        // Over the cap no refill timer runs, so the wall clock doesn't matter here.
+        let now = Date.now
+        var saved = SwipeAllowance(tunables: SwipeAllowance.Tunables(cap: 21), now: now)
+        saved.adjust(from: SwipeAllowance.Tunables(cap: 21), to: .standard, at: now)
+        let builder = MockFeedBuilder()
+        let vm = FeedViewModel(
+            library: FakeLibrary(), builder: builder, entitlements: TestEntitlements(isUnlocked: false),
+            session: builder.makeSessionNow(number: 1),
+            stats: LibraryStats(totalItems: 500, reviewedItems: 0, freedBytes: 0),
+            allowanceStore: SwipeAllowanceStore(initial: saved), freeTier: .fixed(.standard)
+        )
+        #expect(vm.swipesLeft == 21)
+        vm.decideCurrent(.right)
+        #expect(vm.swipesLeft == 20)
+        vm.undo()
+        #expect(vm.swipesLeft == 21)
     }
 }
