@@ -8,13 +8,16 @@ Bristle is a private, on-device SwiftUI photo-cleaner for iOS 18+ (SwiftData, Ph
 make verify         # lint + build + unit tests, as CI runs them. Run it before saying a task is done.
 make build          # incremental build (app + tests); errors only, full log in build/logs/build.log
 make test-unit      # unit tests with CI's skips
-make test-ui        # UI tests, serially; slow (~15 min). Run when views or FeedViewModel change
+make test-ui-affected  # only the UI tests your diff needs (scripts/ui-test-map.txt), and why. Run when the UI could change
+make test-ui ONLY=PaywallUITests[/testName],…   # named UI test classes or tests
+make test-ui        # the full UI suite, serially (~40 min); CI runs it on every PR, so locally only when asked
 make format         # SwiftFormat on the files you changed
 make                # every target
 ```
 
 - Run `xcodebuild` and the build and test targets **outside the Bash sandbox**. Inside it, codesigning silently doesn't run and tests fail to launch.
 - The simulator is the first available iPhone (`scripts/sim-destination.sh`). Override with `DEST='platform=iOS Simulator,name=iPhone 16'`.
+- After opening a PR, move on; run the `ci-results` skill at the end of a session or stack to read CI and fix the PR that broke (`docs/agent-workflow.md` → The loop).
 - `docs/agent-workflow.md` covers skills, hooks (and turning them off), worktrees and when to plan. `docs/ci.md` covers CI and the raw `xcodebuild` forms. XcodeBuildMCP (`.mcp.json`) can also build, launch and screenshot.
 
 **Mock launch arguments** (Debug only; the full list is on `launch()` in `photo_swiperApp.swift`): `-mockLibrary YES`, `-startAt similar|batch|duplicates|video|pending|outOfSwipes|caughtUp|onboarding`, `-resetProgress YES`, `-resetOnboarding YES`, `-unlocked YES|NO`, `-mockProgress YES`, `-swipesLeft N`, `-refillSoon YES`.

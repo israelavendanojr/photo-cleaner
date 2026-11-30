@@ -1,74 +1,30 @@
-# Which CI shard runs each UI test (JUN-131). One line each: <shard> <Class or Class/testMethod>.
-# scripts/check-ui-shards.sh fails CI when a UI test is missing here or listed twice, so add new tests.
-# Balanced by the durations of a full local run (about 10.5 min per shard on an M-series Mac); keep
-# them within a couple of minutes of each other. photo_swiperUITests is listed test by test until
-# JUN-132 splits it into feature classes.
+# Which CI shard runs each UI test class (JUN-131). One line each: <shard> <Class>, or <shard> <Class/testMethod>
+# to place a single test. scripts/check-ui-shards.sh fails CI when a UI test is missing here or listed twice,
+# so add new classes to the shard with the least time. Balanced by a full local run (about 10.5 min per
+# shard on an M-series Mac); keep them within a couple of minutes of each other.
 
-# Shard 1: about 11 min locally
-1 LivePhotoFlattenUITests
-1 photo_swiperUITests/testSimilarHeroOpensReviewOnTheBestPick
-1 photo_swiperUITests/testFinishingSimilarReviewClearsOnlyDeletedShots
-1 photo_swiperUITests/testBatchReviewPhotoOpensFullScreen
-1 photo_swiperUITests/testVideoPreviewPlaysScrubsAndClosesWithoutDeciding
-1 photo_swiperUITests/testPhotoPreviewOpensZoomsAndClosesWithoutDeciding
-1 photo_swiperUITests/testPendingPileDeletesByDefaultAndKeepsUnmarked
-1 photo_swiperUITests/testUnlockFromTheWallLetsTheCardThrough
-1 photo_swiperUITests/testWallShowsLegalLinks
-1 photo_swiperUITests/testTheFilterPillOpensTheMenuAndFocusesTheFeed
-1 photo_swiperUITests/testTheSortPillOpensTheMenuAndSortsTheFeed
-1 photo_swiperUITests/testSettingsRestoreRuns
-1 photo_swiperUITests/testAdminShowsPerPlanFeatureAccessAndTopCategories
-1 photo_swiperUITests/testSimulatedCompleteShowsHundredPercentAndConfettiOnce
+# Shard 1: about 10.2 min locally
+1 BundleReviewUITests
+1 LibraryUITests
+1 PreviewUITests
+1 VideoBoostUITests
 
-# Shard 2: about 10 min locally
-2 SwipeRewindUITests
-2 photo_swiperUITests/testSwipeLeftAddsToPileAndUndoRestores
-2 photo_swiperUITests/testOnboardingLeadsToFeed
-2 photo_swiperUITests/testFlaggedPhotoCardShowsNoFlag
-2 photo_swiperUITests/testVideoCardShowsJustTheDuration
-2 photo_swiperUITests/testClosingSimilarReviewEarlyKeepsADraft
-2 photo_swiperUITests/testVideoPreviewSwipeRightKeeps
-2 photo_swiperUITests/testAFullPileOffersNoUnlock
-2 photo_swiperUITests/testFailedRestoreShowsInlineMessage
-2 photo_swiperUITests/testATapOutsideClosesTheFilterMenuWithoutSwiping
-2 photo_swiperUITests/testGearOpensSettings
-2 photo_swiperUITests/testSkipFavoritesMovedToSettings
-2 photo_swiperUITests/testLegalRowsAndStubsInDebug
-2 photo_swiperUITests/testDeveloperModeSwitchesOffAndSevenTapsBringItBack
-2 photo_swiperUITests/testDebugPlayConfetti
+# Shard 2: about 10.2 min locally
+2 LivePhotoFlattenUITests
+2 LivePhotoUITests
+2 PileUITests
+2 VideoTrimUITests
 
-# Shard 3: about 11 min locally
-3 VideoTrimUITests
-3 LivePhotoUITests
-3 photo_swiperUITests/testSwipeUpIsLaterAndRightIsKeep
-3 photo_swiperUITests/testSimilarToggleThenDeleteButton
-3 photo_swiperUITests/testBatchCardHasNoKindChip
-3 photo_swiperUITests/testSimilarThumbnailOpensReviewOnThatShot
-3 photo_swiperUITests/testBatchOneByOneClearsOnlyDeletedItems
-3 photo_swiperUITests/testClosingBatchReviewEarlyChangesNothing
-3 photo_swiperUITests/testPhotoPreviewSwipesDecide
-3 photo_swiperUITests/testPhotoPreviewSlowSwipeTracksFinger
-3 photo_swiperUITests/testUnlockedDeleteOffersNothing
-3 photo_swiperUITests/testSwipingPastTheFirstPageKeepsGoing
-3 photo_swiperUITests/testATopCategoryFocusesTheFeed
-3 photo_swiperUITests/testSettingsRestoreWithNothingToRestore
-3 photo_swiperUITests/testDebugResetSwipes
-3 photo_swiperUITests/testRaisingThePostDeleteUpsellShowsItOverAdmin
+# Shard 3: about 10.8 min locally
+3 FeedUITests
+3 PaywallUITests
+3 PreviewZoomUITests
+3 SettingsUITests
+3 ShareUITests
 
-# Shard 4: about 10 min locally
-4 VideoBoostUITests
+# Shard 4: about 11.0 min locally
+4 AdminUITests
 4 DuplicatesUITests
-4 PreviewZoomUITests
-4 ShareUITests
-4 photo_swiperUITests/testOnboardingSwipesBothWaysThroughPagesAlreadySeen
-4 photo_swiperUITests/testShortDragSnapsBack
-4 photo_swiperUITests/testSimilarCardHeadlinesTheCount
-4 photo_swiperUITests/testSimilarReviewPhotoOpensFullScreen
-4 photo_swiperUITests/testFreeDeleteOffersTheUnlockAfterThePileCloses
-4 photo_swiperUITests/testRelaunchResumesOnTheSameCard
-4 photo_swiperUITests/testOutOfSwipesRefusesThenNotNowKeepsTheDeck
-4 photo_swiperUITests/testALockedFilterStillLetsAFocusedFeedBackToEverything
-4 photo_swiperUITests/testALockedFilterPillOpensThePaywall
-4 photo_swiperUITests/testALockedSortPillOpensThePaywall
-4 photo_swiperUITests/testWhileLockedOnlyTheFirstTopCategoryIsFree
-4 photo_swiperUITests/testMockCardsQueueInOrderAndOpenFeedShowsThem
+4 FeedControlsUITests
+4 OnboardingUITests
+4 SwipeRewindUITests

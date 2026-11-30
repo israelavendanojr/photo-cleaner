@@ -21,7 +21,8 @@ classes = {}
 for path in sorted(tests_dir.glob("*.swift")):
     current = None
     for line in path.read_text().splitlines():
-        if m := re.match(r"\s*(?:final\s+)?class\s+(\w+)\s*:\s*XCTestCase\b", line):
+        # XCTestCase, or the shared BristleUITestCase (UITestSupport.swift), which has no tests of its own.
+        if m := re.match(r"\s*(?:final\s+)?class\s+(\w+)\s*:\s*(?:XCTestCase|BristleUITestCase)\b", line):
             current = m.group(1)
             classes.setdefault(current, set())
         elif current and (m := re.match(r"\s*func\s+(test\w*)\s*\(", line)):
@@ -68,5 +69,5 @@ if problems:
         print(f"  - {p}", file=sys.stderr)
     sys.exit(1)
 total = sum(len(m) for m in classes.values())
-print(f"{shards_file.name}: all {total} UI tests in {len(classes)} classes are in a shard")
+print(f"{shards_file.name}: all {total} UI tests in {sum(1 for m in classes.values() if m)} classes are in a shard")
 EOF

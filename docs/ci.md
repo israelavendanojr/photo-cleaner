@@ -17,7 +17,7 @@ CI skips three unit tests that only work on a real Mac, so run them locally:
 
 ## UI tests in CI
 
-The UI suite runs serially, as the scheme requires, split across four shards that run at once on separate runners. `scripts/ui-shards.txt` assigns each test class (or, for `photo_swiperUITests` until it's split, each test) to a shard. The shards are balanced by run time, and the list is checked in, so a shard always runs the same tests. A UI test that isn't in the list fails `ui-build`, so add new tests to the shard with the least time.
+The UI suite runs serially, as the scheme requires, split across four shards that run at once on separate runners. `scripts/ui-shards.txt` assigns each test class (or a single test, as `Class/testMethod`) to a shard. The shards are balanced by run time, and the list is checked in, so a shard always runs the same tests. A UI test that isn't in the list fails `ui-build`, so add new tests to the shard with the least time.
 
 - **One retry.** A failed test runs once more (`-retry-tests-on-failure -test-iterations 2`). One that passes on its retry doesn't fail the shard, but the summary lists it as **flaky**: give it a ticket rather than ignoring it.
 - **Results.** Each shard writes a job summary (`scripts/ui-test-summary.sh`, from `xcrun xcresulttool`) with every failed test, its file:line and message, then the flaky ones. A failed shard also uploads its `.xcresult` as the artifact `ui-shard-N-xcresult` for a week.
@@ -43,7 +43,8 @@ make verify         # lint + build + unit tests as CI runs them. Run it before s
 make build          # incremental build of the app and test targets; errors only (full log: build/logs/build.log)
 make test-unit      # unit tests with CI's three skips
 make test-all-unit  # every unit test, nothing skipped (do this on your Mac before merging)
-make test-ui        # UI tests, serially; ONLY=… or SHARD=n to narrow. Run alone, with nothing else building
+make test-ui-affected  # only the UI tests the diff against BASE needs (scripts/ui-test-map.txt), and why
+make test-ui        # the full UI suite, serially; ONLY=… or SHARD=n to narrow. Run alone, with nothing else building
 make test-ui-run    # the same without building first (CI's shards use it on a downloaded build)
 make test-scaling   # the 50k-item benchmarks; timings land in build/logs/test-scaling.log
 ```
