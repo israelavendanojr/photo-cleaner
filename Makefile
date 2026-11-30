@@ -48,6 +48,9 @@ endif
 LAST_TOTAL  := awk '/Executed [0-9]+ tests?, with/ { total = $$0; next } { print } END { if (total) print total }'
 UI_RETRY    := $(if $(filter 1,$(RETRY)),-retry-tests-on-failure -test-iterations 2,)
 UI_RESULT   := $(if $(RESULT),-resultBundlePath '$(RESULT)',)
+# No UI test takes over a minute or so. A simulator whose test services have wedged makes each test hang for
+# up to an hour instead, so cap each one at 5 minutes: it fails, and the run goes on.
+UI_LIMIT    := -test-timeouts-enabled YES -default-test-execution-time-allowance 300 -maximum-test-execution-time-allowance 300
 TEST_FILTER := ✘|error:|Test Case .* failed|Executed [0-9]+ tests?, with|Test run with|\*\* TEST .*(SUCCEEDED|FAILED)
 
 # Changed Swift files against BASE: committed, uncommitted and untracked.
@@ -88,7 +91,7 @@ test-ui-run: check-dest ## test-ui without building first, for CI's shards (whic
 	@$(if $(RESULT),test ! -e '$(RESULT)' || { echo "RESULT=$(RESULT) already exists; give a new path" >&2; exit 1; },true)
 	@args=$$(ONLY='$(ONLY)' SHARD='$(SHARD)' scripts/ui-test-args.sh) || exit 1; \
 		echo "UI tests: $$(echo $$args | sed 's|-only-testing:photo-swiperUITests/*||g')"; \
-		$(PIPEFAIL) $(XCB) test-without-building -parallel-testing-enabled NO $$args $(UI_RETRY) $(UI_RESULT) 2>&1 \
+		$(PIPEFAIL) $(XCB) test-without-building -parallel-testing-enabled NO $$args $(UI_LIMIT) $(UI_RETRY) $(UI_RESULT) 2>&1 \
 		| tee $(LOGS)/test-ui.log | { grep -E "$(TEST_FILTER)" || true; } | $(LAST_TOTAL)
 
 test-scaling: build ## Only ScalingTests (50k synthetic items; timings in build/logs/test-scaling.log)
