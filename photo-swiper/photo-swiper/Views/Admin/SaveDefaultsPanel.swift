@@ -9,11 +9,13 @@ import UniformTypeIdentifiers
 /// Nothing leaves the phone except through the share sheet or the clipboard the user picks.
 struct SaveDefaultsPanel: View {
     @Environment(FeedViewModel.self) private var vm
-    @State private var didCopy = false
+    /// What was last copied, so "Copied." shows only while the clipboard still holds the current values.
+    @State private var copied: Data?
 
     var body: some View {
+        let export = vm.admin.shippedDefaultsExport()
         SettingsSection("Save as defaults") {
-            ShareLink(item: ShippedDefaultsFile(data: vm.admin.shippedDefaultsExport()),
+            ShareLink(item: ShippedDefaultsFile(data: export),
                       preview: SharePreview(ShippedDefaultsFile.name)) {
                 SettingsLabel(icon: "square.and.arrow.up", title: "Share ShippedDefaults.json",
                               detail: "Every value above, changed or not. Import it with make import-defaults.")
@@ -22,12 +24,13 @@ struct SaveDefaultsPanel: View {
             .buttonStyle(.plain)
             .accessibilityIdentifier("settings.saveDefaults.share")
             Button {
-                UIPasteboard.general.string = String(bytes: vm.admin.shippedDefaultsExport(), encoding: .utf8)
-                didCopy = true
+                UIPasteboard.general.string = String(bytes: export, encoding: .utf8)
+                copied = export
                 Haptics.confirm()
+                AccessibilityNotification.Announcement("Copied").post()
             } label: {
                 SettingsLabel(icon: "doc.on.doc", title: "Copy to clipboard",
-                              detail: didCopy ? "Copied." : "Paste on a Mac with Universal Clipboard.")
+                              detail: copied == export ? "Copied." : "Paste on a Mac with Universal Clipboard.")
                     .settingsRowPadding()
             }
             .buttonStyle(.plain)

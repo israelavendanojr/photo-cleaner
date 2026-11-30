@@ -26,7 +26,7 @@ make test-unit      # unit tests with CI's three skips
 make test-all-unit  # every unit test, nothing skipped (do this on your Mac before merging)
 make test-ui        # UI tests, serially; slow, so run them alone with nothing else building
 make test-scaling   # the 50k-item benchmarks; timings land in build/logs/test-scaling.log
-make import-defaults FILE=~/Downloads/ShippedDefaults.json   # Admin Tools' "Save as defaults" export → the shipped defaults
+make import-defaults FILE=$HOME/Downloads/ShippedDefaults.json   # Admin Tools' "Save as defaults" export → the shipped defaults
 ```
 
 - `make import-defaults` takes the file Admin Tools exports (or, without `FILE=`, the clipboard), checks it with `ShippedDefaultsTests` and writes it to `Resources/ShippedDefaults.json`. A bad export is rejected and the old file is put back. Review the diff and commit it; the next build ships it (ARCHITECTURE.md → Shipped defaults).

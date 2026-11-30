@@ -1085,10 +1085,13 @@ final class photo_swiperUITests: XCTestCase {
         openAdmin(app)
         let share = app.descendants(matching: .any)["settings.saveDefaults.share"]
         scrollTo(share, in: app)
-        XCTAssertTrue(share.exists, "Share ShippedDefaults.json")
+        XCTAssertTrue(share.isHittable, "Share ShippedDefaults.json is on screen")
         let copy = app.descendants(matching: .any)["settings.saveDefaults.copy"]
         scrollTo(copy, in: app)
-        XCTAssertTrue(copy.exists, "Copy to clipboard")
+        XCTAssertTrue(copy.isHittable, "Copy to clipboard is on screen")
+        copy.tap()
+        let copied = expectation(for: NSPredicate(format: "label CONTAINS 'Copied'"), evaluatedWith: copy)
+        wait(for: [copied], timeout: 3)
         attachScreenshot(app, "admin save as defaults")
     }
 

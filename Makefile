@@ -109,19 +109,23 @@ verify: lint build test-unit ## What an agent runs before saying "done"
 SHIPPED_DEFAULTS := photo-swiper/photo-swiper/Resources/ShippedDefaults.json
 IMPORT_STAGED    := $(LOGS)/ShippedDefaults.import.json
 IMPORT_PREVIOUS  := $(LOGS)/ShippedDefaults.previous.json
+# FILE=~/… isn't expanded by zsh after "=", so expand it here.
+IMPORT_FILE      := $(patsubst ~/%,$(HOME)/%,$(FILE))
 import-defaults: check-dest ## Check an Admin Tools export (FILE=path, or the clipboard) and make it the shipped defaults
 	@command -v jq >/dev/null || { echo "import-defaults: needs jq (brew install jq)"; exit 1; }
 	@mkdir -p $(LOGS)
-	@if [ -n "$(FILE)" ]; then cp "$(FILE)" $(IMPORT_STAGED) || exit 1; else pbpaste > $(IMPORT_STAGED); fi
-	@jq -e 'type == "object"' $(IMPORT_STAGED) >/dev/null 2>&1 \
+	@if [ -n "$(FILE)" ]; then cp "$(IMPORT_FILE)" "$(IMPORT_STAGED)" || exit 1; else pbpaste > "$(IMPORT_STAGED)"; fi
+	@jq -e 'type == "object"' "$(IMPORT_STAGED)" >/dev/null 2>&1 \
 		|| { echo "import-defaults: not a JSON object$(if $(FILE),, (from the clipboard))"; exit 1; }
-	@cp $(SHIPPED_DEFAULTS) $(IMPORT_PREVIOUS)
-	@jq -S --indent 2 . $(IMPORT_STAGED) > $(SHIPPED_DEFAULTS)
-	@if $(XCB) test -only-testing:photo-swiperTests/ShippedDefaultsTests > $(LOGS)/import-defaults.log 2>&1; then \
+	@cp "$(SHIPPED_DEFAULTS)" "$(IMPORT_PREVIOUS)"
+	@# One shell, so an interrupted test run (Ctrl-C) still puts the old file back.
+	@trap 'cp "$(IMPORT_PREVIOUS)" "$(SHIPPED_DEFAULTS)"; echo "import-defaults: interrupted, the old file is back."; exit 130' INT TERM; \
+	jq -S --indent 2 . "$(IMPORT_STAGED)" > "$(SHIPPED_DEFAULTS)"; \
+	if $(XCB) test -only-testing:photo-swiperTests/ShippedDefaultsTests > "$(LOGS)/import-defaults.log" 2>&1; then \
 		echo "import-defaults: $(SHIPPED_DEFAULTS) updated. Review it with git diff, then commit."; \
 	else \
-		cp $(IMPORT_PREVIOUS) $(SHIPPED_DEFAULTS); \
-		grep -E -A12 "Fatal error|✘|error:" $(LOGS)/import-defaults.log | grep -v "^20[0-9][0-9]-" | head -30; \
+		cp "$(IMPORT_PREVIOUS)" "$(SHIPPED_DEFAULTS)"; \
+		grep -E -A12 "Fatal error|✘|error:" "$(LOGS)/import-defaults.log" | grep -v "^20[0-9][0-9]-" | head -30; \
 		echo "import-defaults: rejected, the old file is back. Full log: $(LOGS)/import-defaults.log"; exit 1; \
 	fi
 
