@@ -2,7 +2,8 @@ import SwiftUI
 
 /// The top of the dashboard, straight on the paper: total space cleared as one big number, with this week
 /// against last, then how far through the whole library the user is, in ticks. Before anything is cleared
-/// the number is an invitation to start instead, and the ticks sit under it as the goal.
+/// it's the same hero at zero: "0 MB" and no weekly line, so the screen looks the same before and after the
+/// first cleanup (JUN-130).
 ///
 /// The first time the tab is seen each launch, the number counts up from zero while the ticks fill from
 /// empty, and the change and the count fade up once they land. Later visits, and Reduce Motion, show it
@@ -28,11 +29,7 @@ struct HeroSection: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: DS.Spacing.l) {
-            if clearedBytes > 0 {
-                cleared
-            } else {
-                firstCleanup
-            }
+            cleared
             if vm.stats.totalItems > 0 {
                 reviewed
             }
@@ -173,24 +170,6 @@ struct HeroSection: View {
         .accessibilityLabel("\(Format.percent(vm.libraryReviewedFraction)) · \(Format.count(vm.libraryReviewedCount)) of \(Format.count(vm.stats.totalItems)) photos reviewed")
         .accessibilityIdentifier("library.reviewed")
     }
-
-    /// Nothing cleared yet: say what this screen will show, and send them to the feed.
-    private var firstCleanup: some View {
-        VStack(alignment: .leading, spacing: DS.Spacing.xs) {
-            Text("Nothing cleared yet")
-                .dsSerif(34, relativeTo: .largeTitle)
-                .foregroundStyle(DS.Palette.ink)
-                .fixedSize(horizontal: false, vertical: true)
-            Text("Space you clear shows up here, week by week, with what's still worth a look.")
-                .font(.callout)
-                .foregroundStyle(DS.Palette.ink)
-                .fixedSize(horizontal: false, vertical: true)
-            Button("Start reviewing") { vm.showFeed() }
-                .buttonStyle(.pill(.ink))
-                .padding(.top, DS.Spacing.s)
-                .accessibilityIdentifier("library.startReviewing")
-        }
-    }
 }
 
 #if DEBUG
@@ -242,8 +221,8 @@ private extension DashboardSnapshot {
         .preferredColorScheme(.dark)
 }
 
-#Preview("First cleanup") {
-    HeroSection(snapshot: .preview, clearedBytes: 0)
+#Preview("Nothing cleared") {
+    HeroSection(snapshot: .preview(thisWeek: 0, lastWeek: 0), clearedBytes: 0)
         .padding(DS.Spacing.l)
         .paperBackground()
         .environment(FeedViewModel.mock())

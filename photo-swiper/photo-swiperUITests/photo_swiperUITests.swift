@@ -1097,6 +1097,22 @@ final class photo_swiperUITests: XCTestCase {
         XCTAssertFalse(confetti.waitForExistence(timeout: 1.5), "Only once per 100%")
     }
 
+    /// Before the first cleanup the hero is the usual one at zero, not an empty state (JUN-130).
+    @MainActor
+    func testTheHeroReadsZeroBeforeAnythingIsCleared() throws {
+        let app = launch("-resetProgress", "YES")
+        let library = app.buttons["Library"]
+        XCTAssertTrue(library.waitForExistence(timeout: 5))
+        library.tap()
+        let cleared = app.descendants(matching: .any)["library.cleared"]
+        XCTAssertTrue(cleared.waitForExistence(timeout: 5), "The hero shows with nothing cleared")
+        XCTAssertEqual(cleared.label, "0 MB cleared", "No weekly line while neither week cleared anything")
+        XCTAssertTrue(app.descendants(matching: .any)["library.reviewed"].exists, "The share reviewed stays")
+        XCTAssertFalse(element(app, containing: "Nothing cleared yet").exists)
+        XCTAssertFalse(app.buttons["library.startReviewing"].exists)
+        attachScreenshot(app, "hero at zero")
+    }
+
     @MainActor
     func testDebugPlayConfetti() throws {
         let app = launch()
