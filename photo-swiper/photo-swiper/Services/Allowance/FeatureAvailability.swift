@@ -192,6 +192,17 @@ final class FeatureAvailabilityTunables {
 
     func defaultPlanAccess(_ feature: TierFeature) -> PlanAccess { baseline[feature] ?? .everyone }
 
+    /// What was tuned, for "Save as defaults" (JUN-128): every feature's shipped access with the saved
+    /// overrides on top, whether or not Developer mode is on.
+    var tunedAccess: [TierFeature: PlanAccess] {
+        let shipped = [TierFeature: PlanAccess].standard
+        return Dictionary(uniqueKeysWithValues: TierFeature.allCases.map { feature in
+            var access = shipped[feature] ?? .everyone
+            for (plan, value) in overrides[feature] ?? [:] { access[plan] = value }
+            return (feature, access)
+        })
+    }
+
     /// What a free or unlocked user gets of `feature` right now.
     func access(_ feature: TierFeature, isUnlocked: Bool) -> FeatureAccess {
         planAccess(feature).access(isUnlocked: isUnlocked)

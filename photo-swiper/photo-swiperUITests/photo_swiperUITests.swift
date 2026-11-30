@@ -1078,6 +1078,20 @@ final class photo_swiperUITests: XCTestCase {
         attachScreenshot(app, "admin top categories")
     }
 
+    /// "Save as defaults" offers the share sheet and the clipboard, last in Admin Tools (JUN-128).
+    @MainActor
+    func testAdminOffersSaveAsDefaults() throws {
+        let app = launch()
+        openAdmin(app)
+        let share = app.descendants(matching: .any)["settings.saveDefaults.share"]
+        scrollTo(share, in: app)
+        XCTAssertTrue(share.exists, "Share ShippedDefaults.json")
+        let copy = app.descendants(matching: .any)["settings.saveDefaults.copy"]
+        scrollTo(copy, in: app)
+        XCTAssertTrue(copy.exists, "Copy to clipboard")
+        attachScreenshot(app, "admin save as defaults")
+    }
+
     // MARK: Progress
 
     @MainActor
