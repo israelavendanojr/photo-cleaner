@@ -15,6 +15,26 @@ CI skips three unit tests that only work on a real Mac, so run them locally:
 
 UI tests (`photo-swiperUITests`) don't run in CI. Run them locally before merging anything that touches views or `FeedViewModel`.
 
+## UI tests
+
+The full suite is 79 tests and takes about 39 minutes (33 of them in the tests) on an M-series Mac with the iPhone 18 Pro simulator (iOS 27). Run it alone: another build or test run on the same Mac slows the simulator enough to fail timing-sensitive waits.
+
+- **Wait on state, not time.** The tests wait for an element, a label or a value (`waitForExistence`, `waitForHittable`, `waitForLabel`, `stays(for:)`). A `sleep` left in a test has a comment saying why nothing better works.
+- **A wedged simulator.** After a long session the simulator's test services can wedge ("Timed out while fetching snapshot from testmanagerd"), and single tests then hang for up to an hour. Run `xcrun simctl shutdown all`, boot the simulator again and rerun.
+- **iOS 26 and later** don't draw a confirmation dialog's cancel button; the tests cancel by tapping outside it (`keepEditing`). The share sheet has no Close button there either (`closeShareSheet`).
+
+**Known flakes.** Rerun a failure alone before calling it a regression. These have failed intermittently and are now guarded; if one fails again, report it as a flake with the run's log:
+
+| Test | What happened | Guard |
+|---|---|---|
+| `LivePhotoFlattenUITests`, frame-strip tests | The strip fades in, and a synthesized tap on it is sometimes dropped | `pickEarlyFrame` re-taps (up to 3 times) until the strip's value changes |
+| `LivePhotoFlattenUITests/testClearingTheBinMakesTheStill` | Flatten was tapped while the bar grew | `flattenTopCard` waits for the strip and button to settle |
+| `photo_swiperUITests/testDebugPlayConfetti` | The button was tapped mid-scroll; the confetti is short-lived | Waits until hittable; 5 s for the confetti |
+| `DuplicatesUITests` (both) | `.exists` checked without a wait | Waits |
+| `SwipeRewindUITests/testRefusedButtonSwipesRewindInEveryDirection` | Read the card mid-animation | `waitForStillCard` |
+| `PreviewZoomUITests/testPinchedVideoKeepsPlayingAndPansInsteadOfDeciding` | The 8 s mock clip ended before the Play check | Restarts the clip first |
+| `StoreKitEntitlementStoreTests` (unit) | StoreKitTest sessions sometimes hang locally, too | None yet; CI skips them |
+
 ## Running the same checks locally
 
 CI calls the root `Makefile`, so these are the same checks. Run `make` alone to list the targets.
