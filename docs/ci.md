@@ -27,7 +27,7 @@ The full suite is 79 tests and takes about 39 minutes (33 of them in the tests) 
 
 | Test | What happened | Guard |
 |---|---|---|
-| `LivePhotoFlattenUITests`, frame-strip tests | The strip fades in, and a synthesized tap on it is sometimes dropped | `pickEarlyFrame` re-taps (up to 3 times) until the strip's value changes |
+| `LivePhotoFlattenUITests`, frame-strip tests | The strip fades in, and a synthesized tap on it is sometimes dropped | `pickEarlyFrame` taps, then press-and-drags (up to 4 tries in all), until the strip's value changes |
 | `LivePhotoFlattenUITests/testClearingTheBinMakesTheStill` | Flatten was tapped while the bar grew | `flattenTopCard` waits for the strip and button to settle |
 | `photo_swiperUITests/testDebugPlayConfetti` | The button was tapped mid-scroll; the confetti is short-lived | Waits until hittable; 5 s for the confetti |
 | `DuplicatesUITests` (both) | `.exists` checked without a wait | Waits |
