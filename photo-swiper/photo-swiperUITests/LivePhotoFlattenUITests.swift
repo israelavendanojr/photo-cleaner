@@ -100,8 +100,9 @@ final class LivePhotoFlattenUITests: XCTestCase {
 
         closeButton(app).tap()
         XCTAssertTrue(app.staticTexts["Save changes?"].waitForExistence(timeout: 3), "Leaving asks first")
-        app.buttons["Keep editing"].tap()
+        keepEditing(app)
         XCTAssertTrue(app.descendants(matching: .any)["photoPreview"].exists, "Keep editing stays")
+        XCTAssertEqual(app.buttons["photo.flatten"].label, "Change & Flatten", "and keeps the frame")
 
         closeButton(app).tap()
         XCTAssertTrue(app.buttons["Discard"].waitForExistence(timeout: 3))
@@ -185,21 +186,26 @@ final class LivePhotoFlattenUITests: XCTestCase {
         XCTAssertTrue(app.descendants(matching: .any)["photoPreview"].waitForExistence(timeout: 3), "The photo opens full screen")
     }
 
+    /// Flattens the top card at its own key photo. The bar grows when the frame strip loads, moving Flatten
+    /// up, so the tap waits for the strip first.
     @MainActor
     private func flattenTopCard(_ app: XCUIApplication) {
         let position = topCard(app)
         openTopCard(app)
         let flatten = app.buttons["photo.flatten"]
         XCTAssertTrue(flatten.waitForExistence(timeout: 3))
+        XCTAssertTrue(waitForStill(app.descendants(matching: .any)["videoScrubber"]), "The frame strip shows")
+        XCTAssertTrue(waitForStill(flatten))
         flatten.tap()
         XCTAssertTrue(waitForTopCard(app, not: position))
     }
 
-    /// Taps the frame strip near its start, well before the key photo (1.25 s into the mock motion).
+    /// Taps the frame strip near its start, well before the key photo (1.25 s into the mock motion). The strip
+    /// fades in once the motion has loaded, and takes no touches until it has.
     @MainActor
     private func pickEarlyFrame(_ app: XCUIApplication) {
         let strip = app.descendants(matching: .any)["videoScrubber"]
-        XCTAssertTrue(strip.waitForExistence(timeout: 5), "The frame strip shows")
+        XCTAssertTrue(waitForStill(strip), "The frame strip shows")
         strip.coordinate(withNormalizedOffset: CGVector(dx: 0.08, dy: 0.5)).tap()
     }
 
@@ -208,36 +214,80 @@ final class LivePhotoFlattenUITests: XCTestCase {
         app.buttons["photo.close"]
     }
 
+    /// Polls every 0.1 s; `XCTNSPredicateExpectation` checks about once a second.
     @MainActor
     private func waitForLabel(_ element: XCUIElement, _ label: String, timeout: TimeInterval = 3) -> Bool {
-        let expectation = XCTNSPredicateExpectation(predicate: NSPredicate(format: "label == %@", label), object: element)
-        return XCTWaiter().wait(for: [expectation], timeout: timeout) == .completed
+        let deadline = Date.now.addingTimeInterval(timeout)
+        repeat {
+            if element.exists, element.label == label { return true }
+            RunLoop.current.run(until: .now.addingTimeInterval(0.1))
+        } while Date.now < deadline
+        return false
     }
 
+    /// Waits until an element is hittable and two reads of its frame, 0.2 s apart, agree: it has finished
+    /// appearing or moving, so a tap lands on it.
     @MainActor
-    private func cardMarker(_ app: XCUIApplication) -> XCUIElement {
-        app.descendants(matching: .any)["feed.currentCard"]
+    private func waitForStill(_ element: XCUIElement, timeout: TimeInterval = 5) -> Bool {
+        let deadline = Date.now.addingTimeInterval(timeout)
+        var last = CGRect.null
+        repeat {
+            if element.exists, element.isHittable {
+                let frame = element.frame
+                if frame == last { return true }
+                last = frame
+            }
+            RunLoop.current.run(until: .now.addingTimeInterval(0.2))
+        } while Date.now < deadline
+        return false
+    }
+
+    /// Answers the "Save changes?" dialog with Keep editing. It's the dialog's cancel button, which iOS 26
+    /// and later don't draw: a tap outside the dialog cancels it there. iOS 18 shows the button.
+    @MainActor
+    private func keepEditing(_ app: XCUIApplication) {
+        let button = app.buttons["Keep editing"]
+        if button.waitForExistence(timeout: 1) {
+            button.tap()
+        } else {
+            app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.2)).tap()
+        }
+        XCTAssertTrue(app.staticTexts["Save changes?"].waitForNonExistence(timeout: 3), "Keep editing closes the dialog")
+    }
+
+    /// The id of the top card, from the debug `feed.currentCard` marker. After the viewer closes from under
+    /// its "Save changes?" dialog, iOS 26 and later can keep a stale copy of the feed in the accessibility
+    /// tree, frozen on the card it showed; the live marker is the last one.
+    @MainActor
+    private func currentCard(_ app: XCUIApplication) -> String? {
+        app.descendants(matching: .any).matching(identifier: "feed.currentCard").allElementsBoundByIndex.last?.label
     }
 
     @MainActor
     private func topCard(_ app: XCUIApplication) -> String {
-        let marker = cardMarker(app)
-        XCTAssertTrue(marker.waitForExistence(timeout: 5), "The feed shows")
-        let ready = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == true AND label != %@", "none"), object: marker)
-        XCTAssertEqual(XCTWaiter().wait(for: [ready], timeout: 5), .completed)
-        return marker.label
+        XCTAssertTrue(waitForCard(app, timeout: 5) { $0 != "none" }, "The feed shows")
+        return currentCard(app) ?? "none"
     }
 
     @MainActor
     private func waitForTopCard(_ app: XCUIApplication, is id: String, timeout: TimeInterval = 3) -> Bool {
-        let expectation = XCTNSPredicateExpectation(predicate: NSPredicate(format: "label == %@", id), object: cardMarker(app))
-        return XCTWaiter().wait(for: [expectation], timeout: timeout) == .completed
+        waitForCard(app, timeout: timeout) { $0 == id }
     }
 
     @MainActor
     private func waitForTopCard(_ app: XCUIApplication, not id: String, timeout: TimeInterval = 3) -> Bool {
-        let expectation = XCTNSPredicateExpectation(predicate: NSPredicate(format: "label != %@", id), object: cardMarker(app))
-        return XCTWaiter().wait(for: [expectation], timeout: timeout) == .completed
+        waitForCard(app, timeout: timeout) { $0 != id }
+    }
+
+    /// Polls the live marker every 0.1 s until `matches` holds.
+    @MainActor
+    private func waitForCard(_ app: XCUIApplication, timeout: TimeInterval, _ matches: (String) -> Bool) -> Bool {
+        let deadline = Date.now.addingTimeInterval(timeout)
+        repeat {
+            if let id = currentCard(app), matches(id) { return true }
+            RunLoop.current.run(until: .now.addingTimeInterval(0.1))
+        } while Date.now < deadline
+        return false
     }
 
     @MainActor

@@ -46,8 +46,7 @@ final class LivePhotoUITests: XCTestCase {
         XCTAssertTrue(waitForTopCard(app, isNot: first), "On to the second card, a plain photo")
 
         _ = openTopCard(app)
-        sleep(1)
-        XCTAssertFalse(liveChip(app).exists, "Plain photos look as before")
+        XCTAssertFalse(liveChip(app).waitForExistence(timeout: 1), "Plain photos look as before")
         hold(app, for: 1)
         XCTAssertEqual(playCount(app).label, "0", "Holding a plain photo plays nothing")
     }
