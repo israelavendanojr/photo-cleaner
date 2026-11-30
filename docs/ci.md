@@ -19,6 +19,7 @@ CI skips three unit tests that only work on a real Mac, so run them locally:
 
 The UI suite runs serially, as the scheme requires, split across four shards that run at once on separate runners. `scripts/ui-shards.txt` assigns each test class (or, for `photo_swiperUITests` until it's split, each test) to a shard. The shards are balanced by run time, and the list is checked in, so a shard always runs the same tests. A UI test that isn't in the list fails `ui-build`, so add new tests to the shard with the least time.
 
+- **A time limit.** Each UI test gets at most 5 minutes (`UI_LIMIT` in the `Makefile`), locally too. A simulator whose test services have wedged ("Timed out while fetching snapshot from testmanagerd") would otherwise hang each test for up to an hour. Locally, `xcrun simctl shutdown all`, then boot it again, fixes that state.
 - **One retry.** A failed test runs once more (`-retry-tests-on-failure -test-iterations 2`). One that passes on its retry doesn't fail the shard, but the summary lists it as **flaky**: give it a ticket rather than ignoring it.
 - **Results.** Each shard writes a job summary (`scripts/ui-test-summary.sh`, from `xcrun xcresulttool`) with every failed test, its file:line and message, then the flaky ones. A failed shard also uploads its `.xcresult` as the artifact `ui-shard-N-xcresult` for a week.
 - **Required check.** Not yet. Once the shards have been green on `main` for a week, the owner makes them required in branch protection.
