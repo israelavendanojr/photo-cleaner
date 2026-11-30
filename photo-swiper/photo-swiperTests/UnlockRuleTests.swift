@@ -22,10 +22,18 @@ struct UnlockRuleTests {
     }
 
     @Test func eachPlanHasItsOwnProduct() {
-        #expect(StoreProducts.id(for: .once) == "com.israelavendanojr.photo-swiper.unlock", "Permanent: purchases are tied to it")
-        #expect(StoreProducts.id(for: .monthly) == "com.israelavendanojr.photo-swiper.monthly")
+        #expect(StoreProducts.id(for: .once) == "com.israelavendanojr.photo_swiper.unlock", "Permanent: purchases are tied to it")
+        #expect(StoreProducts.id(for: .monthly) == "com.israelavendanojr.photo_swiper.monthly")
         for plan in UnlockPlan.Kind.allCases {
             #expect(StoreProducts.plan(for: StoreProducts.id(for: plan)) == plan)
+        }
+    }
+
+    /// App Store Connect rejects any other character in a product ID, so a hyphen like the bundle ID's
+    /// means a product that can never exist there, and a paywall with no prices (JUN-129).
+    @Test func productIDsUseOnlyCharactersAppStoreConnectAllows() {
+        for id in StoreProducts.all {
+            #expect(id.wholeMatch(of: /[A-Za-z0-9._]+/) != nil, "\(id)")
         }
     }
 

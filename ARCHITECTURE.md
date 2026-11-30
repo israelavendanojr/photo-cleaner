@@ -16,10 +16,12 @@ The app has had several names. They differ on purpose, and the permanent ones ca
 | App target / Swift module (for `@testable import`) | `photo-swiper` / `photo_swiper` | No: tests, previews and every command name it |
 | Test targets | `photo-swiperTests` (Swift Testing), `photo-swiperUITests` (XCTest) | No |
 | Bundle ID | `com.israelavendanojr.photo-swiper` | **Never.** It's the App Store identity and the on-device data |
-| Unlock product ID | `com.israelavendanojr.photo-swiper.unlock` (`StoreProducts.unlock`), the lifetime non-consumable | **Never.** Purchases are tied to it |
-| Monthly product ID | `com.israelavendanojr.photo-swiper.monthly` (`StoreProducts.monthly`), an auto-renewing subscription in the group "Bristle Unlock" | **Not once it's on sale.** Subscriptions are tied to it |
+| Unlock product ID | `com.israelavendanojr.photo_swiper.unlock` (`StoreProducts.unlock`), the lifetime non-consumable. An underscore, not the bundle ID's hyphen: App Store Connect rejects hyphens in product IDs (JUN-129) | **Never.** Purchases are tied to it |
+| Monthly product ID | `com.israelavendanojr.photo_swiper.monthly` (`StoreProducts.monthly`), an auto-renewing subscription in the group "Bristle Unlock" | **Never.** Subscriptions are tied to it, and it exists in App Store Connect |
 | Log subsystem | `com.israelavendanojr.photo-swiper` (`Logger.appSubsystem`) | Yes, but log-stream commands use it |
 | Display name | `Bristle`. Set it only in `AppName.xcconfig` | Yes, in that one place |
+
+How the two products, their group and the Paid Apps Agreement are set up in App Store Connect, and how to diagnose a paywall with no prices: [`docs/app-store-connect.md`](docs/app-store-connect.md).
 
 ## Layers
 
