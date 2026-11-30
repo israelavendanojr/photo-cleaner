@@ -8,7 +8,9 @@ struct TopCategoriesLimits: Equatable, Sendable {
     /// The first rows stay free while the section is locked; the rest open the paywall.
     var freeRows = 1
 
-    static let standard = TopCategoriesLimits()
+    /// The shipped defaults, from `ShippedDefaults.json` (JUN-128). The memberwise values are only a
+    /// starting point for tests and for reading that file.
+    static var standard: TopCategoriesLimits { ShippedDefaults.bundled.topCategories }
 
     /// Whether tapping the row at `index` focuses the feed (otherwise it opens the paywall). Unlocked,
     /// every row does; locked, only the first `freeRows`. Off, the section isn't shown at all.
@@ -75,13 +77,15 @@ enum TopCategoriesTunable: String, CaseIterable, Identifiable, Sendable, AdminTu
 final class TopCategoriesTunables {
     static let shared = TopCategoriesTunables(baseline: .standard, defaults: .standard, devMode: .shared)
 
-    /// The hardcoded values, shown beside each field as its default.
+    /// The shipped defaults (`ShippedDefaults.json`), shown beside each field as its default.
     let baseline: TopCategoriesLimits
     private var overrides: [TopCategoriesTunable: Int]
     @ObservationIgnored private let defaults: UserDefaults?
     @ObservationIgnored private let devMode: DevMode?
 
     /// Without `devMode` nothing is ever overridden; without `defaults` overrides only live in memory.
+    /// A saved value that matches its default (say, after it shipped as the default, JUN-128) is dropped
+    /// here, so it shows as the default rather than as a change.
     init(baseline: TopCategoriesLimits = .standard, defaults: UserDefaults?, devMode: DevMode?) {
         self.baseline = baseline
         self.defaults = defaults
@@ -89,7 +93,12 @@ final class TopCategoriesTunables {
         var saved: [TopCategoriesTunable: Int] = [:]
         for tunable in TopCategoriesTunable.allCases {
             if let value = defaults?.object(forKey: tunable.defaultsKey) as? Int {
-                saved[tunable] = Self.clamped(value, to: tunable.range)
+                let value = Self.clamped(value, to: tunable.range)
+                if value == tunable.value(in: baseline) {
+                    defaults?.removeObject(forKey: tunable.defaultsKey)
+                } else {
+                    saved[tunable] = value
+                }
             }
         }
         overrides = saved

@@ -25,7 +25,9 @@ struct CompressionLevels: Equatable, Sendable {
     /// A level that saves less than this share of the size after trimming is "Already small".
     var alreadySmallFraction = 0.10
 
-    static let standard = CompressionLevels()
+    /// The shipped defaults, from `ShippedDefaults.json` (JUN-128). The memberwise values above are only a
+    /// starting point for tests and for reading that file, which sets every tunable one.
+    static var standard: CompressionLevels { ShippedDefaults.bundled.compression }
 
     subscript(level: CompressionLevel) -> Level {
         switch level {

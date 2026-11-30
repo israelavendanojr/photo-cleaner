@@ -100,13 +100,15 @@ enum CompressionTunable: String, CaseIterable, Identifiable, Sendable, AdminTuna
 final class CompressionTunables {
     static let shared = CompressionTunables(baseline: .standard, defaults: .standard, devMode: .shared)
 
-    /// The hardcoded values, shown beside each field as its default.
+    /// The shipped defaults (`ShippedDefaults.json`), shown beside each field as its default.
     let baseline: CompressionLevels
     private var overrides: [CompressionTunable: Int]
     @ObservationIgnored private let defaults: UserDefaults?
     @ObservationIgnored private let devMode: DevMode?
 
     /// Without `devMode` nothing is ever overridden; without `defaults` overrides only live in memory.
+    /// A saved value that matches its default (say, after it shipped as the default, JUN-128) is dropped
+    /// here, so it shows as the default rather than as a change.
     init(baseline: CompressionLevels = .standard, defaults: UserDefaults?, devMode: DevMode?) {
         self.baseline = baseline
         self.defaults = defaults
@@ -114,7 +116,12 @@ final class CompressionTunables {
         var saved: [CompressionTunable: Int] = [:]
         for tunable in CompressionTunable.allCases {
             if let value = defaults?.object(forKey: tunable.defaultsKey) as? Int {
-                saved[tunable] = min(max(value, tunable.range.lowerBound), tunable.range.upperBound)
+                let value = min(max(value, tunable.range.lowerBound), tunable.range.upperBound)
+                if value == tunable.value(in: baseline) {
+                    defaults?.removeObject(forKey: tunable.defaultsKey)
+                } else {
+                    saved[tunable] = value
+                }
             }
         }
         overrides = saved

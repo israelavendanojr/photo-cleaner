@@ -1,0 +1,65 @@
+{
+  "compression": {
+    "alreadySmallPercent": 10,
+    "audioKbps": 128,
+    "balancedKbps": 6000,
+    "balancedLongEdge": 1920,
+    "lightBitratePercent": 60,
+    "maxKbps": 2500,
+    "maxLongEdge": 1280
+  },
+  "featureAvailability": {
+    "duplicates": {
+      "free": "unlocked",
+      "paid": "unlocked"
+    },
+    "feedFilters": {
+      "free": "locked",
+      "paid": "unlocked"
+    },
+    "feedSort": {
+      "free": "locked",
+      "paid": "unlocked"
+    },
+    "livePhotoFlatten": {
+      "free": "unlocked",
+      "paid": "unlocked"
+    },
+    "screenshotBatches": {
+      "free": "unlocked",
+      "paid": "unlocked"
+    },
+    "sharing": {
+      "free": "unlocked",
+      "paid": "unlocked"
+    },
+    "similarShots": {
+      "free": "unlocked",
+      "paid": "unlocked"
+    },
+    "topCategories": {
+      "free": "locked",
+      "paid": "unlocked"
+    },
+    "videoCompression": {
+      "free": "unlocked",
+      "paid": "unlocked"
+    },
+    "videoTrimmer": {
+      "free": "unlocked",
+      "paid": "unlocked"
+    }
+  },
+  "freeTier": {
+    "freeBinMB": 1000,
+    "postDeleteUpsellHours": 24,
+    "refillAmount": 10,
+    "refillIntervalMinutes": 360,
+    "swipeCap": 20
+  },
+  "topCategories": {
+    "count": 3,
+    "freeRows": 1
+  },
+  "version": 1
+}

@@ -2,14 +2,18 @@ import Foundation
 import Observation
 
 /// The free tier's limits as the app applies them. Unlocked users skip all of these.
+///
+/// The memberwise values are only a starting point for tests and for reading `ShippedDefaults.json`,
+/// which sets every field; what the app uses is `standard`, from that file (JUN-128).
 struct FreeTierLimits: Equatable, Sendable {
-    var allowance = SwipeAllowance.Tunables.standard
+    var allowance = SwipeAllowance.Tunables()
     /// How much a free user's pile holds before they have to delete it, e.g. 1 GB.
     var freeBinBytes: Int64 = 1_000_000_000
     /// Least time between two unlock offers after a delete.
     var postDeleteUpsellInterval: TimeInterval = 24 * 60 * 60
 
-    static let standard = FreeTierLimits()
+    /// The shipped defaults, from `ShippedDefaults.json`.
+    static var standard: FreeTierLimits { ShippedDefaults.bundled.freeTier }
 
     /// The launch values: the standard ones, except debug builds' `-refillSoon YES` refills every minute.
     static var launch: FreeTierLimits {
@@ -105,13 +109,16 @@ enum FreeTierTunable: String, CaseIterable, Identifiable, Sendable, AdminTunable
 final class FreeTierTunables {
     static let shared = FreeTierTunables(baseline: .launch, defaults: .standard, devMode: .shared)
 
-    /// The hardcoded values, shown beside each field as its default.
+    /// The shipped defaults (`ShippedDefaults.json`, plus debug launch arguments), shown beside each
+    /// field as its default.
     let baseline: FreeTierLimits
     private var overrides: [FreeTierTunable: Int]
     @ObservationIgnored private let defaults: UserDefaults?
     @ObservationIgnored private let devMode: DevMode?
 
     /// Without `devMode` nothing is ever overridden; without `defaults` overrides only live in memory.
+    /// A saved value that matches its default (say, after it shipped as the default, JUN-128) is dropped
+    /// here, so it shows as the default rather than as a change.
     init(baseline: FreeTierLimits = .standard, defaults: UserDefaults?, devMode: DevMode?) {
         self.baseline = baseline
         self.defaults = defaults
@@ -119,7 +126,14 @@ final class FreeTierTunables {
         var saved: [FreeTierTunable: Int] = [:]
         for tunable in FreeTierTunable.allCases {
             if let value = defaults?.object(forKey: tunable.defaultsKey) as? Int {
-                saved[tunable] = tunable.range.clamped(value)
+                let value = tunable.range.clamped(value)
+                // Only when it's also the shipped value: under debug's `-refillSoon` the baseline isn't,
+                // and a tuned one-minute refill must survive that launch.
+                if value == tunable.value(in: baseline), value == tunable.value(in: .standard) {
+                    defaults?.removeObject(forKey: tunable.defaultsKey)
+                } else {
+                    saved[tunable] = value
+                }
             }
         }
         overrides = saved

@@ -2,8 +2,8 @@ import Foundation
 import Observation
 
 /// A feature each plan gets off, locked or unlocked (`FeatureAccess`). Adding one is a case here plus
-/// its arms below and its baseline in `standard`, and in `FeedCard.feature` for a card bundle; the
-/// Settings panel lists every case on its own.
+/// its arms below, its line in `ShippedDefaults.json` (the default for each plan), and in
+/// `FeedCard.feature` for a card bundle; the Settings panel lists every case on its own.
 enum TierFeature: String, CaseIterable, Identifiable, Sendable {
     case similarShots
     case duplicates
@@ -120,17 +120,8 @@ struct PlanAccess: Equatable, Sendable {
 }
 
 extension [TierFeature: PlanAccess] {
-    /// The hardcoded defaults. The filter and sort pills and Top Categories are a reason to unlock, so free users
-    /// see them locked; everything older works for everyone, as it did before JUN-87.
-    static var standard: Self {
-        Dictionary(uniqueKeysWithValues: TierFeature.allCases.map { feature in
-            switch feature {
-            case .feedFilters, .feedSort, .topCategories: (feature, PlanAccess(free: .locked, paid: .unlocked))
-            case .similarShots, .duplicates, .screenshotBatches, .videoTrimmer, .videoCompression, .livePhotoFlatten, .sharing:
-                (feature, .everyone)
-            }
-        })
-    }
+    /// The shipped defaults, from `ShippedDefaults.json` (JUN-128). A new feature needs its line there.
+    static var standard: Self { ShippedDefaults.bundled.features }
 }
 
 /// The one place feature access comes from. The feed splits bundles that are off for a user into
@@ -143,7 +134,7 @@ extension [TierFeature: PlanAccess] {
 final class FeatureAvailabilityTunables {
     static let shared = FeatureAvailabilityTunables(baseline: .standard, defaults: .standard, devMode: .shared)
 
-    /// The hardcoded values, shown beside each plan's picker as its default.
+    /// The shipped defaults (`ShippedDefaults.json`), shown beside each plan's picker as its default.
     let baseline: [TierFeature: PlanAccess]
     private var overrides: [TierFeature: [Plan: FeatureAccess]]
     @ObservationIgnored private let defaults: UserDefaults?
@@ -151,6 +142,8 @@ final class FeatureAvailabilityTunables {
 
     /// Without `devMode` nothing is ever overridden; without `defaults` overrides only live in memory.
     /// A pre-JUN-87 override is migrated to its two plans here, so a tester's setup survives the update.
+    /// A saved value that matches its default (say, after it shipped as the default, JUN-128) is dropped
+    /// here, so it shows as the default rather than as a change.
     init(baseline: [TierFeature: PlanAccess] = .standard, defaults: UserDefaults?, devMode: DevMode?) {
         self.baseline = baseline
         self.defaults = defaults
@@ -169,7 +162,11 @@ final class FeatureAvailabilityTunables {
             }
             for plan in Plan.allCases {
                 if let raw = defaults?.string(forKey: feature.defaultsKey(plan)), let value = FeatureAccess(rawValue: raw) {
-                    saved[feature, default: [:]][plan] = value
+                    if value == fallback[plan] {
+                        defaults?.removeObject(forKey: feature.defaultsKey(plan))
+                    } else {
+                        saved[feature, default: [:]][plan] = value
+                    }
                 }
             }
         }
