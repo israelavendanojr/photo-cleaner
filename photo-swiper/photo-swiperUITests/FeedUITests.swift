@@ -53,8 +53,12 @@ final class FeedUITests: BristleUITestCase {
         // Card 12, a blurry photo (see MockDeckTests), is six keeps past the similar card.
         for _ in 0..<6 {
             let card = topCard(app)
-            tapAndWait(onScreen(app, "Keep"))
-            XCTAssertTrue(waitForTopCard(app, not: card))
+            // Right after launch the button can be on screen before it takes taps; a missed Keep isn't retried,
+            // since a second one could decide twice.
+            let keep = onScreen(app, "Keep")
+            XCTAssertTrue(waitForHittable(keep))
+            tapAndWait(keep)
+            XCTAssertTrue(waitForTopCard(app, not: card, timeout: 5))
         }
         XCTAssertTrue(waitForTopCard(app, containing: "s1-i30"), "On the blurry photo")
         XCTAssertFalse(element(app, containing: "Possibly blurry").exists)
