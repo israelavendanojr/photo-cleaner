@@ -14,9 +14,16 @@ struct SwipeAllowance: Codable, Equatable, Sendable {
         var refillAmount = 10
         var refillInterval: TimeInterval = 6 * 60 * 60
 
-        static let standard = Tunables()
-        /// Debug builds' `-refillSoon YES`: refills every minute, to watch the countdown and reminders.
-        static let refillSoon = Tunables(refillInterval: 60)
+        /// The shipped defaults, from `ShippedDefaults.json` (JUN-128). The memberwise values are only a
+        /// starting point for tests and for reading that file.
+        static var standard: Tunables { FreeTierLimits.standard.allowance }
+        /// Debug builds' `-refillSoon YES`: the shipped defaults, refilling every minute, to watch the
+        /// countdown and reminders.
+        static var refillSoon: Tunables {
+            var tunables = standard
+            tunables.refillInterval = 60
+            return tunables
+        }
 
         /// Free swipes a day when every refill is taken, e.g. 40.
         var swipesPerDay: Double { Double(refillAmount) * 86_400 / refillInterval }
