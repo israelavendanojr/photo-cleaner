@@ -3,8 +3,8 @@ import StoreKit
 import Testing
 @testable import photo_swiper
 
-/// Developer mode: where it exists, the hidden switch, and that App Store builds can never use the
-/// unlock override or tuned limits.
+/// Developer mode: where it exists, the hidden switch, and that TestFlight and App Store builds can
+/// never use the unlock override or tuned limits.
 @MainActor
 struct DevModeTests {
     private func devMode(_ environment: DistributionEnvironment, defaults: UserDefaults = freshDefaults()) -> DevMode {
@@ -43,8 +43,15 @@ struct DevModeTests {
         #expect(!self.devMode(.debug, defaults: defaults).isEnabled, "Remembered across launches")
     }
 
-    @Test func testFlightStartsOffAndSevenTapsToggleIt() {
-        let devMode = devMode(.testFlight)
+    @Test func onlyDebugAndXcodeAllowDevMode() {
+        #expect(DistributionEnvironment.debug.allowsDevMode)
+        #expect(DistributionEnvironment.xcode.allowsDevMode)
+        #expect(!DistributionEnvironment.testFlight.allowsDevMode)
+        #expect(!DistributionEnvironment.production.allowsDevMode)
+    }
+
+    @Test func xcodeStartsOffAndSevenTapsToggleIt() {
+        let devMode = devMode(.xcode)
         #expect(devMode.isAvailable)
         #expect(!devMode.isEnabled)
 
@@ -58,12 +65,47 @@ struct DevModeTests {
     }
 
     @Test func slowTapsStartTheCountAgain() {
-        let devMode = devMode(.testFlight)
+        let devMode = devMode(.xcode)
         let start = Date.now
         _ = tap(devMode, times: DevMode.tapsToToggle - 1, start: start)
         let late = start.addingTimeInterval(60)
         #expect(devMode.registerVersionTap(at: late) == nil)
         #expect(!devMode.isEnabled)
+    }
+
+    // MARK: TestFlight builds
+
+    @Test func testFlightNeverHasDeveloperMode() {
+        let defaults = freshDefaults()
+        defaults.set(true, forKey: DefaultsKey.devModeEnabled)
+        let devMode = devMode(.testFlight, defaults: defaults)
+
+        #expect(!devMode.isAvailable)
+        #expect(!devMode.isEnabled, "A switch saved by an Xcode build is ignored")
+        #expect(tap(devMode, times: DevMode.tapsToToggle * 2).allSatisfy { $0 == nil }, "No count and no toast")
+        devMode.setEnabled(true)
+        #expect(!devMode.isEnabled)
+    }
+
+    @Test func testFlightIgnoresTunedValuesAndTheUnlockOverride() {
+        let defaults = freshDefaults()
+        defaults.set(true, forKey: DefaultsKey.devModeEnabled)
+        defaults.set(50, forKey: FreeTierTunable.swipeCap.defaultsKey)
+        defaults.set(10, forKey: FreeTierTunable.freeBinMB.defaultsKey)
+        defaults.set(FeatureAccess.off.rawValue, forKey: TierFeature.duplicates.defaultsKey(.free))
+        defaults.set(8, forKey: TopCategoriesTunable.count.defaultsKey)
+        defaults.set(20, forKey: CompressionTunable.audioKbps.defaultsKey)
+        defaults.set(UnlockOverride.unlocked.rawValue, forKey: DefaultsKey.debugUnlockOverride)
+        let devMode = devMode(.testFlight, defaults: defaults)
+
+        #expect(FreeTierTunables(defaults: defaults, devMode: devMode).limits == .standard)
+        let features = FeatureAvailabilityTunables(defaults: defaults, devMode: devMode)
+        #expect(TierFeature.allCases.allSatisfy { features.planAccess($0) == features.defaultPlanAccess($0) })
+        #expect(TopCategoriesTunables(defaults: defaults, devMode: devMode).limits == .standard)
+        #expect(CompressionTunables(defaults: defaults, devMode: devMode).levels == .standard)
+        let base = StoreKitEntitlementStore(defaults: defaults, sync: {})
+        let store = DebugOverrideEntitlementStore(base: base, defaults: defaults, devMode: devMode)
+        #expect(!store.isUnlocked, "TestFlight answers with StoreKit alone")
     }
 
     // MARK: App Store builds
@@ -94,9 +136,9 @@ struct DevModeTests {
         #expect(!store.isUnlocked)
     }
 
-    @Test func theUnlockOverrideNeedsDeveloperModeInTestFlight() {
+    @Test func theUnlockOverrideNeedsDeveloperModeInXcodeReleaseBuilds() {
         let defaults = freshDefaults()
-        let devMode = devMode(.testFlight, defaults: defaults)
+        let devMode = devMode(.xcode, defaults: defaults)
         let base = StoreKitEntitlementStore(defaults: defaults, sync: {})
         let store = DebugOverrideEntitlementStore(base: base, defaults: defaults, devMode: devMode)
         store.setOverride(.unlocked)

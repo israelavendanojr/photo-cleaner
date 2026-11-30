@@ -6,7 +6,7 @@ enum EntitlementServices {
     /// locked, so the paywall is reachable.
     ///
     /// The real store is wrapped in Developer mode's unlock override, which only counts while Developer
-    /// mode is on (never in App Store builds). In debug builds `-unlocked YES|NO` sets it
+    /// mode is on (never in TestFlight or App Store builds). In debug builds `-unlocked YES|NO` sets it
     /// (saved, so it outlives the launch). For mocks, `-unlocked YES|NO` sets the starting state
     /// and `-restoreFails YES` makes Restore come back empty.
     @MainActor
