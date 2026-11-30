@@ -1,10 +1,12 @@
 # CI and local checks
 
-CI (`.github/workflows/ci.yml`) runs on every pull request to `main`:
+CI (`.github/workflows/ci.yml`) runs on every pull request, whatever its base branch, so each PR in a stack gets its own checks, and on every push to `main`. A newer push to the same branch cancels the older run.
 
 | Job | What it does | Fails the PR? |
 |---|---|---|
 | `test` | Builds the app and test targets, then runs the unit tests (`photo-swiperTests`), skipping the three below | Yes |
+| `ui-build` | Checks that every UI test is in a shard (`scripts/check-ui-shards.sh`), builds for testing once, and uploads the build products and `.xctestrun` | Yes |
+| `ui-shard (1)` … `(4)` | Each downloads the build, boots its simulator, and runs one shard of the UI suite (`make test-ui-run SHARD=n RETRY=1`) | Yes, but not a required check yet (see below) |
 | `lint` | Runs SwiftFormat (lint mode) and SwiftLint on the Swift files the PR changes | No, warnings only |
 
 CI skips three unit tests that only work on a real Mac, so run them locally:
@@ -13,7 +15,24 @@ CI skips three unit tests that only work on a real Mac, so run them locally:
 - `StoreKitEntitlementStoreTests`: StoreKitTest sessions hang on hosted runners, so every test hits its time limit.
 - `FeaturePrintTests/distanceMatchesVision()`: this compares against live Vision, whose prints differ on virtualized runners.
 
-UI tests (`photo-swiperUITests`) don't run in CI. Run them locally before merging anything that touches views or `FeedViewModel`.
+## UI tests in CI
+
+The UI suite runs serially, as the scheme requires, split across four shards that run at once on separate runners. `scripts/ui-shards.txt` assigns each test class (or, for `photo_swiperUITests` until it's split, each test) to a shard. The shards are balanced by run time, and the list is checked in, so a shard always runs the same tests. A UI test that isn't in the list fails `ui-build`, so add new tests to the shard with the least time.
+
+- **One retry.** A failed test runs once more (`-retry-tests-on-failure -test-iterations 2`). One that passes on its retry doesn't fail the shard, but the summary lists it as **flaky**: give it a ticket rather than ignoring it.
+- **Results.** Each shard writes a job summary (`scripts/ui-test-summary.sh`, from `xcrun xcresulttool`) with every failed test, its file:line and message, then the flaky ones. A failed shard also uploads its `.xcresult` as the artifact `ui-shard-N-xcresult` for a week.
+- **Required check.** Not yet. Once the shards have been green on `main` for a week, the owner makes them required in branch protection.
+- **macOS runners.** The free plan allows five macOS jobs at once: `test` and the four shards. `lint` and `ui-build` queue around them.
+
+To rerun a shard, or one test, locally:
+
+```sh
+make test-ui SHARD=2                         # what CI's shard 2 runs
+make test-ui ONLY=VideoTrimUITests           # one class
+make test-ui ONLY=VideoTrimUITests/testLeavingWithAMovedHandleAsksFirst,ShareUITests
+make test-ui SHARD=2 RETRY=1 RESULT=build/results/ui-2.xcresult   # exactly as CI, with a result bundle
+scripts/ui-test-summary.sh "Shard 2" build/results/ui-2.xcresult   # the summary CI writes
+```
 
 ## Running the same checks locally
 
@@ -24,7 +43,8 @@ make verify         # lint + build + unit tests as CI runs them. Run it before s
 make build          # incremental build of the app and test targets; errors only (full log: build/logs/build.log)
 make test-unit      # unit tests with CI's three skips
 make test-all-unit  # every unit test, nothing skipped (do this on your Mac before merging)
-make test-ui        # UI tests, serially; slow, so run them alone with nothing else building
+make test-ui        # UI tests, serially; ONLY=… or SHARD=n to narrow. Run alone, with nothing else building
+make test-ui-run    # the same without building first (CI's shards use it on a downloaded build)
 make test-scaling   # the 50k-item benchmarks; timings land in build/logs/test-scaling.log
 ```
 

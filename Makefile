@@ -16,6 +16,14 @@ BASE         ?= origin/main
 # WARNINGS=1 shows compiler warnings in `build` (CI sets it). LINT_STRICT=1 makes `lint` fail on findings.
 WARNINGS     ?= 0
 LINT_STRICT  ?= 0
+# UI test selection (scripts/ui-test-args.sh): ONLY=Class[/testMethod],… runs those; SHARD=n runs shard n of
+# scripts/ui-shards.txt, as CI does. Neither runs the whole UI target.
+ONLY         ?=
+SHARD        ?=
+# RETRY=1 runs a failed UI test once more (CI sets it). One that passes on its retry is reported as flaky.
+RETRY        ?= 0
+# RESULT=path writes the UI run's .xcresult there (CI uploads it on failure). The path must not exist yet.
+RESULT       ?=
 # Extra linter flags; CI passes its annotation reporters here.
 LINT_ARGS_FORMAT ?=
 LINT_ARGS_LINT   ?=
@@ -38,13 +46,15 @@ BUILD_FILTER := error:|\*\* .*(SUCCEEDED|FAILED)
 endif
 # XCTest prints a running total per suite; keep only the last, the overall one.
 LAST_TOTAL  := awk '/Executed [0-9]+ tests?, with/ { total = $$0; next } { print } END { if (total) print total }'
+UI_RETRY    := $(if $(filter 1,$(RETRY)),-retry-tests-on-failure -test-iterations 2,)
+UI_RESULT   := $(if $(RESULT),-resultBundlePath '$(RESULT)',)
 TEST_FILTER := ✘|error:|Test Case .* failed|Executed [0-9]+ tests?, with|Test run with|\*\* TEST .*(SUCCEEDED|FAILED)
 
 # Changed Swift files against BASE: committed, uncommitted and untracked.
 CHANGED = { git diff --name-only --diff-filter=ACMR "$$(git merge-base $(BASE) HEAD)" -- '*.swift'; \
             git ls-files --others --exclude-standard -- '*.swift'; } | grep -v '^photo-swiper-context/' | sort -u
 
-.PHONY: help build test-unit test-all-unit test-ui test-scaling lint lint-all format analyze verify clean check-dest
+.PHONY: help build test-unit test-all-unit test-ui test-ui-run test-scaling lint lint-all format analyze verify clean check-dest
 
 help: ## List the targets
 	@echo "Usage: make <target>   (needs Xcode; brew install swiftlint swiftformat jq)"
@@ -65,8 +75,15 @@ test-all-unit: build ## Every unit test, no skips (real Mac only; StoreKit tests
 	@$(PIPEFAIL) $(XCB) test-without-building -only-testing:photo-swiperTests 2>&1 \
 		| tee $(LOGS)/test-all-unit.log | { grep -E "$(TEST_FILTER)" || true; } | $(LAST_TOTAL)
 
-test-ui: build ## UI tests, serially (slow, ~15 min; run with nothing else building)
-	@$(PIPEFAIL) $(XCB) test-without-building -parallel-testing-enabled NO -only-testing:photo-swiperUITests 2>&1 \
+test-ui: build ## UI tests, serially (ONLY=Class[/test],… or SHARD=n to narrow; run with nothing else building)
+	@$(MAKE) --no-print-directory test-ui-run
+
+test-ui-run: check-dest ## test-ui without building first, for CI's shards (which download the build)
+	@mkdir -p $(LOGS)
+	@$(if $(RESULT),test ! -e '$(RESULT)' || { echo "RESULT=$(RESULT) already exists; give a new path" >&2; exit 1; },true)
+	@args=$$(ONLY='$(ONLY)' SHARD='$(SHARD)' scripts/ui-test-args.sh) || exit 1; \
+		echo "UI tests: $$(echo $$args | sed 's|-only-testing:photo-swiperUITests/*||g')"; \
+		$(PIPEFAIL) $(XCB) test-without-building -parallel-testing-enabled NO $$args $(UI_RETRY) $(UI_RESULT) 2>&1 \
 		| tee $(LOGS)/test-ui.log | { grep -E "$(TEST_FILTER)" || true; } | $(LAST_TOTAL)
 
 test-scaling: build ## Only ScalingTests (50k synthetic items; timings in build/logs/test-scaling.log)
