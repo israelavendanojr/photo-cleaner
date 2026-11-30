@@ -78,7 +78,7 @@ test-all-unit: build ## Every unit test, no skips (real Mac only; StoreKit tests
 	@$(PIPEFAIL) $(XCB) test-without-building -only-testing:photo-swiperTests 2>&1 \
 		| tee $(LOGS)/test-all-unit.log | { grep -E "$(TEST_FILTER)" || true; } | $(LAST_TOTAL)
 
-test-ui: build ## UI tests, serially (ONLY=Class[/test],… or SHARD=n to narrow; run with nothing else building)
+test-ui: build ## UI tests, serially; the full suite takes ~40 min (ONLY=Class[/test],… or SHARD=n to narrow; run alone)
 	@$(MAKE) --no-print-directory test-ui-run
 
 test-ui-run: check-dest ## test-ui without building first, for CI's shards (which download the build)
