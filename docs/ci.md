@@ -36,6 +36,7 @@ The full suite is 79 tests and takes about 39 minutes (33 of them in the tests) 
 | `ShareUITests/testSharingAVideoOpensTheShareSheetAndDecidesNothing` | The system share sheet took over 8 s to show on a busy simulator | Waits 20 s for it |
 | `LivePhotoFlattenUITests` and `VideoTrimUITests` "Save changes?" tests | On iOS 26+, the tap outside the dialog that cancels it was sometimes missed | `keepEditing` taps outside once more if the dialog is still up |
 | `photo_swiperUITests/testFlaggedPhotoCardShowsNoFlag` | The first Keep after launch came before the button took taps | Waits for Keep to be hittable (never re-taps: a second Keep would decide twice) |
+| `VideoBoostUITests/testHoldingPlayingVideoKeepsPlaying` | On a slow CI runner, the 8 s mock clip (at 2x during the hold) ran out before the check | Rewinds right before the hold |
 | `StoreKitEntitlementStoreTests` (unit) | StoreKitTest sessions sometimes hang locally, too | None yet; CI skips them |
 
 ## Running the same checks locally
