@@ -131,7 +131,7 @@ final class PreviewZoomUITests: XCTestCase {
 
     @MainActor
     private func emptyPile(_ app: XCUIApplication) -> XCUIElement {
-        app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@", "0 MB ")).firstMatch
+        app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@", "0 MB to clear")).firstMatch
     }
 
     @MainActor

@@ -40,7 +40,7 @@ final class ShareUITests: XCTestCase {
         }
         XCTAssertTrue(sheet.waitForNonExistence(timeout: 5), "The sheet closes")
         XCTAssertEqual(cardMarker(app).label, position, "Sharing doesn't move the deck")
-        XCTAssertTrue(app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@", "0 MB ")).firstMatch.exists,
+        XCTAssertTrue(app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@", "0 MB to clear")).firstMatch.exists,
                       "Nothing went to the pile")
     }
 

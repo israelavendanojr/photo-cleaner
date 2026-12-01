@@ -1310,7 +1310,7 @@ final class photo_swiperUITests: XCTestCase {
     /// The "to clear" counter at zero. A plain substring match would also hit "7.0 MB to clear".
     @MainActor
     private func emptyPile(_ app: XCUIApplication) -> XCUIElement {
-        app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@", "0 MB ")).firstMatch
+        app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@", "0 MB to clear")).firstMatch
     }
 
     @MainActor
