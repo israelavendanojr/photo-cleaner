@@ -1110,7 +1110,20 @@ final class photo_swiperUITests: XCTestCase {
         XCTAssertTrue(app.descendants(matching: .any)["library.reviewed"].exists, "The share reviewed stays")
         XCTAssertFalse(element(app, containing: "Nothing cleared yet").exists)
         XCTAssertFalse(app.buttons["library.startReviewing"].exists)
-        attachScreenshot(app, "hero at zero")
+        attachScreenshot(app, "hero at zero, empty bin")
+
+        // A card in the bin isn't cleared yet: the hero still reads zero.
+        app.buttons["Feed"].tap()
+        let card = topCard(app)
+        let delete = onScreen(app, "Delete")
+        XCTAssertTrue(delete.waitForExistence(timeout: 5))
+        tapAndWait(delete)
+        XCTAssertTrue(waitForTopCard(app, not: card, timeout: 5))
+        XCTAssertFalse(emptyPile(app).exists, "The card is in the bin")
+        library.tap()
+        XCTAssertTrue(cleared.waitForExistence(timeout: 5))
+        XCTAssertEqual(cleared.label, "0 MB cleared", "The bin isn't counted as cleared")
+        attachScreenshot(app, "hero at zero, bin with a card")
     }
 
     @MainActor
