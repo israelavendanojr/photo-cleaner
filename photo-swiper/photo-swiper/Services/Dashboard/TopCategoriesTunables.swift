@@ -120,6 +120,14 @@ final class TopCategoriesTunables {
         return limits
     }
 
+    /// What was tuned, for "Save as defaults" (JUN-128): the shipped limits with the saved overrides on
+    /// top, whether or not Developer mode is on.
+    var tunedLimits: TopCategoriesLimits {
+        var limits = TopCategoriesLimits.standard
+        for (tunable, value) in overrides { tunable.apply(value, to: &limits) }
+        return limits
+    }
+
     func value(_ tunable: TopCategoriesTunable) -> Int { tunable.value(in: limits) }
 
     func defaultValue(_ tunable: TopCategoriesTunable) -> Int { tunable.value(in: baseline) }

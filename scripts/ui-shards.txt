@@ -1,0 +1,30 @@
+# Which CI shard runs each UI test class (JUN-131). One line each: <shard> <Class>, or <shard> <Class/testMethod>
+# to place a single test. scripts/check-ui-shards.sh fails CI when a UI test is missing here or listed twice,
+# so add new classes to the shard with the least time. Balanced by a full local run (about 10.5 min per
+# shard on an M-series Mac); keep them within a couple of minutes of each other.
+
+# Shard 1: about 10.2 min locally
+1 BundleReviewUITests
+1 LibraryUITests
+1 PreviewUITests
+1 VideoBoostUITests
+
+# Shard 2: about 10.2 min locally
+2 LivePhotoFlattenUITests
+2 LivePhotoUITests
+2 PileUITests
+2 VideoTrimUITests
+
+# Shard 3: about 10.8 min locally
+3 FeedUITests
+3 PaywallUITests
+3 PreviewZoomUITests
+3 SettingsUITests
+3 ShareUITests
+
+# Shard 4: about 11.0 min locally
+4 AdminUITests
+4 DuplicatesUITests
+4 FeedControlsUITests
+4 OnboardingUITests
+4 SwipeRewindUITests

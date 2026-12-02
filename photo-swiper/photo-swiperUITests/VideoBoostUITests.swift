@@ -38,9 +38,14 @@ final class VideoBoostUITests: XCTestCase {
     func testHoldingPlayingVideoKeepsPlaying() throws {
         let app = launch()
         let scrubber = openVideo(app)
-        rewind(scrubber)
         if onScreen(app, "Play").exists { tapCenter(onScreen(app, "Play")) }
         XCTAssertTrue(onScreen(app, "Pause").waitForExistence(timeout: 5))
+        // The mock clip is 8 s and the hold plays it at 2x, so on a slow runner it could reach its end, and
+        // stop as it should, before the check. Back to the start just before the hold; a scrub doesn't restart
+        // a clip that had already finished, so press Play then.
+        rewind(scrubber)
+        if !onScreen(app, "Pause").waitForExistence(timeout: 1) { tapCenter(onScreen(app, "Play")) }
+        XCTAssertTrue(onScreen(app, "Pause").waitForExistence(timeout: 3), "Playing from the start")
 
         hold(app, for: 0.8)
         attachScreenshot(app, "after hold")

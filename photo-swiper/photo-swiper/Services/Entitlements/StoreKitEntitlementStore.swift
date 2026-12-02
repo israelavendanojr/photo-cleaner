@@ -4,11 +4,15 @@ import os
 import StoreKit
 
 /// What the App Store sells. Either one unlocks everything.
+///
+/// The IDs have an underscore where the bundle ID has a hyphen, because App Store Connect allows only
+/// letters, digits, periods and underscores in product IDs (JUN-129). They're permanent once created
+/// there. `docs/app-store-connect.md` says how the products are set up.
 enum StoreProducts {
     /// The lifetime unlock, a non-consumable.
-    static let unlock = "com.israelavendanojr.photo-swiper.unlock"
+    static let unlock = "com.israelavendanojr.photo_swiper.unlock"
     /// The same unlock as an auto-renewing monthly subscription.
-    static let monthly = "com.israelavendanojr.photo-swiper.monthly"
+    static let monthly = "com.israelavendanojr.photo_swiper.monthly"
 
     static let all = [unlock, monthly]
 
@@ -239,12 +243,25 @@ final class StoreKitEntitlementStore: EntitlementStore {
         }
     }
 
-    /// Tried at launch, and again on the next purchase if a product is still missing.
+    /// Tried at launch, and again while a product is missing: when the paywall opens (`reloadPlans`) and
+    /// on a purchase.
+    ///
+    /// Each fetch logs how many products came back and whether there's an App Store account, so a paywall
+    /// with no prices is one log line to diagnose (`docs/app-store-connect.md`). App Store Connect answers an
+    /// unready product with an empty list and no error. The account's country is a place tied to the user,
+    /// so it's logged private; the count, whether an account exists and the plan names are in the clear.
     private func loadProducts() async {
+        // Alongside the fetch, so it adds no wait to `ready()`.
+        async let storefront = Storefront.current?.countryCode
         do {
-            for product in try await Product.products(for: StoreProducts.all) {
+            let loaded = try await Product.products(for: StoreProducts.all)
+            for product in loaded {
                 products[product.id] = product
             }
+            let country = await storefront
+            Self.log.notice(
+                "Loaded \(loaded.count, privacy: .public) of \(StoreProducts.all.count, privacy: .public) products, storefront \(country == nil ? "none" : "present", privacy: .public) \(country ?? "", privacy: .private)"
+            )
             for plan in UnlockPlan.Kind.allCases where products[StoreProducts.id(for: plan)] == nil {
                 Self.log.error("A product wasn't found: \(plan.rawValue, privacy: .public)")
             }
@@ -252,7 +269,10 @@ final class StoreKitEntitlementStore: EntitlementStore {
                 Self.log.error("The subscription isn't one month with no offer, so it isn't listed")
             }
         } catch {
-            Self.log.error("Couldn't load the products: \(error.localizedDescription, privacy: .public)")
+            let country = await storefront
+            Self.log.error(
+                "Couldn't load the products: \(error.localizedDescription, privacy: .public), storefront \(country == nil ? "none" : "present", privacy: .public) \(country ?? "", privacy: .private)"
+            )
         }
     }
 

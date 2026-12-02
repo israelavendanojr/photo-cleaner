@@ -24,20 +24,17 @@ final class ShareUITests: XCTestCase {
         card.coordinate(withNormalizedOffset: CGVector(dx: 0.89, dy: 0.92)).tap()
         attachScreenshot(app, "preparing")
 
+        // The system sheet loads its share targets before it shows, which on a busy simulator has taken over
+        // 8 s, so this waits longer than most.
         let sheet = app.otherElements["ActivityListView"]
-        XCTAssertTrue(sheet.waitForExistence(timeout: 8), "The share sheet opens once the file is ready")
+        XCTAssertTrue(sheet.waitForExistence(timeout: 20), "The share sheet opens once the file is ready")
         attachScreenshot(app, "sheet")
         // The sheet attaches late while it loads its targets; that mustn't be taken for a refusal, which
         // deletes the file under the open sheet and shows this toast.
         let refused = app.staticTexts["Couldn't open the share sheet. Try again."]
         XCTAssertFalse(refused.waitForExistence(timeout: 2), "An opened sheet isn't reported as refused")
 
-        let close = app.buttons.matching(NSPredicate(format: "label == %@ OR identifier == %@", "Close", "Close")).firstMatch
-        if close.waitForExistence(timeout: 2) {
-            close.tap()
-        } else {
-            app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.1)).tap()
-        }
+        closeShareSheet(app, sheet)
         XCTAssertTrue(sheet.waitForNonExistence(timeout: 5), "The sheet closes")
         XCTAssertEqual(cardMarker(app).label, position, "Sharing doesn't move the deck")
         XCTAssertTrue(app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@", "0 MB to clear")).firstMatch.exists,
@@ -45,6 +42,25 @@ final class ShareUITests: XCTestCase {
     }
 
     // MARK: Helpers
+
+    /// Closes iOS's share sheet the way its version allows: its Close button where it has one (iOS 18),
+    /// otherwise by dragging it down from its top edge, as iOS 26 and later's half sheet has no button and a
+    /// tap above it can land in the status bar.
+    @MainActor
+    private func closeShareSheet(_ app: XCUIApplication, _ sheet: XCUIElement) {
+        let close = app.buttons.matching(NSPredicate(format: "label == %@ OR identifier == %@", "Close", "Close")).firstMatch
+        if close.waitForExistence(timeout: 2), close.isHittable {
+            close.tap()
+            return
+        }
+        let top = sheet.frame.minY
+        let start = app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: sheet.frame.midX, dy: top + 12))
+        start.press(forDuration: 0.05, thenDragTo: start.withOffset(CGVector(dx: 0, dy: app.frame.height - top)))
+        if !sheet.waitForNonExistence(timeout: 2) {
+            // Above the sheet, clear of the status bar.
+            app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.3)).tap()
+        }
+    }
 
     @MainActor
     private func cardMarker(_ app: XCUIApplication) -> XCUIElement {

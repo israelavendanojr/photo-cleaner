@@ -16,10 +16,12 @@ The app has had several names. They differ on purpose, and the permanent ones ca
 | App target / Swift module (for `@testable import`) | `photo-swiper` / `photo_swiper` | No: tests, previews and every command name it |
 | Test targets | `photo-swiperTests` (Swift Testing), `photo-swiperUITests` (XCTest) | No |
 | Bundle ID | `com.israelavendanojr.photo-swiper` | **Never.** It's the App Store identity and the on-device data |
-| Unlock product ID | `com.israelavendanojr.photo-swiper.unlock` (`StoreProducts.unlock`), the lifetime non-consumable | **Never.** Purchases are tied to it |
-| Monthly product ID | `com.israelavendanojr.photo-swiper.monthly` (`StoreProducts.monthly`), an auto-renewing subscription in the group "Bristle Unlock" | **Not once it's on sale.** Subscriptions are tied to it |
+| Unlock product ID | `com.israelavendanojr.photo_swiper.unlock` (`StoreProducts.unlock`), the lifetime non-consumable. An underscore, not the bundle ID's hyphen: App Store Connect rejects hyphens in product IDs (JUN-129) | **Never.** Purchases are tied to it |
+| Monthly product ID | `com.israelavendanojr.photo_swiper.monthly` (`StoreProducts.monthly`), an auto-renewing subscription in the group "Bristle Unlock" | **Never.** Subscriptions are tied to it, and it exists in App Store Connect |
 | Log subsystem | `com.israelavendanojr.photo-swiper` (`Logger.appSubsystem`) | Yes, but log-stream commands use it |
 | Display name | `Bristle`. Set it only in `AppName.xcconfig` | Yes, in that one place |
+
+How the two products, their group and the Paid Apps Agreement are set up in App Store Connect, and how to diagnose a paywall with no prices: [`docs/app-store-connect.md`](docs/app-store-connect.md).
 
 ## Layers
 
@@ -70,7 +72,7 @@ Shared helpers: ThumbnailPipeline.shared (PHCachingImageManager), DevMode.shared
 
 - Views never touch PhotoKit or SwiftData. Pixels go through `ItemImage` / `ThumbnailPipeline`, video through `VideoSource`, and a Live Photo's motion through `LivePhotoSource` (played by `LivePhotoPlayer`, a `PHLivePhotoView`).
 - Collaborators never call each other. Effects that span them are sequenced in `FeedViewModel`. `AdminController` changes the deck only through the view model's own intents.
-- Admin Tools are a tab (`AppTab.admin`, `AdminToolsView`) shown only while Developer mode is on, which is only ever possible in Debug builds and Release builds run from Xcode, never in TestFlight or the App Store (JUN-127); turning it off on that tab goes back to Feed. Settings keeps only the Developer mode switch and the version-row taps. Anything Admin Tools raise (upsell screens, the swipe wall, a test notification) comes up over the Admin tab and closes back to it; RootView presents the swipe wall over any tab.
+- Admin Tools are a tab (`AppTab.admin`, `AdminToolsView`) shown only while Developer mode is on; turning it off on that tab goes back to Feed. Settings keeps only the Developer mode switch and the version-row taps. Anything Admin Tools raise (upsell screens, the swipe wall, a test notification) comes up over the Admin tab and closes back to it; RootView presents the swipe wall over any tab.
 - Anything that touches the system sits behind a protocol, with a mock in `Services/Mock/` (`#if DEBUG`) or a fake in the tests (`AssetCatalog`, `Geocoding`).
 - Ranking and grouping stay pure and deterministic (ties broken by ID), so they can be tested with made-up features and vectors.
 
@@ -119,13 +121,14 @@ The models are versioned (`BristleSchemaV1`, `BristleSchemaV2`, `BristleSchemaV3
 The defaults of the four sets Admin Tools can tune (free limits, feature availability per plan, Top Categories, compression levels) come from `Resources/ShippedDefaults.json`, bundled with the app (JUN-128). `ShippedDefaults.bundled` reads and checks it once; `FreeTierLimits.standard` (and so `SwipeAllowance.Tunables.standard`), `[TierFeature: PlanAccess].standard`, `TopCategoriesLimits.standard` and `CompressionLevels.standard` all read from it, and each tunable set's `baseline` is that `.standard` (debug's `-refillSoon` adds a one-minute refill on top). The types' memberwise values are only a starting point for tests and for reading the file, which sets every tunable field.
 
 - **Checks** (`ShippedDefaults.decode`): exactly the expected keys (the tunables' raw values; nothing missing, nothing unknown), whole numbers inside each tunable's `range` (the same one Admin Tools clamps to), and off, locked or unlocked for both plans of every feature. There is no fallback: a missing or broken file stops the app at launch, and `ShippedDefaultsTests` fails first, so a build that passes can't ship one.
+- **Making tuned values the defaults:** Admin Tools' "Save as defaults" (`SaveDefaultsPanel`, `AdminController.shippedDefaultsExport`) writes every value as tuned on the phone (each set's `.standard` with its saved overrides, whether or not Developer mode is on, never launch-argument values), in the file's exact format, through the share sheet or the clipboard. No network. `make import-defaults FILE=…` (or the clipboard) runs `ShippedDefaultsTests` against it and keeps it, or puts the old file back. Each build ships the values it was built with, and git history records the changes. Defaults never change remotely.
 - **On the phone afterwards,** a saved override that now equals its default is dropped at launch, so it shows as the default, not a change.
 - **Lowering a limit takes nothing away** (JUN-126): extra swipes are kept until used (`SwipeAllowance`), and a bin over a lower limit keeps its items, takes no more deletes, and gets the new limit once cleared (the existing `SwipeGate.isPileFull` / `pileTakes` checks; `LoweredLimitTests`).
 
 ## Build variants
 
 - **Debug.** Launch arguments are documented on `launch()` in `photo_swiperApp.swift`. Mocks and `MockAssets.xcassets` are available. Developer mode is on.
-- **Release.** Mocks are compiled out. Developer mode exists only when the build is run from Xcode (`DistributionEnvironment.xcode`, via `AppTransaction`). TestFlight and App Store builds never have it (JUN-127): the version-row taps do nothing, and a switch saved by an earlier Xcode install is ignored, along with every tuned value, the unlock override and "Simulate 100% complete". So TestFlight testers see exactly what App Store users see. Admin Tools' code still ships in Release.
+- **Release.** Mocks are compiled out. Developer mode exists only for TestFlight and Xcode installs (`DevMode`, via `AppTransaction`), never for App Store builds.
 
 ## Safety properties
 
@@ -140,7 +143,7 @@ Every change must keep these. Each names what guards it; run the guard after tou
 | **Write-through persistence.** Every mutating `ProgressStoring` call is durable when it returns | `ProgressWritesTests`, `ProgressStoreTests` |
 | **Versioned schema.** Model changes go through `BristleSchema.swift` | `SchemaVersioningTests` (unversioned and V1 stores open as V2, V2 stores as V3), `FeatureIndexStoreTests` (older index layouts) |
 | **No new network use.** The only network calls go to Apple: iCloud downloads (display, the bin's edited copies, and an item the user shares), StoreKit, and `CLGeocoder` with a ~1 km cell's centre (`PlaceNamer.Cell`), never a photo's own coordinate. The privacy copy ("approximate locations") depends on it | `PlaceNamerTests`; `pre-pr` greps for `URLSession`, `CLGeocoder` and `import Network` |
-| **Mocks and debug switches stay in `#if DEBUG`.** Release never reads launch arguments or unlocks for free, and TestFlight and App Store builds never get Developer mode, by taps or a saved switch | `DevModeTests` for Developer mode (`testFlightNeverHasDeveloperMode`, `testFlightIgnoresTunedValuesAndTheUnlockOverride`, `productionNeverHasDeveloperMode`); otherwise review (`pre-pr` checks the diff) |
+| **Mocks and debug switches stay in `#if DEBUG`.** Release never reads launch arguments or unlocks for free | `DevModeTests` for Developer mode; otherwise review (`pre-pr` checks the diff) |
 
 ## Decisions worth knowing (lightweight ADRs)
 
