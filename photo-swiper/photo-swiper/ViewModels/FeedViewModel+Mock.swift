@@ -25,7 +25,8 @@ extension FeedViewModel {
         features: FeatureAvailabilityTunables? = nil,
         notifier: RefillNotifier? = nil,
         compression: CompressionTunables? = nil,
-        topCategories: TopCategoriesTunables? = nil
+        topCategories: TopCategoriesTunables? = nil,
+        onboardingPhotos: OnboardingPhotoSettings? = nil
     ) -> FeedViewModel {
         let entitlements = entitlements ?? EntitlementServices.make(mock: true)
         if start == .onboarding {
@@ -43,7 +44,8 @@ extension FeedViewModel {
                 allowanceTunables: allowanceTunables,
                 freeTier: freeTier,
                 features: features,
-                notifier: notifier ?? RefillNotifier(center: PreviewNotificationCenter(), defaults: defaults)
+                notifier: notifier ?? RefillNotifier(center: PreviewNotificationCenter(), defaults: defaults),
+                onboardingPhotos: onboardingPhotos
             )
         }
         let builder = MockFeedBuilder()
@@ -63,7 +65,8 @@ extension FeedViewModel {
             photoEditor: MockPhotoEditor(),
             sharer: MockMediaSharer(),
             compression: compression,
-            topCategories: topCategories
+            topCategories: topCategories,
+            onboardingPhotos: onboardingPhotos
         )
         switch start {
         case .first:

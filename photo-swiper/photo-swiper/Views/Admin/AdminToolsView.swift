@@ -29,6 +29,7 @@ struct AdminToolsView: View {
                     .padding(.top, DS.Spacing.l)
                 debugSection
                 AdminUpsellPanel()
+                OnboardingPhotosPanel()
                 AdminNotificationsPanel(isActive: isActive)
                 #if DEBUG
                 AdminMockCardsPanel(onOpenFeed: onOpenFeed)

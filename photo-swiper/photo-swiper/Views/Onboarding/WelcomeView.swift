@@ -2,11 +2,12 @@ import SwiftUI
 
 /// First onboarding screen: what the app does and what it never does with your photos.
 struct WelcomeView: View {
+    @Environment(FeedViewModel.self) private var vm
     let onContinue: () -> Void
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            StackedPhotosIllustration()
+            StackedPhotosIllustration(photos: vm.onboardingPhotos)
                 .frame(maxWidth: .infinity)
                 .onboardingEntrance(order: 0)
             Text("Lighten your library.")
@@ -81,7 +82,10 @@ private struct AssuranceRow: View {
     }
 }
 
+#if DEBUG
 #Preview {
     WelcomeView(onContinue: {})
         .paperBackground()
+        .environment(FeedViewModel.mock(startingAt: .onboarding))
 }
+#endif
