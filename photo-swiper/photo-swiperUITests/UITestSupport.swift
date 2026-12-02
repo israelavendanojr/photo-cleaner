@@ -104,7 +104,8 @@ class BristleUITestCase: XCTestCase {
 
     @MainActor
     func scrollTo(_ element: XCUIElement, in app: XCUIApplication) {
-        for _ in 0..<6 where !(element.exists && element.isHittable) {
+        // Admin Tools is long (JUN-158 added Onboarding photos), so allow enough swipes for its last panel.
+        for _ in 0..<10 where !(element.exists && element.isHittable) {
             app.swipeUp()
         }
         XCTAssertTrue(element.exists)
