@@ -59,12 +59,11 @@ final class VideoTrimUITests: XCTestCase {
         tapCenter(save)
 
         XCTAssertTrue(scrubber.waitForNonExistence(timeout: 3), "Trim closes the viewer")
+        XCTAssertTrue(waitForTopCard(app, not: position), "The video counts as kept and the feed moves on")
+        // The toast hides itself after 4 s, so its Undo (at the trailing end) is tapped as soon as it's seen:
+        // on a slow runner, anything in between can outlast it.
         let toast = app.descendants(matching: .any)["feed.trimToast"]
         XCTAssertTrue(toast.waitForExistence(timeout: 3), "A toast says the trim is queued")
-        XCTAssertTrue(waitForTopCard(app, not: position), "The video counts as kept and the feed moves on")
-        attachScreenshot(app, "queued")
-
-        // The toast hides itself after a few seconds; its Undo is at its trailing end.
         toast.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5)).tap()
         XCTAssertTrue(waitForTopCard(app, is: position), "Undo brings the video back")
         XCTAssertTrue(toast.waitForNonExistence(timeout: 2), "and the toast goes")

@@ -24,11 +24,11 @@ final class LivePhotoFlattenUITests: XCTestCase {
 
         flatten.tap()
 
+        XCTAssertTrue(waitForTopCard(app, not: position), "The photo counts as kept and the feed moves on")
+        // The toast hides itself after 4 s, so Undo is tapped as soon as it's seen (see VideoTrimUITests).
         let toast = app.descendants(matching: .any)["feed.trimToast"]
         XCTAssertTrue(toast.waitForExistence(timeout: 3))
         XCTAssertTrue(toast.label.contains("Flatten queued"), "The toast names the flatten: \(toast.label)")
-        XCTAssertTrue(waitForTopCard(app, not: position), "The photo counts as kept and the feed moves on")
-
         toast.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5)).tap()
         XCTAssertTrue(waitForTopCard(app, is: position), "Undo brings it back")
     }
