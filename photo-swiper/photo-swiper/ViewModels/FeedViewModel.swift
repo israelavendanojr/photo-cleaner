@@ -592,13 +592,13 @@ final class FeedViewModel {
         onboarding.goBack()
     }
 
-    /// Onboarding can step back from where it is. Not mid-purchase, nor once the user has finished.
     /// The six photos onboarding shows (`OnboardingPhotos`): Welcome's stack, the access grid and the
     /// onboarding paywall's pile all read this.
     var onboardingPhotos: [ImageReference] {
         OnboardingPhotos.photos(style: onboardingPhotoSettings.style)
     }
 
+    /// Onboarding can step back from where it is. Not mid-purchase, nor once the user has finished.
     var canGoBackInOnboarding: Bool {
         phase == .onboarding && onboarding.canGoBack && !isPurchaseBusy
     }
