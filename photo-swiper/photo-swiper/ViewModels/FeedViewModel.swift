@@ -525,14 +525,16 @@ final class FeedViewModel {
     private func requestAccess(fromOnboarding: Bool) async -> Bool {
         isRequestingAccess = true
         access = await library.requestAccess()
-        isRequestingAccess = false
         guard access != .denied else {
+            isRequestingAccess = false
             phase = .noAccess
             return false
         }
+        // Still "requesting" while the Favorites load, so a second tap on Allow can't start again.
+        if fromOnboarding { await loadOnboardingFavorites() }
+        isRequestingAccess = false
         if fromOnboarding {
             isPreparingFirstSession = true
-            await loadOnboardingFavorites()
             onboarding.accessGranted()
         } else {
             phase = .loading
@@ -544,9 +546,7 @@ final class FeedViewModel {
     /// grid brings them into focus. Only displayed, never stored or sent; fewer than three keeps stock.
     private func loadOnboardingFavorites() async {
         guard onboardingPhotoSettings.usesFavorites else { return }
-        var generator = SystemRandomNumberGenerator()
-        let favorites = await library.favoritePhotos()
-        onboardingFavorites = OnboardingPhotos.sample(favorites, count: OnboardingPhotos.favoritesNeeded, using: &generator)
+        onboardingFavorites = await library.favoritePhotos(upTo: OnboardingPhotos.favoritesNeeded)
     }
 
     /// Brings back the saved deck, or deals a fresh one, once access is granted.

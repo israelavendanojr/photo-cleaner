@@ -25,7 +25,7 @@ struct StackedPhotosIllustration: View {
     /// The fly-off. The feed's own curve for now; give the illustration its own here to tune it.
     private static let flyOff = DS.Motion.flyOut
 
-    /// Front, middle, back, as cards dealt so far: card `n` shows `photos[n % photos.count]`, and its number
+    /// Front, middle, back, as cards dealt so far: card `n` shows `cycle[n % cycle.count]`, and its number
     /// keeps its identity unique as the same picture comes round again.
     @State private var stack = [0, 1, 2]
     @State private var nextPhoto = 3

@@ -89,6 +89,31 @@ struct OnboardingFavoritesTests {
         #expect(vm.onboardingPhotos == stock)
     }
 
+    /// While the Favorites load, Allow is still "requesting", so a second tap can't ask again or deal a
+    /// second first deck.
+    @Test func aSecondTapWhileFavoritesLoadDoesNothing() async {
+        let library = FakeLibrary()
+        library.needsPrompt = true
+        library.favorites = favorites
+        let gate = AsyncStream.makeStream(of: Void.self)
+        var loading = false
+        library.whileLoadingFavorites = {
+            loading = true
+            for await _ in gate.stream { break }
+        }
+        let vm = FeedViewModel(library: library, builder: MockFeedBuilder(), entitlements: TestEntitlements(),
+                               defaults: freshDefaults())
+        await vm.start()
+        let first = Task { await vm.start() }
+        while !loading { await Task.yield() }
+        #expect(vm.isRequestingAccess)
+        await vm.start()
+        gate.continuation.yield()
+        await first.value
+        #expect(library.requestCount == 1)
+        #expect(vm.session?.number == 1)
+    }
+
     @Test func favoritesOffInDeveloperModeKeepsStockAfterAccess() async {
         let defaults = freshDefaults()
         let settings = OnboardingPhotoSettings(defaults: defaults, devMode: DevMode(environment: .debug, defaults: defaults))

@@ -35,7 +35,7 @@ Views (SwiftUI)  ──reads/intents──▶  FeedViewModel (@MainActor, @Obser
                                        └─ AdminController     the Admin tab's tools (Developer mode), as `vm.admin`
                                      FeedTypes.swift: the view model's small value types (FeedPhase, PaywallStatus, …)
 FeedViewModel ──protocols──▶ Services
-   PhotoLibraryProviding  → PhotoKitLibrary        access, delete, change observer
+   PhotoLibraryProviding  → PhotoKitLibrary        access, delete, change observer, favorites (onboarding)
    VideoEditing           → PhotoKitVideoEditor    the bin's edited copies: one export each (VideoEncoder), saved and checked; never deletes
    PhotoEditing           → PhotoKitPhotoEditor    a flattened Live Photo's still (its own, or a chosen frame via FrameStill), saved and checked; never deletes. Both save through LibraryCopy
    MediaSharing           → PhotoKitMediaSharer    a card's photo or video for the share sheet (JUN-8): its current version as a file in a `share-` temp folder, location removed (ShareMetadata); downloads from iCloud; never decides or changes the library

@@ -29,8 +29,9 @@ struct MockPhotoLibrary: PhotoLibraryProviding {
     /// A few mock catalog photos, so onboarding's Favorites can be seen on the mock library.
     var favorites: [ImageReference] = ["photo-cafe", "photo-dusk", "photo-night", "photo-room"].map { .bundled($0) }
 
-    func favoritePhotos() async -> [ImageReference] {
-        favorites
+    func favoritePhotos(upTo count: Int) async -> [ImageReference] {
+        var generator = SystemRandomNumberGenerator()
+        return OnboardingPhotos.sample(favorites, count: count, using: &generator)
     }
 
     func stats() async -> LibraryStats {
