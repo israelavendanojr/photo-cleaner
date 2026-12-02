@@ -22,6 +22,10 @@ final class OnboardingUITests: BristleUITestCase {
         let skipReminders = app.buttons["onboarding.notifications.skip"]
         if skipReminders.waitForExistence(timeout: 4) {
             XCTAssertTrue(waitForHittable(skipReminders))
+            XCTAssertTrue(element(app, containing: "We'll nudge you.").exists)
+            // The access page fades out over this one, and the example banner lands after the entrance.
+            XCTAssertTrue(allow.waitForNonExistence(timeout: 4))
+            _ = stays(for: 1.5) { skipReminders.exists }
             attachScreenshot(app, "reminders")
             skipReminders.tap()
         }

@@ -70,4 +70,5 @@ photo-swiper/photo-swiper/Views/Admin/**                        AdminUITests
 photo-swiper/photo-swiper/ViewModels/AdminController.swift      AdminUITests
 photo-swiper/photo-swiper/Views/Onboarding/**                   OnboardingUITests
 photo-swiper/photo-swiper/ViewModels/OnboardingFlow.swift       OnboardingUITests
+photo-swiper/photo-swiper/Assets.xcassets/Illustration/**    OnboardingUITests PaywallUITests
 photo-swiper/photo-swiper/Views/LibraryAccessView.swift         OnboardingUITests
