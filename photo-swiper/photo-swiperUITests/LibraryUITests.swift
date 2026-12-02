@@ -52,4 +52,33 @@ final class LibraryUITests: BristleUITestCase {
         library.tap()
         XCTAssertFalse(confetti.waitForExistence(timeout: 1.5), "Only once per 100%")
     }
+
+    /// Before the first cleanup the hero is the usual one at zero, not an empty state (JUN-130).
+    @MainActor
+    func testTheHeroReadsZeroBeforeAnythingIsCleared() throws {
+        let app = launch("-resetProgress", "YES")
+        let library = app.buttons["Library"]
+        XCTAssertTrue(library.waitForExistence(timeout: 5))
+        library.tap()
+        let cleared = app.descendants(matching: .any)["library.cleared"]
+        XCTAssertTrue(cleared.waitForExistence(timeout: 5), "The hero shows with nothing cleared")
+        XCTAssertEqual(cleared.label, "0 MB cleared", "No weekly line while neither week cleared anything")
+        XCTAssertTrue(app.descendants(matching: .any)["library.reviewed"].exists, "The share reviewed stays")
+        XCTAssertFalse(element(app, containing: "Nothing cleared yet").exists)
+        XCTAssertFalse(app.buttons["library.startReviewing"].exists)
+        attachScreenshot(app, "hero at zero, empty bin")
+
+        // A card in the bin isn't cleared yet: the hero still reads zero.
+        app.buttons["Feed"].tap()
+        let card = topCard(app)
+        let delete = onScreen(app, "Delete")
+        XCTAssertTrue(waitForHittable(delete))
+        tapAndWait(delete)
+        XCTAssertTrue(waitForTopCard(app, not: card, timeout: 5))
+        XCTAssertFalse(emptyPile(app).exists, "The card is in the bin")
+        library.tap()
+        XCTAssertTrue(cleared.waitForExistence(timeout: 5))
+        XCTAssertEqual(cleared.label, "0 MB cleared", "The bin isn't counted as cleared")
+        attachScreenshot(app, "hero at zero, bin with a card")
+    }
 }

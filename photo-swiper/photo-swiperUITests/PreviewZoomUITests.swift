@@ -157,7 +157,7 @@ final class PreviewZoomUITests: XCTestCase {
 
     @MainActor
     private func emptyPile(_ app: XCUIApplication) -> XCUIElement {
-        app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@", "0 MB ")).firstMatch
+        app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@", "0 MB to clear")).firstMatch
     }
 
     /// Checks that something stays true for `seconds`, for a gesture that must change nothing. Fails as soon

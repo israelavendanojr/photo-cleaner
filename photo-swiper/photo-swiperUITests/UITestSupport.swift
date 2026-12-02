@@ -232,10 +232,11 @@ class BristleUITestCase: XCTestCase {
         app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", text)).firstMatch
     }
 
-    /// The "to clear" counter at zero. A plain substring match would also hit "7.0 MB to clear".
+    /// The "to clear" counter at zero. A plain substring match would also hit "7.0 MB to clear", and a bare
+    /// "0 MB " prefix would hit the Library hero ("0 MB cleared"), which stays in the tree under the feed.
     @MainActor
     func emptyPile(_ app: XCUIApplication) -> XCUIElement {
-        app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@", "0 MB ")).firstMatch
+        app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@", "0 MB to clear")).firstMatch
     }
 
     @MainActor
