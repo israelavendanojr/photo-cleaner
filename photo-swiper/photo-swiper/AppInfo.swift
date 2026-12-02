@@ -54,6 +54,11 @@ enum AppInfo {
 enum DefaultsKey {
     /// Set once the user taps Allow on the photo access screen.
     static let hasOnboarded = "hasOnboarded"
+    /// Onboarding's answers (JUN-159), kept on the phone: what's taking up space (`SpaceAnswer` raw values),
+    /// what brings the user here (`ReasonAnswer`), and the words typed for "Other".
+    static let onboardingSpaceAnswers = "onboardingSpaceAnswers"
+    static let onboardingReason = "onboardingReason"
+    static let onboardingReasonDetail = "onboardingReasonDetail"
     /// Set after the first swipe, so the swipe hint shows once ever.
     static let hasSeenSwipeHint = "hasSeenSwipeHint"
     /// The last unlock state StoreKit reported, so launch doesn't flash locked. StoreKit corrects it.

@@ -19,6 +19,11 @@ final class OnboardingFlow {
     private(set) var heldPhase: FeedPhase?
     /// Debug builds: this onboarding is a replay, so every step shows whatever was decided before.
     private var isReplayingOnboarding = false
+    /// What's taking up space, as answered (JUN-159). Saved on the phone.
+    private(set) var spaceAnswers: Set<SpaceAnswer>
+    /// What brings the user here, as answered, and any words typed for "Other". Saved on the phone.
+    private(set) var reason: ReasonAnswer?
+    private(set) var reasonDetail: String?
 
     /// Holds whether onboarding is done.
     private let defaults: UserDefaults
@@ -30,6 +35,31 @@ final class OnboardingFlow {
         self.defaults = defaults
         self.notifier = notifier
         self.library = library
+        let saved = defaults.stringArray(forKey: DefaultsKey.onboardingSpaceAnswers) ?? []
+        spaceAnswers = Set(saved.compactMap(SpaceAnswer.init(rawValue:)))
+        reason = defaults.string(forKey: DefaultsKey.onboardingReason).flatMap(ReasonAnswer.init(rawValue:))
+        reasonDetail = defaults.string(forKey: DefaultsKey.onboardingReasonDetail)
+    }
+
+    /// Picks or unpicks one answer to "What's taking up space?" and saves the picks.
+    func toggleSpaceAnswer(_ answer: SpaceAnswer) {
+        spaceAnswers = SpaceAnswer.toggling(answer, in: spaceAnswers)
+        defaults.set(SpaceAnswer.allCases.filter { spaceAnswers.contains($0) }.map(\.rawValue),
+                     forKey: DefaultsKey.onboardingSpaceAnswers)
+    }
+
+    /// Saves the answer to "What brings you here?", with the words typed for "Other" (trimmed; dropped
+    /// for any other answer). Nothing reads the words yet, and they never leave the phone.
+    func answerReason(_ answer: ReasonAnswer, detail: String? = nil) {
+        reason = answer
+        let trimmed = detail?.trimmingCharacters(in: .whitespacesAndNewlines)
+        reasonDetail = answer == .other && trimmed?.isEmpty == false ? trimmed : nil
+        defaults.set(answer.rawValue, forKey: DefaultsKey.onboardingReason)
+        if let reasonDetail {
+            defaults.set(reasonDetail, forKey: DefaultsKey.onboardingReasonDetail)
+        } else {
+            defaults.removeObject(forKey: DefaultsKey.onboardingReasonDetail)
+        }
     }
 
     /// Only before the user has been asked for photo access, unless a debug reset asked for it again.
@@ -69,9 +99,14 @@ final class OnboardingFlow {
     }
 
     /// Moves onboarding past photo access to the next step that applies. True when none is left and it should finish.
-    /// Each step is checked as it's reached, so e.g. a restore that lands meanwhile skips the offer.
+    /// "Your library" always comes first; the rest are checked as they're reached, so e.g. a restore that
+    /// lands meanwhile skips the offer.
     func advance(isUnlocked: () -> Bool) async -> Bool {
         if onboardingStep == .intro {
+            onboardingStep = .library
+            return false
+        }
+        if onboardingStep == .library {
             // Once offered it stays, so coming back through after answering iOS still shows it.
             if !offersReminderStep { offersReminderStep = await reminderStepApplies() }
             if offersReminderStep {
@@ -89,9 +124,14 @@ final class OnboardingFlow {
     /// There's a step after photo access to go back from. `FeedViewModel` adds the phase and purchase checks.
     var canGoBack: Bool { holdsOnboarding && onboardingStep != .intro }
 
-    /// Back one step after photo access: the offer to reminders where they were shown, either to the primer.
+    /// Back one step after photo access: the offer to reminders where they were shown, otherwise to
+    /// "Your library", and "Your library" to the primer.
     func goBack() {
-        onboardingStep = onboardingStep == .upsell && offersReminderStep ? .notifications : .intro
+        switch onboardingStep {
+        case .upsell: onboardingStep = offersReminderStep ? .notifications : .library
+        case .notifications: onboardingStep = .library
+        case .library, .intro: onboardingStep = .intro
+        }
     }
 
     /// Lets the feed replace onboarding. Returns the deck's held phase to apply, or nil if the first

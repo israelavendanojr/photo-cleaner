@@ -598,7 +598,24 @@ final class FeedViewModel {
         if await onboarding.advance(isUnlocked: { isUnlocked }) { finishOnboarding() }
     }
 
-    /// Back one step after photo access: the offer to reminders where they were shown, either to the primer.
+    /// What's taking up space, as answered in onboarding (JUN-159).
+    var onboardingSpaceAnswers: Set<SpaceAnswer> { onboarding.spaceAnswers }
+    /// What brings the user here, as answered in onboarding, and the words typed for "Other".
+    var onboardingReason: ReasonAnswer? { onboarding.reason }
+    var onboardingReasonDetail: String? { onboarding.reasonDetail }
+
+    /// Picks or unpicks an answer to "What's taking up space?". Onboarding's words follow; the deck doesn't.
+    func toggleSpaceAnswer(_ answer: SpaceAnswer) {
+        onboarding.toggleSpaceAnswer(answer)
+    }
+
+    /// Answers "What brings you here?". Kept on the phone; the deck doesn't change.
+    func answerReason(_ answer: ReasonAnswer, detail: String? = nil) {
+        onboarding.answerReason(answer, detail: detail)
+    }
+
+    /// Back one step after photo access: the offer to reminders where they were shown, otherwise to
+    /// "Your library", and from there to the primer.
     func goBackInOnboarding() {
         guard canGoBackInOnboarding else { return }
         onboarding.goBack()
