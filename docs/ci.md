@@ -59,6 +59,30 @@ The full suite is 79 tests and takes about 39 minutes (33 of them in the tests) 
 | `VideoBoostUITests/testHoldingPlayingVideoKeepsPlaying` | On a slow CI runner, the 8 s mock clip (at 2x during the hold) ran out before the check | Rewinds right before the hold |
 | `StoreKitEntitlementStoreTests` (unit) | StoreKitTest sessions sometimes hang locally, too | None yet; CI skips them |
 
+## UI tests
+
+The full suite is 79 tests and takes about 39 minutes (33 of them in the tests) on an M-series Mac with the iPhone 18 Pro simulator (iOS 27). Run it alone: another build or test run on the same Mac slows the simulator enough to fail timing-sensitive waits.
+
+- **Wait on state, not time.** The tests wait for an element, a label or a value (`waitForExistence`, `waitForHittable`, `waitForLabel`, `stays(for:)`). A `sleep` left in a test has a comment saying why nothing better works.
+- **A wedged simulator.** After a long session the simulator's test services can wedge ("Timed out while fetching snapshot from testmanagerd"), and single tests then hang for up to an hour. Run `xcrun simctl shutdown all`, boot the simulator again and rerun.
+- **iOS 26 and later** don't draw a confirmation dialog's cancel button; the tests cancel by tapping outside it (`keepEditing`). The share sheet has no Close button there either (`closeShareSheet`).
+
+**Known flakes.** Rerun a failure alone before calling it a regression. These have failed intermittently and are now guarded; if one fails again, report it as a flake with the run's log:
+
+| Test | What happened | Guard |
+|---|---|---|
+| `LivePhotoFlattenUITests`, frame-strip tests | The strip fades in, and a synthesized tap on it is sometimes dropped | `pickEarlyFrame` taps, then press-and-drags (up to 4 tries in all), until the strip's value changes |
+| `LivePhotoFlattenUITests/testClearingTheBinMakesTheStill` | Flatten was tapped while the bar grew | `flattenTopCard` waits for the strip and button to settle |
+| `photo_swiperUITests/testDebugPlayConfetti` | The button was tapped mid-scroll; the confetti is short-lived | Waits until hittable; 5 s for the confetti |
+| `DuplicatesUITests` (both) | `.exists` checked without a wait | Waits |
+| `SwipeRewindUITests/testRefusedButtonSwipesRewindInEveryDirection` | Read the card mid-animation | `waitForStillCard` |
+| `PreviewZoomUITests/testPinchedVideoKeepsPlayingAndPansInsteadOfDeciding` | The 8 s mock clip ended before the Play checks | Rewinds the clip, and presses Play when it had already finished |
+| `ShareUITests/testSharingAVideoOpensTheShareSheetAndDecidesNothing` | The system share sheet took over 8 s to show on a busy simulator | Waits 20 s for it |
+| `LivePhotoFlattenUITests` and `VideoTrimUITests` "Save changes?" tests | On iOS 26+, the tap outside the dialog that cancels it was sometimes missed | `keepEditing` taps outside once more if the dialog is still up |
+| `photo_swiperUITests/testFlaggedPhotoCardShowsNoFlag` | The first Keep after launch came before the button took taps | Waits for Keep to be hittable (never re-taps: a second Keep would decide twice) |
+| `VideoBoostUITests/testHoldingPlayingVideoKeepsPlaying` | On a slow CI runner, the 8 s mock clip (at 2x during the hold) ran out before the check | Rewinds right before the hold |
+| `StoreKitEntitlementStoreTests` (unit) | StoreKitTest sessions sometimes hang locally, too | None yet; CI skips them |
+
 ## Running the same checks locally
 
 CI calls the root `Makefile`, so these are the same checks. Run `make` alone to list the targets.
@@ -71,7 +95,10 @@ make test-all-unit  # every unit test, nothing skipped (do this on your Mac befo
 make test-ui        # UI tests, serially; ONLY=… or SHARD=n to narrow. Run alone, with nothing else building
 make test-ui-run    # the same without building first (CI's shards use it on a downloaded build)
 make test-scaling   # the 50k-item benchmarks; timings land in build/logs/test-scaling.log
+make import-defaults FILE=$HOME/Downloads/ShippedDefaults.json   # Admin Tools' "Save as defaults" export → the shipped defaults
 ```
+
+- `make import-defaults` takes the file Admin Tools exports (or, without `FILE=`, the clipboard), checks it with `ShippedDefaultsTests` and writes it to `Resources/ShippedDefaults.json`. A bad export is rejected and the old file is put back. Review the diff and commit it; the next build ships it (ARCHITECTURE.md → Shipped defaults).
 
 - The simulator is the first available iPhone (`scripts/sim-destination.sh`, the same pick as CI). Set `DEST='platform=iOS Simulator,name=iPhone 16'` to choose one.
 - Builds go to `build/DerivedData` in the repo, not Xcode's shared folder, so each worktree builds on its own. `make clean` removes it.

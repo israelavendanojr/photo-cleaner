@@ -143,6 +143,14 @@ final class CompressionTunables {
         return levels
     }
 
+    /// What was tuned, for "Save as defaults" (JUN-128): the shipped levels with the saved overrides on
+    /// top, whether or not Developer mode is on.
+    var tunedLevels: CompressionLevels {
+        var levels = CompressionLevels.standard
+        for (tunable, value) in overrides { tunable.apply(value, to: &levels) }
+        return levels
+    }
+
     func value(_ tunable: CompressionTunable) -> Int { tunable.value(in: levels) }
 
     func defaultValue(_ tunable: CompressionTunable) -> Int { tunable.value(in: baseline) }

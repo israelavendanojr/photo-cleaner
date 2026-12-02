@@ -36,6 +36,7 @@
 2 photo_swiperUITests/testLegalRowsAndStubsInDebug
 2 photo_swiperUITests/testDeveloperModeSwitchesOffAndSevenTapsBringItBack
 2 photo_swiperUITests/testDebugPlayConfetti
+2 photo_swiperUITests/testAdminOffersSaveAsDefaults
 
 # Shard 3: about 11 min locally
 3 VideoTrimUITests
