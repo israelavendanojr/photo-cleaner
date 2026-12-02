@@ -208,6 +208,12 @@ final class FeatureAvailabilityTunables {
         planAccess(feature).access(isUnlocked: isUnlocked)
     }
 
+    /// The features the unlock opens right now: locked on free and unlocked when paid, in `allCases`
+    /// order. The paywall's "Premium features" row lists these, so it can't claim one that isn't gated.
+    var lockedOnFree: [TierFeature] {
+        TierFeature.allCases.filter { planAccess($0).free == .locked && planAccess($0).paid == .unlocked }
+    }
+
     /// The features a free or unlocked user can see right now, locked or not.
     func visible(isUnlocked: Bool) -> Set<TierFeature> {
         Set(TierFeature.allCases.filter { access($0, isUnlocked: isUnlocked).isVisible })
