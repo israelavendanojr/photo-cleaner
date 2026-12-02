@@ -10,6 +10,7 @@ struct PaywallView: View {
     @Environment(FeedViewModel.self) private var vm
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.dynamicTypeSize) private var typeSize
+    @ScaledMetric(relativeTo: .caption) private var tagHalf = DS.Paywall.tagHalf
     /// False where the screen around it already has a way out (onboarding's top bar).
     var showsClose = true
     /// Space to leave above the content, under a bar drawn over it.
@@ -110,7 +111,12 @@ struct PaywallView: View {
         let bestValue = UnlockCopy.bestValueLine(plans: plans)
         return layout {
             ForEach(plans) { plan in
-                PlanCard(plan: plan, isSelected: plan.kind == selected?.kind, bestValue: plan.kind == .once ? bestValue : nil) {
+                PlanCard(
+                    plan: plan,
+                    isSelected: plan.kind == selected?.kind,
+                    bestValue: plan.kind == .once ? bestValue : nil,
+                    reservesTag: bestValue != nil
+                ) {
                     guard plan.kind != selected?.kind else { return }
                     Haptics.planChosen()
                     withAnimation(reduceMotion ? nil : DS.Motion.planSelect) { picked = plan.kind }
@@ -120,6 +126,8 @@ struct PaywallView: View {
         }
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Plans")
+        // Room for the half of Once's tag that stands above its card.
+        .padding(.top, bestValue == nil ? 0 : max(0, tagHalf + DS.Spacing.xs - DS.Spacing.l))
     }
 
     /// No plan to show: the store hasn't given a price, and one is never made up here.
@@ -287,11 +295,14 @@ private struct PlanCard: View {
     let isSelected: Bool
     /// Once's "Costs less than 2 months of Monthly." Nil hides the tag too.
     var bestValue: String?
+    /// Leave room under the top edge for the tag, on every card while one shows, so the names line up.
+    var reservesTag = false
     let action: () -> Void
 
     @ScaledMetric(relativeTo: .subheadline) private var mark = DS.Paywall.mark
     /// The tag's height, measured, so it can sit centred on the card's top edge at any text size.
     @State private var tagHeight: CGFloat = 0
+    @ScaledMetric(relativeTo: .caption) private var tagHalf = DS.Paywall.tagHalf
 
     private var shape: RoundedRectangle {
         RoundedRectangle(cornerRadius: DS.Paywall.planRadius, style: .continuous)
@@ -335,6 +346,7 @@ private struct PlanCard: View {
                 }
             }
             .padding(DS.Paywall.planInset)
+            .padding(.top, reservesTag ? max(0, tagHalf + DS.Spacing.xxs - DS.Paywall.planInset) : 0)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
             .background {
                 // The shadow goes on the shape, so the text inside doesn't get a halo.

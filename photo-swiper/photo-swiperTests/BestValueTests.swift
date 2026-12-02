@@ -31,6 +31,10 @@ struct BestValueTests {
     /// Under one month's price, "less than 1 month" would read oddly and sell nothing.
     @Test func onceCheaperThanAMonthHasNoLine() {
         #expect(UnlockCopy.bestValueLine(plans: plans(once: "4.99", monthly: "6.99")) == nil)
+    }
+
+    /// The same price as one month is still less than two.
+    @Test func equalPricesStillCountTwoMonths() {
         #expect(UnlockCopy.bestValueLine(plans: plans(once: "6.99", monthly: "6.99")) == "Costs less than 2 months of Monthly.")
     }
 
