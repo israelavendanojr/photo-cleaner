@@ -5,8 +5,9 @@ import Foundation
 /// `TopCategoriesLimits.standard` and `CompressionLevels.standard` all come from here, so each build ships
 /// the values it was built with and git history records every change to them.
 ///
-/// Its keys are the tunables' raw values, and every value must be inside its tunable's `range`, the same
-/// range Admin Tools clamps to. `ShippedDefaultsTests` checks the bundled file.
+/// The file is written by Admin Tools' "Save as defaults" and brought in with `make import-defaults`,
+/// which checks it with `ShippedDefaultsTests`. Its keys are the tunables' raw values, and every value
+/// must be inside its tunable's `range`, the same range Admin Tools clamps to.
 ///
 /// There is no fallback: a missing or broken file stops the app at launch rather than quietly shipping
 /// older values. The tests fail first, so a build that passes them can't hit that.

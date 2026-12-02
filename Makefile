@@ -44,7 +44,7 @@ TEST_FILTER := ✘|error:|Test Case .* failed|Executed [0-9]+ tests?, with|Test 
 CHANGED = { git diff --name-only --diff-filter=ACMR "$$(git merge-base $(BASE) HEAD)" -- '*.swift'; \
             git ls-files --others --exclude-standard -- '*.swift'; } | grep -v '^photo-swiper-context/' | sort -u
 
-.PHONY: help build test-unit test-all-unit test-ui test-scaling lint lint-all format analyze verify clean check-dest
+.PHONY: help build test-unit test-all-unit test-ui test-scaling lint lint-all format analyze verify clean check-dest import-defaults
 
 help: ## List the targets
 	@echo "Usage: make <target>   (needs Xcode; brew install swiftlint swiftformat jq)"
@@ -101,6 +101,33 @@ analyze: check-dest ## swiftlint analyze (unused_import) on a fresh, separate bu
 	@swiftlint analyze --quiet --compiler-log-path $(LOGS)/analyze-build.log
 
 verify: lint build test-unit ## What an agent runs before saying "done"
+
+# Admin Tools' "Save as defaults" export becomes the bundled defaults (JUN-128). FILE= is the exported
+# ShippedDefaults.json; without it, the clipboard (Universal Clipboard from the phone). It's written sorted
+# with jq, so diffs stay one line per value, then ShippedDefaultsTests checks it with the app's own ranges;
+# a bad export puts the old file back and fails.
+SHIPPED_DEFAULTS := photo-swiper/photo-swiper/Resources/ShippedDefaults.json
+IMPORT_STAGED    := $(LOGS)/ShippedDefaults.import.json
+IMPORT_PREVIOUS  := $(LOGS)/ShippedDefaults.previous.json
+# FILE=~/… isn't expanded by zsh after "=", so expand it here.
+IMPORT_FILE      := $(patsubst ~/%,$(HOME)/%,$(FILE))
+import-defaults: check-dest ## Check an Admin Tools export (FILE=path, or the clipboard) and make it the shipped defaults
+	@command -v jq >/dev/null || { echo "import-defaults: needs jq (brew install jq)"; exit 1; }
+	@mkdir -p $(LOGS)
+	@if [ -n "$(FILE)" ]; then cp "$(IMPORT_FILE)" "$(IMPORT_STAGED)" || exit 1; else pbpaste > "$(IMPORT_STAGED)"; fi
+	@jq -e 'type == "object"' "$(IMPORT_STAGED)" >/dev/null 2>&1 \
+		|| { echo "import-defaults: not a JSON object$(if $(FILE),, (from the clipboard))"; exit 1; }
+	@cp "$(SHIPPED_DEFAULTS)" "$(IMPORT_PREVIOUS)"
+	@# One shell, so an interrupted test run (Ctrl-C) still puts the old file back.
+	@trap 'cp "$(IMPORT_PREVIOUS)" "$(SHIPPED_DEFAULTS)"; echo "import-defaults: interrupted, the old file is back."; exit 130' INT TERM; \
+	jq -S --indent 2 . "$(IMPORT_STAGED)" > "$(SHIPPED_DEFAULTS)"; \
+	if $(XCB) test -only-testing:photo-swiperTests/ShippedDefaultsTests > "$(LOGS)/import-defaults.log" 2>&1; then \
+		echo "import-defaults: $(SHIPPED_DEFAULTS) updated. Review it with git diff, then commit."; \
+	else \
+		cp "$(IMPORT_PREVIOUS)" "$(SHIPPED_DEFAULTS)"; \
+		grep -E -A12 "Fatal error|✘|error:" "$(LOGS)/import-defaults.log" | grep -v "^20[0-9][0-9]-" | head -30; \
+		echo "import-defaults: rejected, the old file is back. Full log: $(LOGS)/import-defaults.log"; exit 1; \
+	fi
 
 clean: ## Remove build/ (this repo's DerivedData and logs)
 	rm -rf build/DerivedData build/DerivedData-analyze build/logs

@@ -155,6 +155,14 @@ final class FreeTierTunables {
         return limits
     }
 
+    /// What was tuned, for "Save as defaults" (JUN-128): the shipped defaults with the saved overrides on
+    /// top, whether or not Developer mode is on, and never `baseline`'s launch values (`-refillSoon`).
+    var tunedLimits: FreeTierLimits {
+        var limits = FreeTierLimits.standard
+        for (tunable, value) in overrides { tunable.apply(value, to: &limits) }
+        return limits
+    }
+
     func value(_ tunable: FreeTierTunable) -> Int { tunable.value(in: limits) }
 
     func defaultValue(_ tunable: FreeTierTunable) -> Int { tunable.value(in: baseline) }

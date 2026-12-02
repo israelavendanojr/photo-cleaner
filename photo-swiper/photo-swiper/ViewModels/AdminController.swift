@@ -245,6 +245,16 @@ final class AdminController {
         vm.features.resetToDefaults()
     }
 
+    // MARK: Save as defaults
+
+    /// Every value of the four tunable sets as tuned on this phone, in `ShippedDefaults.json`'s format
+    /// (JUN-128). Shared or copied off the phone and brought in with `make import-defaults`. Launch
+    /// arguments, swipes left, mock cards, the unlock override and the simulated 100% aren't in it.
+    func shippedDefaultsExport() -> Data {
+        ShippedDefaults.tuned(freeTier: vm.freeTier, features: vm.features,
+                              topCategories: vm.topCategories, compression: vm.compression).encoded()
+    }
+
     /// Deals a fresh deck on the current rules, keeping every decision.
     func adminRebuildDeck() async {
         await vm.adminRebuildDeck()
