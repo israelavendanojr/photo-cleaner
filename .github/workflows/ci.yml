@@ -1,13 +1,18 @@
-# Build and unit tests on every pull request to main. UI tests don't run here: they're slow and
-# flaky on shared runners. Run them locally (docs/ci.md). Lint and format only warn for now.
+# Build, unit tests and the full UI suite on every pull request, whatever its base (so stacked PRs get
+# checks too), and on every push to main. The UI suite builds once, then runs in four shards
+# (scripts/ui-shards.txt), each retrying a failed test once; the job summary lists failures with file:line
+# and tests that only passed on their retry (flaky). docs/ci.md explains the jobs and how to rerun a shard.
+# Lint and format only warn for now.
 name: CI
 
 on:
   pull_request:
+  push:
     branches: [main]
 
 concurrency:
-  group: ci-${{ github.head_ref }}
+  # One run per branch: a new push cancels the older run.
+  group: ci-${{ github.head_ref || github.ref }}
   cancel-in-progress: true
 
 env:
@@ -50,6 +55,98 @@ jobs:
         # they only work on a real Mac. The list is SKIP_CI in the Makefile; docs/ci.md says why.
         run: make test-unit
 
+  ui-build:
+    # Builds the app and UI tests once, for the shards. Its own DerivedData cache, so it never races the
+    # test job's.
+    runs-on: macos-15
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Every UI test is in a shard
+        run: scripts/check-ui-shards.sh
+
+      - name: Select Xcode 16.4
+        run: sudo xcode-select -s /Applications/Xcode_16.4.app
+
+      - name: Pick a simulator
+        run: |
+          DEST=$(scripts/sim-destination.sh)
+          echo "DEST=$DEST" >> "$GITHUB_ENV"
+          echo "$DEST"
+
+      - name: Cache DerivedData
+        uses: actions/cache@v4
+        with:
+          path: ${{ env.DERIVED_DATA }}
+          key: ui-deriveddata-${{ runner.os }}-xcode16.4-${{ hashFiles('photo-swiper/photo-swiper.xcodeproj/project.pbxproj') }}-${{ hashFiles('photo-swiper/**/*.swift') }}
+          restore-keys: |
+            ui-deriveddata-${{ runner.os }}-xcode16.4-${{ hashFiles('photo-swiper/photo-swiper.xcodeproj/project.pbxproj') }}-
+            ui-deriveddata-${{ runner.os }}-xcode16.4-
+
+      - name: Build for testing
+        run: make build
+
+      - name: Upload the build products and .xctestrun
+        uses: actions/upload-artifact@v4
+        with:
+          name: ui-build-products
+          path: ${{ env.DERIVED_DATA }}/Build/Products
+          retention-days: 1
+          if-no-files-found: error
+
+  ui-shard:
+    needs: ui-build
+    runs-on: macos-15
+    timeout-minutes: 40
+    strategy:
+      # Every shard reports, even when another fails.
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
+    name: ui-shard (${{ matrix.shard }})
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Select Xcode 16.4
+        run: sudo xcode-select -s /Applications/Xcode_16.4.app
+
+      - name: Download the build
+        uses: actions/download-artifact@v4
+        with:
+          name: ui-build-products
+          path: ${{ env.DERIVED_DATA }}/Build/Products
+
+      - name: Pick and boot a simulator
+        # Booted before the tests: a cold boot inside the first test runs into launch timeouts.
+        run: |
+          DEST=$(scripts/sim-destination.sh)
+          echo "DEST=$DEST" >> "$GITHUB_ENV"
+          udid=${DEST##*id=}
+          xcrun simctl boot "$udid" || true
+          xcrun simctl bootstatus "$udid" -b
+          echo "$DEST"
+
+      - name: UI tests, shard ${{ matrix.shard }}
+        run: make test-ui-run SHARD=${{ matrix.shard }} RETRY=1 RESULT="$RUNNER_TEMP/ui-${{ matrix.shard }}.xcresult"
+
+      - name: Summary
+        # The job summary and this log get the Markdown; the annotations put each failure on the run's page
+        # with its file and line, where `gh run view` lists them.
+        if: always()
+        run: |
+          bundle="$RUNNER_TEMP/ui-${{ matrix.shard }}.xcresult"
+          scripts/ui-test-summary.sh "UI tests, shard ${{ matrix.shard }}" "$bundle" | tee -a "$GITHUB_STEP_SUMMARY"
+          ANNOTATE=1 scripts/ui-test-summary.sh "UI tests, shard ${{ matrix.shard }}" "$bundle"
+
+      - name: Upload the result bundle
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ui-shard-${{ matrix.shard }}-xcresult
+          path: ${{ runner.temp }}/ui-${{ matrix.shard }}.xcresult
+          retention-days: 7
+
   lint:
     # Warnings only for this first pass: the job never fails the PR.
     runs-on: macos-15
@@ -63,9 +160,19 @@ jobs:
         run: brew install swiftlint swiftformat
 
       - name: SwiftFormat and SwiftLint on changed files
+        # Against the PR's base branch, or the commit before on a push to main.
+        env:
+          BASE_REF: ${{ github.base_ref }}
+          BEFORE: ${{ github.event.before }}
         run: |
-          make lint BASE="origin/${{ github.base_ref }}" \
+          base=${BASE_REF:+origin/$BASE_REF}
+          make lint BASE="${base:-$BEFORE}" \
             LINT_ARGS_FORMAT="--reporter github-actions-log" LINT_ARGS_LINT="--reporter github-actions-logging"
 
       - name: ARCHITECTURE.md drift (warning only)
-        run: scripts/check-architecture-drift.sh "origin/${{ github.base_ref }}"
+        env:
+          BASE_REF: ${{ github.base_ref }}
+          BEFORE: ${{ github.event.before }}
+        run: |
+          base=${BASE_REF:+origin/$BASE_REF}
+          scripts/check-architecture-drift.sh "${base:-$BEFORE}"
