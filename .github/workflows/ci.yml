@@ -55,6 +55,54 @@ jobs:
         # they only work on a real Mac. The list is SKIP_CI in the Makefile; docs/ci.md says why.
         run: make test-unit
 
+  storekit:
+    # The purchase tests (StoreKitEntitlementStoreTests), which `test` skips: on macos-15 with Xcode 16.4 every
+    # StoreKitTest session hung. This job tries them on Xcode 27 with the simulator booted first (JUN-149).
+    # Not a required check yet: once it's been green on main for a week, the owner makes it one.
+    runs-on: xcode-27
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Xcode version
+        # The xcode-27 image always has an Xcode 27; the log records which point release ran.
+        run: xcodebuild -version
+
+      - name: Pick and boot a simulator
+        # Booted before the tests: StoreKit testing runs through the simulator's own services, and a
+        # simulator still booting is the likeliest reason these hung.
+        run: |
+          DEST=$(scripts/sim-destination.sh)
+          echo "DEST=$DEST" >> "$GITHUB_ENV"
+          udid=${DEST##*id=}
+          xcrun simctl boot "$udid" || true
+          xcrun simctl bootstatus "$udid" -b
+          echo "$DEST"
+
+      - name: Cache DerivedData
+        # Its own key: an Xcode 27 build can't reuse the Xcode 16.4 one.
+        uses: actions/cache@v4
+        with:
+          path: ${{ env.DERIVED_DATA }}
+          key: storekit-deriveddata-${{ runner.os }}-xcode27-${{ hashFiles('photo-swiper/photo-swiper.xcodeproj/project.pbxproj') }}-${{ hashFiles('photo-swiper/**/*.swift') }}
+          restore-keys: |
+            storekit-deriveddata-${{ runner.os }}-xcode27-${{ hashFiles('photo-swiper/photo-swiper.xcodeproj/project.pbxproj') }}-
+            storekit-deriveddata-${{ runner.os }}-xcode27-
+
+      - name: Build for testing
+        run: make build
+
+      - name: StoreKit tests
+        run: make test-storekit RESULT="$RUNNER_TEMP/storekit.xcresult"
+
+      - name: Upload the result bundle
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: storekit-xcresult
+          path: ${{ runner.temp }}/storekit.xcresult
+          retention-days: 7
+
   ui-build:
     # Builds the app and UI tests once, for the shards. Its own DerivedData cache, so it never races the
     # test job's.

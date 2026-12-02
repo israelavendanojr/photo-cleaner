@@ -57,7 +57,7 @@ TEST_FILTER := ✘|error:|Test Case .* failed|Executed [0-9]+ tests?, with|Test 
 CHANGED = { git diff --name-only --diff-filter=ACMR "$$(git merge-base $(BASE) HEAD)" -- '*.swift'; \
             git ls-files --others --exclude-standard -- '*.swift'; } | grep -v '^photo-swiper-context/' | sort -u
 
-.PHONY: help build test-unit test-all-unit test-ui test-ui-run test-ui-affected test-scaling lint lint-all format analyze verify clean check-dest import-defaults
+.PHONY: help build test-unit test-all-unit test-ui test-ui-run test-ui-affected test-scaling test-storekit lint lint-all format analyze verify clean check-dest import-defaults
 
 help: ## List the targets
 	@echo "Usage: make <target>   (needs Xcode; brew install swiftlint swiftformat jq)"
@@ -97,6 +97,11 @@ test-ui-run: check-dest ## test-ui without building first, for CI's shards (whic
 test-scaling: build ## Only ScalingTests (50k synthetic items; timings in build/logs/test-scaling.log)
 	@$(PIPEFAIL) $(XCB) test-without-building -only-testing:photo-swiperTests/ScalingTests 2>&1 \
 		| tee $(LOGS)/test-scaling.log | { grep -E "$(TEST_FILTER)" || true; } | $(LAST_TOTAL)
+
+test-storekit: build ## Only StoreKitEntitlementStoreTests, the purchase tests (CI's storekit job; RESULT=path for a result bundle)
+	@$(if $(RESULT),test ! -e '$(RESULT)' || { echo "RESULT=$(RESULT) already exists; give a new path" >&2; exit 1; },true)
+	@$(PIPEFAIL) $(XCB) test-without-building -only-testing:photo-swiperTests/StoreKitEntitlementStoreTests $(UI_RESULT) 2>&1 \
+		| tee $(LOGS)/test-storekit.log | { grep -E "$(TEST_FILTER)" || true; } | $(LAST_TOTAL)
 
 lint: ## SwiftFormat (lint mode) and SwiftLint on Swift files changed against BASE
 	@command -v swiftformat >/dev/null && command -v swiftlint >/dev/null \

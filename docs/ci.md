@@ -5,6 +5,7 @@ CI (`.github/workflows/ci.yml`) runs on every pull request, whatever its base br
 | Job | What it does | Fails the PR? |
 |---|---|---|
 | `test` | Builds the app and test targets, then runs the unit tests (`photo-swiperTests`), skipping the three below | Yes |
+| `storekit` | Boots a simulator on the Xcode 27 image and runs only the purchase tests, `StoreKitEntitlementStoreTests` (`make test-storekit`); a failure uploads `storekit-xcresult` | Yes, but not a required check yet: it's a trial (JUN-149) |
 | `ui-build` | Checks that every UI test is in a shard (`scripts/check-ui-shards.sh`), builds for testing once, and uploads the build products and `.xctestrun` | Yes |
 | `ui-shard (1)` … `(4)` | Each downloads the build, boots its simulator, and runs one shard of the UI suite (`make test-ui-run SHARD=n RETRY=1`) | Yes, but not a required check yet (see below) |
 | `lint` | Runs SwiftFormat (lint mode) and SwiftLint on the Swift files the PR changes | No, warnings only |
@@ -12,7 +13,7 @@ CI (`.github/workflows/ci.yml`) runs on every pull request, whatever its base br
 CI skips three unit tests that only work on a real Mac, so run them locally:
 
 - `ScalingTests`: benchmarks over 50,000 synthetic items. They're slow, and their numbers are only meaningful on known hardware.
-- `StoreKitEntitlementStoreTests`: StoreKitTest sessions hang on hosted runners, so every test hits its time limit.
+- `StoreKitEntitlementStoreTests`: StoreKitTest sessions hung on the `test` job's runner (macos-15, Xcode 16.4), so every test hit its time limit. The `storekit` job runs them on their own instead, on Xcode 27 with the simulator booted first. If it stays green on `main` for a week, it becomes a required check; if it hangs too, they stay a local check (`make test-storekit`).
 - `FeaturePrintTests/distanceMatchesVision()`: this compares against live Vision, whose prints differ on virtualized runners.
 
 ## UI tests in CI
@@ -23,7 +24,7 @@ The UI suite runs serially, as the scheme requires, split across four shards tha
 - **One retry.** A failed test runs once more (`-retry-tests-on-failure -test-iterations 2`). One that passes on its retry doesn't fail the shard, but the summary lists it as **flaky**: give it a ticket rather than ignoring it.
 - **Results.** Each shard writes a job summary (`scripts/ui-test-summary.sh`, from `xcrun xcresulttool`) with every failed test, its file:line and message, then the flaky ones. A failed shard also uploads its `.xcresult` as the artifact `ui-shard-N-xcresult` for a week.
 - **Required check.** Not yet. Once the shards have been green on `main` for a week, the owner makes them required in branch protection.
-- **macOS runners.** The free plan allows five macOS jobs at once: `test` and the four shards. `lint` and `ui-build` queue around them.
+- **macOS runners.** The free plan allows five macOS jobs at once: `test` and the four shards. `lint`, `ui-build` and `storekit` queue around them.
 
 To rerun a shard, or one test, locally:
 
@@ -57,7 +58,7 @@ The full suite is 79 tests and takes about 39 minutes (33 of them in the tests) 
 | `LivePhotoFlattenUITests` and `VideoTrimUITests` "Save changes?" tests | On iOS 26+, the tap outside the dialog that cancels it was sometimes missed | `keepEditing` taps outside once more if the dialog is still up |
 | `FeedUITests/testFlaggedPhotoCardShowsNoFlag` | The first Keep after launch came before the button took taps | Waits for Keep to be hittable (never re-taps: a second Keep would decide twice) |
 | `VideoBoostUITests/testHoldingPlayingVideoKeepsPlaying` | On a slow CI runner, the 8 s mock clip (at 2x during the hold) ran out before the check | Rewinds right before the hold |
-| `StoreKitEntitlementStoreTests` (unit) | StoreKitTest sessions sometimes hang locally, too | None yet; CI skips them |
+| `StoreKitEntitlementStoreTests` (unit) | StoreKitTest sessions sometimes hang locally, too | Each test has a 1-minute limit; CI runs them in their own `storekit` job (JUN-149) |
 
 ## Running the same checks locally
 
@@ -72,6 +73,7 @@ make test-ui-affected  # only the UI tests the diff against BASE needs (scripts/
 make test-ui        # the full UI suite, serially; ONLY=… or SHARD=n to narrow. Run alone, with nothing else building
 make test-ui-run    # the same without building first (CI's shards use it on a downloaded build)
 make test-scaling   # the 50k-item benchmarks; timings land in build/logs/test-scaling.log
+make test-storekit  # only the purchase tests, as CI's storekit job runs them
 make import-defaults FILE=$HOME/Downloads/ShippedDefaults.json   # Admin Tools' "Save as defaults" export → the shipped defaults
 ```
 
