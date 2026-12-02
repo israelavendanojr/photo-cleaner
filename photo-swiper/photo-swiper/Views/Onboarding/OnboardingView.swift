@@ -165,6 +165,10 @@ struct OnboardingView: View {
         }
         .padding(.horizontal, DS.Spacing.l)
         .padding(.top, DS.Spacing.xs)
+        .padding(.bottom, DS.Spacing.xs)
+        // The same paper as the screen, so a page scrolled up (say, under the keyboard) passes under the bar
+        // rather than through it.
+        .background { PaperBackground(alignment: .top) }
         // Welcome is the cover, without a bar; it fades in with the first step.
         .opacity(current == .welcome ? 0 : 1)
         .allowsHitTesting(current != .welcome)
