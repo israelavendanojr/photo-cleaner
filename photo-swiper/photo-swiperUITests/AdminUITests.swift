@@ -26,7 +26,10 @@ final class AdminUITests: BristleUITestCase {
         scrollTo(similar, in: app)
         similar.tap()
         XCTAssertTrue(similar.isHittable, "Adding a card stays on the Admin tab")
-        app.buttons["settings.admin.mock.photo"].tap()
+        // The next row can sit just under the fold (Admin Tools grew with Onboarding photos, JUN-158).
+        let photo = app.buttons["settings.admin.mock.photo"]
+        scrollTo(photo, in: app)
+        photo.tap()
         let queued = app.descendants(matching: .any)["settings.admin.mock.queued"]
         XCTAssertTrue(waitForLabel(queued, containing: "2", timeout: 2), "Read \(queued.label)")
 
