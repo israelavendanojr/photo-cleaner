@@ -1,4 +1,5 @@
 import Foundation
+import Observation
 import UIKit
 
 /// When the indexer may run: in the foreground, outside Low Power Mode, and while the device is cool.
@@ -15,18 +16,26 @@ enum IndexGate {
 /// which picks up photos taken since. Removals reported by the library are forwarded as they happen,
 /// with full access only: a narrowed limited selection reports its unselected items as removed.
 /// Foreground only for now: no background tasks.
+///
+/// Observable for onboarding's "Your library" (JUN-159), which says whether the scan is going, waiting
+/// (`isPaused`) or done (`hasFinished`).
+@Observable
 @MainActor
 final class IndexScheduler {
-    private let indexer: LibraryIndexer
-    private let library: any PhotoLibraryProviding
-    private var hasAccess = false
-    private var isForeground = true
+    @ObservationIgnored private let indexer: LibraryIndexer
+    @ObservationIgnored private let library: any PhotoLibraryProviding
+    @ObservationIgnored private var hasAccess = false
+    @ObservationIgnored private var isForeground = true
     /// A run is wanted and hasn't finished since it was asked for.
-    private var isDue = false
-    private var task: Task<Void, Never>?
-    private var runID = 0
-    private var vanishedTask: Task<Void, Never>?
-    private var observers: [NSObjectProtocol] = []
+    @ObservationIgnored private var isDue = false
+    @ObservationIgnored private var task: Task<Void, Never>?
+    @ObservationIgnored private var runID = 0
+    @ObservationIgnored private var vanishedTask: Task<Void, Never>?
+    @ObservationIgnored private var observers: [NSObjectProtocol] = []
+    /// A run is wanted but can't go: Low Power Mode, a hot phone, or the background.
+    private(set) var isPaused = false
+    /// A run has gone all the way through since access was granted.
+    private(set) var hasFinished = false
 
     init(indexer: LibraryIndexer, library: any PhotoLibraryProviding) {
         self.indexer = indexer
@@ -50,6 +59,7 @@ final class IndexScheduler {
     private func update() {
         let info = ProcessInfo.processInfo
         let allowed = hasAccess && IndexGate.canRun(isForeground: isForeground, isLowPower: info.isLowPowerModeEnabled, thermal: info.thermalState)
+        isPaused = hasAccess && isDue && !allowed
         if !allowed {
             task?.cancel()
             task = nil
@@ -66,7 +76,10 @@ final class IndexScheduler {
     private func runEnded(_ id: Int, cancelled: Bool) {
         guard id == runID else { return }
         task = nil
-        if !cancelled { isDue = false }
+        if !cancelled {
+            isDue = false
+            hasFinished = true
+        }
     }
 
     private func observe() {

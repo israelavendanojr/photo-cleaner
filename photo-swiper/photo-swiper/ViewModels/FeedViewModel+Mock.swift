@@ -37,7 +37,7 @@ extension FeedViewModel {
             defaults.removePersistentDomain(forName: suite)
             return FeedViewModel(
                 library: MockPhotoLibrary(needsPrompt: true),
-                builder: MockFeedBuilder(),
+                builder: MockFeedBuilder(growsOverTime: true),
                 entitlements: entitlements,
                 defaults: defaults,
                 firstSessionMinimum: onboardingPreparingMinimum,

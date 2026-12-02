@@ -598,6 +598,43 @@ final class FeedViewModel {
         if await onboarding.advance(isUnlocked: { isUnlocked }) { finishOnboarding() }
     }
 
+    /// How far the library scan has got, for "Your library". From the index scheduler; without one (mocks,
+    /// tests), from the dashboard's own progress.
+    var libraryScanProgress: LibraryScanProgress {
+        if let indexScheduler {
+            return indexScheduler.hasFinished ? .finished : indexScheduler.isPaused ? .paused : .scanning
+        }
+        guard let snapshot = dashboardSnapshot else { return .scanning }
+        return snapshot.scanPercent == nil ? .finished : .scanning
+    }
+
+    /// "Your library"'s rows: one per answer to "What's taking up space?", from the dashboard's numbers.
+    var onboardingFindings: [LibraryFinding] {
+        LibraryFindings.rows(picks: onboarding.spaceAnswers, dashboard: dashboardSnapshot?.rows ?? [],
+                             progress: libraryScanProgress)
+    }
+
+    /// The shortest wait between refreshes while "Your library" is up, so the numbers count up as the scan
+    /// finds things. Tests shorten it.
+    @ObservationIgnored var onboardingLibraryRefreshInterval = Duration.seconds(1)
+
+    /// Refreshes the dashboard over and over while onboarding shows "Your library", and stops when it
+    /// moves on or the page goes (the view's task is cancelled). The numbers only ever describe the scan;
+    /// nothing here touches the deck.
+    ///
+    /// A refresh re-reads the index whenever it has changed, which during the scan is nearly every time:
+    /// at 50,000 items that's about 3.7 s in a Debug build on the simulator (2.4 s reading, 1.25 s
+    /// `LibraryScan.make`; `ScalingTests.dashboardRefreshAt50k`). So the wait is at least three times the
+    /// last refresh: about once a second on an ordinary library, and never more than a quarter of the
+    /// time on a huge one, leaving the indexer its share.
+    func followLibraryScan() async {
+        let clock = ContinuousClock()
+        while !Task.isCancelled, phase == .onboarding, onboardingStep == .library {
+            let took = await clock.measure { await refreshDashboard() }
+            try? await Task.sleep(for: max(onboardingLibraryRefreshInterval, took * 3))
+        }
+    }
+
     /// What's taking up space, as answered in onboarding (JUN-159).
     var onboardingSpaceAnswers: Set<SpaceAnswer> { onboarding.spaceAnswers }
     /// What brings the user here, as answered in onboarding, and the words typed for "Other".

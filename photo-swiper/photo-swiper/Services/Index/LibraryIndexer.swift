@@ -16,7 +16,8 @@ struct IndexProgress: Hashable, Sendable {
 /// Each `run()` diffs the library against the stored records. Its work queue is every item with no
 /// record, an outdated `featureVersion`, or a changed modification date: videos first, since they're
 /// metadata only and sizing them early lets the feed's Largest sort reach them soon (JUN-125), then
-/// everything else newest first. Rebuilding the queue from that diff is what makes runs resumable:
+/// screenshots, also metadata only, so onboarding's "Your library" can count them early (JUN-159), then
+/// photos newest first. Rebuilding the queue from that diff is what makes runs resumable:
 /// cancel at any point and the next run picks up where this one stopped, with no cursor to keep. Records for items that left the library are
 /// removed, but only when `canPrune` says the app sees the whole library: under limited access,
 /// everything outside the selection looks gone. Work is saved in batches; photos get image analysis,
@@ -81,8 +82,9 @@ actor LibraryIndexer {
             if stamp.version < version { outdated += 1 } else { edited += 1 }
             return true
         }
-        // Each half keeps newest first.
-        let queue = stale.filter { $0.kind == .video } + stale.filter { $0.kind != .video }
+        // Videos, then screenshots (both metadata only), then photos; each keeps newest first.
+        let queue = stale.filter { $0.kind == .video } + stale.filter { $0.kind == .screenshot }
+            + stale.filter { $0.kind == .photo }
         progress = IndexProgress(indexed: assets.count - queue.count, total: assets.count)
         let started = Date.now
         var done = 0

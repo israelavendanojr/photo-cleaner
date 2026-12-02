@@ -101,6 +101,22 @@ struct LibraryIndexerTests {
         #expect(source.imageRequests == ["p0"])
     }
 
+    /// Screenshots are metadata only too, so they come straight after videos: onboarding's "Your library"
+    /// counts them within the first batches instead of after every photo's analysis (JUN-159).
+    @Test func queuesScreenshotsRightAfterVideos() async {
+        let shots = (0..<2).map {
+            IndexableAsset(id: "s\($0)", createdAt: base.addingTimeInterval(-Double(200 + $0) * 60), modifiedAt: base, kind: .screenshot)
+        }
+        let clip = IndexableAsset(id: "v0", createdAt: base.addingTimeInterval(-300 * 60), modifiedAt: base, kind: .video)
+        source.assets = photos(3) + shots + [clip]
+        analyzer.stopAfter = 1
+        let indexer = indexer(batchSize: 1)
+        await Task { await indexer.run() }.value
+
+        #expect(Set(await index.indexed().keys) == ["v0", "s0", "s1", "p0"])
+        #expect(source.imageRequests == ["p0"])
+    }
+
     @Test func resumesAfterAStopWithoutRedoingFinishedWork() async {
         source.assets = photos(7)
         analyzer.stopAfter = 3

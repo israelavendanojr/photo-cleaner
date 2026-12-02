@@ -128,12 +128,16 @@ private struct QuestionTitle: View {
     }
 }
 
-/// "Your library", onboarding's step after photo access (JUN-159). Its headline follows why the user came.
+/// "Your library", onboarding's step after photo access (JUN-159): its headline follows why the user came,
+/// and a row per answer to "What's taking up space?" counts up as the scan finds things. Continue always
+/// works; nobody waits for the scan. The numbers describe the library and never change the deck.
 struct YourLibraryView: View {
     @Environment(FeedViewModel.self) private var vm
     let onContinue: () -> Void
 
     var body: some View {
+        let findings = vm.onboardingFindings
+        let foundAny = findings.contains { if case .found = $0.state { true } else { false } }
         VStack(alignment: .leading, spacing: 0) {
             Text(OnboardingCopy.libraryHeadline(for: vm.onboardingReason))
                 .dsSerif(40, relativeTo: .largeTitle, weight: .medium)
@@ -142,19 +146,88 @@ struct YourLibraryView: View {
                 .accessibilityAddTraits(.isHeader)
                 .accessibilityIdentifier("onboarding.library.title")
                 .onboardingEntrance(order: 0)
-            Text(OnboardingCopy.libraryLooking)
+            Text(OnboardingCopy.libraryStatus(vm.libraryScanProgress, foundAny: foundAny))
                 .font(.body)
                 .foregroundStyle(DS.Palette.secondary)
+                .contentTransition(.opacity)
                 .padding(.top, DS.Spacing.m)
+                .accessibilityIdentifier("onboarding.library.status")
                 .onboardingEntrance(order: 1)
+            VStack(spacing: 0) {
+                ForEach(findings) { finding in
+                    Rule()
+                    FindingRow(finding: finding)
+                }
+                Rule()
+            }
+            .padding(.top, DS.Spacing.l)
+            .onboardingEntrance(order: 2)
+            if vm.access == .limited {
+                Text(OnboardingCopy.libraryLimited)
+                    .font(.footnote)
+                    .foregroundStyle(DS.Palette.secondary)
+                    .padding(.top, DS.Spacing.s)
+                    .onboardingEntrance(order: 3)
+            }
         }
-        .onboardingLayout(footerOrder: 2) {
+        .onboardingLayout(footerOrder: 3) {
             Button("Continue") {
                 Haptics.advance()
                 onContinue()
             }
             .buttonStyle(.pill(.ink))
             .accessibilityIdentifier("onboarding.library.continue")
+        }
+        .task { await vm.followLibraryScan() }
+        .animation(DS.Motion.calm, value: vm.libraryScanProgress)
+    }
+}
+
+/// One answer and what's been found of it: a count and a size that roll up as they grow (a plain change
+/// with Reduce Motion), "Still looking…" until there's something, or "None found" once the scan is done.
+private struct FindingRow: View {
+    let finding: LibraryFinding
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        HStack(alignment: .firstTextBaseline, spacing: DS.Spacing.s) {
+            Text(finding.answer.title)
+                .font(.callout.weight(.semibold))
+                .foregroundStyle(DS.Palette.ink)
+                .fixedSize(horizontal: false, vertical: true)
+            Spacer(minLength: DS.Spacing.xs)
+            value
+        }
+        .padding(.vertical, DS.Spacing.s)
+        .frame(minHeight: DS.Tap.minimum)
+        .animation(reduceMotion ? nil : DS.Motion.calm, value: finding.state)
+        .accessibilityElement(children: .combine)
+        .accessibilityIdentifier("onboarding.library.row.\(finding.answer.rawValue)")
+    }
+
+    @ViewBuilder
+    private var value: some View {
+        switch finding.state {
+        case .found(let count, let bytes):
+            VStack(alignment: .trailing, spacing: 0) {
+                Text(Format.count(count))
+                    .font(.callout.weight(.semibold))
+                    .foregroundStyle(DS.Palette.ink)
+                    .contentTransition(.numericText(value: Double(count)))
+                Text(Format.size(bytes))
+                    .font(.footnote)
+                    .foregroundStyle(DS.Palette.secondary)
+                    .contentTransition(.numericText(value: Double(bytes)))
+            }
+            .monospacedDigit()
+        case .none:
+            Text(OnboardingCopy.rowNone)
+                .font(.footnote)
+                .foregroundStyle(DS.Palette.secondary)
+        case .looking:
+            Text(OnboardingCopy.rowLooking)
+                .font(.footnote)
+                .foregroundStyle(DS.Palette.secondary)
         }
     }
 }

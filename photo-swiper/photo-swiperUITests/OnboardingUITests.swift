@@ -40,6 +40,13 @@ final class OnboardingUITests: BristleUITestCase {
         let libraryContinue = app.buttons["onboarding.library.continue"]
         XCTAssertTrue(libraryContinue.waitForExistence(timeout: 6), "Your library follows photo access")
         XCTAssertEqual(app.staticTexts["onboarding.library.title"].label, "Let's get your storage back.")
+        // A row per pick, counting up as the mock's scan finds things.
+        let screenshotsRow = app.descendants(matching: .any)["onboarding.library.row.screenshots"]
+        XCTAssertTrue(screenshotsRow.waitForExistence(timeout: 3))
+        XCTAssertTrue(app.descendants(matching: .any)["onboarding.library.row.videos"].exists)
+        XCTAssertFalse(app.descendants(matching: .any)["onboarding.library.row.blurry"].exists, "Only what was picked")
+        XCTAssertTrue(stays(for: 6) { !screenshotsRow.label.contains(where: \.isNumber) } == false,
+                      "A count appears while the page is up")
         XCTAssertTrue(waitForHittable(libraryContinue))
         attachScreenshot(app, "your library")
         libraryContinue.tap()
