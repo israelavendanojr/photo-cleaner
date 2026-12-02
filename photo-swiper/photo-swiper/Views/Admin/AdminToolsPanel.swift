@@ -69,6 +69,7 @@ struct AdminUpsellPanel: View {
         }
         .fullScreenCover(isPresented: isRaised(.onboarding)) {
             UpsellView(showsClose: true) { raised = nil }
+                .paperBackground()
         }
     }
 

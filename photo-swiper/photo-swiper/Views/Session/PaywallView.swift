@@ -4,9 +4,15 @@ import SwiftUI
 /// Settings, and onboarding's last step. A small stack of photos, what unlocking adds, the plans, one brick
 /// button that names the chosen plan and its price, how that plan is billed, and Restore.
 ///
+/// In onboarding (`.onboarding`) it enters like the pages before it: no paper of its own, so the page
+/// leaving stays visible as it fades, and its parts fade up in order. Everywhere else it appears whole.
+///
 /// The plans and their prices come from the store (`vm.unlockPlans`), never from here; a plan the store
 /// doesn't list isn't shown. The purchase itself runs in `FeedViewModel`. The words are in `UnlockCopy`.
 struct PaywallView: View {
+    /// How the screen arrives: on its own (the wall, Settings, after a delete) or as onboarding's last page.
+    enum Presentation { case standard, onboarding }
+
     @Environment(FeedViewModel.self) private var vm
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.dynamicTypeSize) private var typeSize
@@ -15,6 +21,7 @@ struct PaywallView: View {
     var showsClose = true
     /// Space to leave above the content, under a bar drawn over it.
     var topInset: CGFloat = 0
+    var presentation: Presentation = .standard
     let onClose: () -> Void
 
     /// The plan the user picked. Nil means Once, the default (`UnlockPlan.defaultPlan`).
@@ -28,6 +35,7 @@ struct PaywallView: View {
     private var isPurchasing: Bool { status == .purchasing }
     private var isRestoring: Bool { status == .restoring }
     private var isBusy: Bool { vm.isPurchaseBusy }
+    private var isOnboarding: Bool { presentation == .onboarding }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -39,8 +47,9 @@ struct PaywallView: View {
                             .frame(maxWidth: .infinity, alignment: .leading)
                             .accessibilityIdentifier("paywall.close")
                     }
-                    PaywallHero()
+                    PaywallHero(fanDelay: isOnboarding ? OnboardingEntrance.landed(order: 0) : 0)
                         .padding(.top, DS.Spacing.xs)
+                        .entrance(order: 0, if: isOnboarding)
                     Text(UnlockCopy.headline)
                         .dsSerif(36, relativeTo: .largeTitle, weight: .medium)
                         .tracking(-0.8)
@@ -50,14 +59,17 @@ struct PaywallView: View {
                         .padding(.top, DS.Spacing.xl)
                         .accessibilityAddTraits(.isHeader)
                         .accessibilityIdentifier("paywall.title")
+                        .entrance(order: 1, if: isOnboarding)
                     Text(UnlockCopy.supporting)
                         .font(.subheadline)
                         .foregroundStyle(DS.Palette.secondary)
                         .multilineTextAlignment(.center)
                         .fixedSize(horizontal: false, vertical: true)
                         .padding(.top, DS.Spacing.xs)
+                        .entrance(order: 1, if: isOnboarding)
                     benefits
                         .padding(.top, DS.Spacing.l)
+                        .entrance(order: 2, if: isOnboarding)
                     Group {
                         if plans.isEmpty {
                             plansMissing
@@ -66,6 +78,7 @@ struct PaywallView: View {
                         }
                     }
                     .padding(.top, DS.Spacing.l)
+                    .entrance(order: 3, if: isOnboarding)
                 }
                 .padding(.horizontal, DS.Spacing.l)
                 .padding(.top, DS.Spacing.s + topInset)
@@ -75,8 +88,10 @@ struct PaywallView: View {
             footer
                 .padding(.horizontal, DS.Spacing.l)
                 .padding(.bottom, DS.Spacing.xs)
+                .entrance(order: 4, if: isOnboarding)
         }
-        .paperBackground()
+        // Onboarding draws the paper under every page; its own here would hide the page leaving.
+        .background { if !isOnboarding { PaperBackground() } }
         .animation(DS.Motion.calm, value: status)
         .task { await loadPlans() }
     }
@@ -408,6 +423,8 @@ private struct PlanCard: View {
 /// Three photos in a loose pile. They start squared up and fan out as the screen appears; with Reduce
 /// Motion they're simply fanned.
 private struct PaywallHero: View {
+    /// Seconds to wait before fanning: in onboarding, until the pile has faded up into place.
+    var fanDelay: Double = 0
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @ScaledMetric(relativeTo: .largeTitle) private var width = DS.Paywall.heroWidth
     @State private var isFanned = false
@@ -434,11 +451,20 @@ private struct PaywallHero: View {
             }
         }
         .padding(.horizontal, DS.Spacing.l)
-        .onAppear {
+        .task {
             guard !reduceMotion else { return }
+            if fanDelay > 0 { try? await Task.sleep(for: .seconds(fanDelay)) }
             withAnimation(DS.Motion.fan) { isFanned = true }
         }
         .accessibilityHidden(true)
+    }
+}
+
+private extension View {
+    /// Onboarding's staggered fade-up, only when the paywall is onboarding's last page.
+    @ViewBuilder
+    func entrance(order: Int, if active: Bool) -> some View {
+        if active { onboardingEntrance(order: order) } else { self }
     }
 }
 

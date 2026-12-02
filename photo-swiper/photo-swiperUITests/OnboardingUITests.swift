@@ -28,6 +28,8 @@ final class OnboardingUITests: BristleUITestCase {
             _ = stays(for: 1.5) { skipReminders.exists }
             attachScreenshot(app, "reminders")
             skipReminders.tap()
+            // The paywall enters like the pages before it: the reminders page fades as its parts fade up.
+            for frame in 1...3 { attachScreenshot(app, "upsell entering \(frame)") }
         }
         // Mocks start locked, so the offer always shows.
         let continueFree = app.buttons["onboarding.upsell.close"]
