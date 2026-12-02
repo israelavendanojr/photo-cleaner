@@ -27,6 +27,9 @@ final class FakeLibrary: PhotoLibraryProviding, @unchecked Sendable {
     /// Items the limited picker adds to the selection, taken out of `gone`.
     var pickerAdds: Set<LibraryItem.ID> = []
     func presentLimitedPicker() async { gone.subtract(pickerAdds) }
+    /// The favorite photos onboarding can show after access.
+    var favorites: [ImageReference] = []
+    func favoritePhotos() async -> [ImageReference] { favorites }
     func requestAccess() async -> LibraryAccess {
         requestCount += 1
         return access

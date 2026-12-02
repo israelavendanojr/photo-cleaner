@@ -36,6 +36,18 @@ final class PhotoKitLibrary: NSObject, PhotoLibraryProviding, @unchecked Sendabl
         return access
     }
 
+    func favoritePhotos() async -> [ImageReference] {
+        guard currentAccess() != .denied else { return [] }
+        let options = PHFetchOptions()
+        options.predicate = NSPredicate(format: "favorite == YES")
+        options.includeAssetSourceTypes = .typeUserLibrary
+        var photos: [ImageReference] = []
+        PHAsset.fetchAssets(with: .image, options: options).enumerateObjects { asset, _, _ in
+            photos.append(.photoKit(localIdentifier: asset.localIdentifier))
+        }
+        return photos
+    }
+
     func stats() async -> LibraryStats {
         let total = lock.withLock { allAssets?.count } ?? 0
         // Reviewed and freed totals come from saved progress.

@@ -183,6 +183,8 @@ final class FeedViewModel {
     let topCategories: TopCategoriesTunables
     /// Which photos onboarding shows (Developer mode can pick illustrated, or keep the user's Favorites out).
     let onboardingPhotoSettings: OnboardingPhotoSettings
+    /// Three of the user's Favorites, sampled once onboarding's access is granted (`onboardingPhotos`).
+    private(set) var onboardingFavorites: [ImageReference] = []
     /// The allowance, the wall and the unlock purchase, and the free pile limit.
     let gate: SwipeGate
     /// The review prompt or unlock offer a delete earns.
@@ -530,11 +532,21 @@ final class FeedViewModel {
         }
         if fromOnboarding {
             isPreparingFirstSession = true
+            await loadOnboardingFavorites()
             onboarding.accessGranted()
         } else {
             phase = .loading
         }
         return true
+    }
+
+    /// Samples three of the user's Favorites for onboarding's photos, as access is granted, so the access
+    /// grid brings them into focus. Only displayed, never stored or sent; fewer than three keeps stock.
+    private func loadOnboardingFavorites() async {
+        guard onboardingPhotoSettings.usesFavorites else { return }
+        var generator = SystemRandomNumberGenerator()
+        let favorites = await library.favoritePhotos()
+        onboardingFavorites = OnboardingPhotos.sample(favorites, count: OnboardingPhotos.favoritesNeeded, using: &generator)
     }
 
     /// Brings back the saved deck, or deals a fresh one, once access is granted.
@@ -595,7 +607,8 @@ final class FeedViewModel {
     /// The six photos onboarding shows (`OnboardingPhotos`): Welcome's stack, the access grid and the
     /// onboarding paywall's pile all read this.
     var onboardingPhotos: [ImageReference] {
-        OnboardingPhotos.photos(style: onboardingPhotoSettings.style)
+        OnboardingPhotos.photos(style: onboardingPhotoSettings.style, favorites: onboardingFavorites,
+                                usesFavorites: onboardingPhotoSettings.usesFavorites)
     }
 
     /// Onboarding can step back from where it is. Not mid-purchase, nor once the user has finished.

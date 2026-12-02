@@ -53,6 +53,12 @@ struct StackedPhotosIllustration: View {
 
     private var isRunning: Bool { !reduceMotion && scenePhase == .active }
 
+    /// Each photo once, in order, so the three on show are always different (the Favorites set repeats
+    /// photos to fill the access grid).
+    private var cycle: [ImageReference] {
+        photos.reduce(into: []) { unique, photo in if !unique.contains(photo) { unique.append(photo) } }
+    }
+
     var body: some View {
         TimelineView(.animation(minimumInterval: 1 / 30, paused: !isRunning)) { context in
             cards
@@ -108,7 +114,7 @@ struct StackedPhotosIllustration: View {
 
     private func photo(_ card: Int, isFront: Bool) -> some View {
         let shape = RoundedRectangle(cornerRadius: DS.Radius.inner, style: .continuous)
-        return ItemImage(photos[card % max(photos.count, 1)])
+        return ItemImage(cycle[card % max(cycle.count, 1)])
             .overlay {
                 if isFront {
                     SwipeStamp(kind: .delete, text: "Delete", isCompact: true)
