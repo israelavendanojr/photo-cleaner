@@ -15,8 +15,7 @@ final class VideoBoostUITests: XCTestCase {
         let app = launch()
         let scrubber = openVideo(app)
 
-        if onScreen(app, "Pause").exists { tapCenter(onScreen(app, "Pause")) }
-        XCTAssertTrue(onScreen(app, "Play").waitForExistence(timeout: 5))
+        pause(app)
         rewind(scrubber)
         XCTAssertTrue(onScreen(app, "Play").waitForExistence(timeout: 5), "Still paused after rewinding")
         let before = scrubber.value as? String
@@ -97,6 +96,19 @@ final class VideoBoostUITests: XCTestCase {
     private func rewind(_ scrubber: XCUIElement) {
         scrubber.coordinate(withNormalizedOffset: CGVector(dx: 0.1, dy: 0.5))
             .press(forDuration: 0.05, thenDragTo: scrubber.coordinate(withNormalizedOffset: CGVector(dx: 0, dy: 0.5)))
+    }
+
+    /// Leaves the video paused. The 8 s clip may be playing or already finished (showing Play), and on a
+    /// slow CI runner it can finish between reading "Pause" and tapping it, so this taps the one play/pause
+    /// button by its position-stable query and checks the result, at most twice.
+    @MainActor
+    private func pause(_ app: XCUIApplication) {
+        let toggle = app.buttons.matching(NSPredicate(format: "identifier IN %@", ["play.fill", "pause.fill"])).firstMatch
+        for _ in 0..<2 {
+            if onScreen(app, "Play").waitForExistence(timeout: 1) { break }
+            toggle.tap()
+        }
+        XCTAssertTrue(onScreen(app, "Play").waitForExistence(timeout: 5), "Paused")
     }
 
     /// Above the middle, clear of the timeline and buttons.
