@@ -46,14 +46,14 @@ final class photo_swiperUITests: XCTestCase {
         XCTAssertTrue(allow.waitForExistence(timeout: 3))
         XCTAssertEqual(allow.label, "Continue", "App Review rejects pre-permission buttons that say Allow")
         XCTAssertTrue(element(app, containing: "One permission").exists)
-        sleep(1)
+        XCTAssertTrue(waitForHittable(allow))
         attachScreenshot(app, "photo access")
 
         allow.tap()
         // Reminders only show while the simulator hasn't been asked about notifications yet.
         let skipReminders = app.buttons["onboarding.notifications.skip"]
         if skipReminders.waitForExistence(timeout: 4) {
-            sleep(1)
+            XCTAssertTrue(waitForHittable(skipReminders))
             attachScreenshot(app, "reminders")
             skipReminders.tap()
         }
@@ -61,7 +61,7 @@ final class photo_swiperUITests: XCTestCase {
         let continueFree = app.buttons["onboarding.upsell.close"]
         XCTAssertTrue(continueFree.waitForExistence(timeout: 4), "The unlock offer comes last")
         XCTAssertFalse(allow.exists)
-        sleep(1)
+        XCTAssertTrue(waitForHittable(continueFree))
         attachScreenshot(app, "upsell")
         continueFree.tap()
         XCTAssertTrue(waitForTopCard(app, not: "none", timeout: 8), "Continuing for free opens the feed")
@@ -81,20 +81,18 @@ final class photo_swiperUITests: XCTestCase {
         XCTAssertEqual(progress.label, "Step 2 of 4")
         // Not yet allowed, so a swipe can't go on past it.
         swipe(app, forward: true)
-        sleep(1)
-        XCTAssertTrue(access.isHittable, "Access needs the button")
+        XCTAssertTrue(stays(for: 1) { access.isHittable }, "Access needs the button")
 
         access.tap()
         XCTAssertTrue(skipReminders.waitForExistence(timeout: 4), "The mock hasn't been asked about notifications")
         skipReminders.tap()
         XCTAssertTrue(close.waitForExistence(timeout: 4))
         XCTAssertEqual(progress.label, "Step 4 of 4")
-        sleep(1)
+        XCTAssertTrue(waitForHittable(close))
         attachScreenshot(app, "upsell")
         // Nothing after the offer to swipe to.
         swipe(app, forward: true)
-        sleep(1)
-        XCTAssertTrue(close.isHittable)
+        XCTAssertTrue(stays(for: 1) { close.isHittable })
 
         // Back by the button, then by swiping from mid-screen.
         app.buttons["onboarding.back"].tap()
@@ -102,8 +100,7 @@ final class photo_swiperUITests: XCTestCase {
         XCTAssertEqual(progress.label, "Step 3 of 4")
         swipe(app, forward: false)
         XCTAssertTrue(access.waitForExistence(timeout: 3))
-        XCTAssertTrue(access.isHittable, "Seen again, the primer just continues")
-        sleep(1)
+        XCTAssertTrue(waitForHittable(access), "Seen again, the primer just continues")
         attachScreenshot(app, "photo access again")
         swipe(app, forward: false)
         XCTAssertTrue(welcome.waitForExistence(timeout: 3))
@@ -134,8 +131,7 @@ final class photo_swiperUITests: XCTestCase {
 
         drag(app, to: CGVector(dx: 0.4, dy: 0.5), hold: 0.4)
 
-        sleep(1)
-        XCTAssertEqual(cardMarker(app).label, first, "A short drag must not commit")
+        XCTAssertTrue(stays(for: 1) { cardMarker(app).label == first }, "A short drag must not commit")
     }
 
     @MainActor
@@ -182,8 +178,12 @@ final class photo_swiperUITests: XCTestCase {
         // Card 12, a blurry photo (see MockDeckTests), is six keeps past the similar card.
         for _ in 0..<6 {
             let card = topCard(app)
-            tapAndWait(onScreen(app, "Keep"))
-            XCTAssertTrue(waitForTopCard(app, not: card))
+            // Right after launch the button can be on screen before it takes taps; a missed Keep isn't retried,
+            // since a second one could decide twice.
+            let keep = onScreen(app, "Keep")
+            XCTAssertTrue(waitForHittable(keep))
+            tapAndWait(keep)
+            XCTAssertTrue(waitForTopCard(app, not: card, timeout: 5))
         }
         XCTAssertTrue(waitForTopCard(app, containing: "s1-i30"), "On the blurry photo")
         XCTAssertFalse(element(app, containing: "Possibly blurry").exists)
@@ -242,8 +242,7 @@ final class photo_swiperUITests: XCTestCase {
         tapCenter(open)
 
         XCTAssertTrue(element(app, containing: "1 of 6").waitForExistence(timeout: 3))
-        sleep(1)
-        XCTAssertEqual(bestPickMarker(app).label, "other", "It opens on shot 3, not the best pick")
+        XCTAssertTrue(waitForLabel(bestPickMarker(app), containing: "other", timeout: 3), "It opens on shot 3, not the best pick")
         // Shots 3 to 6, then it wraps to the best pick and shot 2.
         for _ in 0..<4 { tapAndWait(onScreen(app, "Keep")) }
         XCTAssertTrue(element(app, containing: "5 of 6").waitForExistence(timeout: 3))
@@ -307,8 +306,7 @@ final class photo_swiperUITests: XCTestCase {
         let hero = similarHero(app)
         XCTAssertTrue(hero.waitForExistence(timeout: 5))
         tapCenter(hero)
-        XCTAssertTrue(element(app, containing: "1 of 6").waitForExistence(timeout: 3))
-        sleep(1)
+        XCTAssertTrue(waitForHittable(element(app, containing: "1 of 6")), "The review is up")
 
         let preview = app.descendants(matching: .any)["photoPreview"]
         app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
@@ -316,8 +314,7 @@ final class photo_swiperUITests: XCTestCase {
         attachScreenshot(app, "similar shot full screen")
         swipeDown(app)
         XCTAssertTrue(preview.waitForNonExistence(timeout: 3), "Swiping down closes the preview")
-        XCTAssertTrue(element(app, containing: "1 of 6").exists, "Looking doesn't move the review")
-        sleep(1)
+        XCTAssertTrue(waitForHittable(element(app, containing: "1 of 6")), "Looking doesn't move the review")
 
         app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
         XCTAssertTrue(preview.waitForExistence(timeout: 3))
@@ -381,8 +378,7 @@ final class photo_swiperUITests: XCTestCase {
         _ = topCard(app)
 
         app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
-        XCTAssertTrue(element(app, containing: "1 of 14").waitForExistence(timeout: 3))
-        sleep(1)
+        XCTAssertTrue(waitForHittable(element(app, containing: "1 of 14")), "The review is up")
 
         app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
         let preview = app.descendants(matching: .any)["photoPreview"]
@@ -407,7 +403,6 @@ final class photo_swiperUITests: XCTestCase {
         XCTAssertTrue(scrubber.waitForExistence(timeout: 3))
         let pause = onScreen(app, "Pause")
         XCTAssertTrue(pause.waitForExistence(timeout: 5), "Playback starts on open")
-        sleep(1)
         attachScreenshot(app, "playing")
 
         tapCenter(pause)
@@ -442,8 +437,10 @@ final class photo_swiperUITests: XCTestCase {
         XCTAssertTrue(preview.waitForExistence(timeout: 3))
         attachScreenshot(app, "fit")
 
-        preview.doubleTap()
-        sleep(1)
+        // On the photo itself. `preview.doubleTap()` lets XCUITest pick a hittable point of the element, which
+        // on a Live Photo is the start of the frame strip, where a double tap picks the first frame.
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.45)).doubleTap()
+        XCTAssertTrue(waitForHittable(onScreen(app, "Close")))
         attachScreenshot(app, "zoomed")
 
         tapCenter(onScreen(app, "Close"))
@@ -475,7 +472,7 @@ final class photo_swiperUITests: XCTestCase {
         app.buttons["Undo"].tap()
         XCTAssertTrue(waitForTopCard(app, is: position))
         XCTAssertTrue(emptyPile(app).waitForExistence(timeout: 3), "Undo restores a full-screen decision")
-        sleep(1)
+        XCTAssertTrue(waitForHittable(onScreen(app, "View full screen")), "The card is back in place")
 
         app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
         XCTAssertTrue(preview.waitForExistence(timeout: 3))
@@ -496,8 +493,7 @@ final class photo_swiperUITests: XCTestCase {
         app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
         XCTAssertTrue(preview.waitForExistence(timeout: 3))
         slowDrag(app, to: CGVector(dx: 0.4, dy: 0.5))
-        sleep(1)
-        XCTAssertTrue(preview.exists, "A short drag springs back")
+        XCTAssertTrue(stays(for: 1) { preview.exists }, "A short drag springs back")
         XCTAssertTrue(waitForTopCard(app, is: position))
 
         slowDrag(app, to: CGVector(dx: 0.12, dy: 0.5))
@@ -602,7 +598,6 @@ final class photo_swiperUITests: XCTestCase {
         let unlock = app.buttons["paywall.unlock"]
         XCTAssertTrue(unlock.waitForExistence(timeout: 5), "The unlock is offered after the delete")
         XCTAssertEqual(app.staticTexts["paywall.title"].label, "Clear without limits.", "The same paywall as everywhere")
-        sleep(1)
         attachScreenshot(app, "unlock after delete")
 
         app.buttons["paywall.close"].tap()
@@ -649,8 +644,7 @@ final class photo_swiperUITests: XCTestCase {
             drag(app, to: direction)
             XCTAssertTrue(waitForTopCard(app, not: card))
         }
-        // Lets the last save land before quitting.
-        sleep(1)
+        // No wait before quitting: every decision is saved before the card moves on (write-through).
         let resumed = cardMarker(app).label
         let pile = element(app, containing: "to clear").label
         app.terminate()
@@ -687,7 +681,6 @@ final class photo_swiperUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["paywall.billingNote"].label.contains("$4.99 per month, renewing automatically"), "The subscription's terms sit under the button")
         app.buttons["paywall.plan.once"].tap()
         XCTAssertEqual(unlock.label, "Unlock for $9.99, one-time purchase")
-        sleep(1)
         attachScreenshot(app, "swipe wall")
 
         app.buttons["paywall.close"].tap()
@@ -1104,7 +1097,8 @@ final class photo_swiperUITests: XCTestCase {
         XCTAssertTrue(library.waitForExistence(timeout: 5))
         library.tap()
         let confetti = app.descendants(matching: .any)["library.confetti"]
-        XCTAssertTrue(confetti.waitForExistence(timeout: 2), "Confetti falls at 100%")
+        // The tab builds its snapshot first, which takes longer while the simulator is busy.
+        XCTAssertTrue(confetti.waitForExistence(timeout: 5), "Confetti falls at 100%")
         XCTAssertTrue(element(app, containing: "100%").exists)
         XCTAssertTrue(element(app, containing: "17,820 of 17,820 photos reviewed").exists)
         XCTAssertTrue(confetti.waitForNonExistence(timeout: 6), "Gone after a moment")
@@ -1120,8 +1114,10 @@ final class photo_swiperUITests: XCTestCase {
         openAdmin(app)
         let play = app.buttons["settings.debug.playConfetti"]
         scrollTo(play, in: app)
-        play.tap()
-        XCTAssertTrue(app.descendants(matching: .any)["library.confetti"].waitForExistence(timeout: 2))
+        // The scroll can still be settling: tap only once the button holds still under the finger.
+        XCTAssertTrue(waitForHittable(play))
+        tapCenter(play)
+        XCTAssertTrue(app.descendants(matching: .any)["library.confetti"].waitForExistence(timeout: 5), "Confetti plays")
     }
 
     // MARK: Helpers
@@ -1176,6 +1172,29 @@ final class photo_swiperUITests: XCTestCase {
             RunLoop.current.run(until: .now.addingTimeInterval(0.1))
         } while Date.now < deadline
         return false
+    }
+
+    /// Waits for an element to be on screen and tappable, for example once a cover has finished sliding up.
+    @MainActor
+    private func waitForHittable(_ element: XCUIElement, timeout: TimeInterval = 5) -> Bool {
+        let deadline = Date.now.addingTimeInterval(timeout)
+        repeat {
+            if element.exists, element.isHittable { return true }
+            RunLoop.current.run(until: .now.addingTimeInterval(0.1))
+        } while Date.now < deadline
+        return false
+    }
+
+    /// Checks that something stays true for `seconds`, for a gesture that must change nothing. Fails as soon
+    /// as it stops being true, so a regression shows straight away rather than after a fixed sleep.
+    @MainActor
+    private func stays(for seconds: TimeInterval, _ condition: () -> Bool) -> Bool {
+        let deadline = Date.now.addingTimeInterval(seconds)
+        repeat {
+            if !condition() { return false }
+            RunLoop.current.run(until: .now.addingTimeInterval(0.1))
+        } while Date.now < deadline
+        return condition()
     }
 
     @MainActor

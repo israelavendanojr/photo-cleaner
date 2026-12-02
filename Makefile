@@ -65,7 +65,7 @@ test-all-unit: build ## Every unit test, no skips (real Mac only; StoreKit tests
 	@$(PIPEFAIL) $(XCB) test-without-building -only-testing:photo-swiperTests 2>&1 \
 		| tee $(LOGS)/test-all-unit.log | { grep -E "$(TEST_FILTER)" || true; } | $(LAST_TOTAL)
 
-test-ui: build ## UI tests, serially (slow, ~15 min; run with nothing else building)
+test-ui: build ## UI tests, serially (slow, ~40 min; run with nothing else building)
 	@$(PIPEFAIL) $(XCB) test-without-building -parallel-testing-enabled NO -only-testing:photo-swiperUITests 2>&1 \
 		| tee $(LOGS)/test-ui.log | { grep -E "$(TEST_FILTER)" || true; } | $(LAST_TOTAL)
 

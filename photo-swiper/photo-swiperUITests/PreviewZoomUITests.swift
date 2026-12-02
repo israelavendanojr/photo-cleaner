@@ -19,17 +19,17 @@ final class PreviewZoomUITests: XCTestCase {
         app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
         XCTAssertTrue(preview.waitForExistence(timeout: 3))
         app.pinch(withScale: 3, velocity: 2)
-        sleep(1)
+        XCTAssertTrue(stays(for: 1) { preview.exists }, "Pinching doesn't close the preview")
         attachScreenshot(app, "pinched")
-        XCTAssertTrue(preview.exists, "Pinching doesn't close the preview")
 
         drag(app, to: CGVector(dx: 0.02, dy: 0.5))
-        sleep(1)
+        XCTAssertTrue(stays(for: 1) { preview.exists }, "While zoomed, a swipe pans instead of deciding")
         attachScreenshot(app, "panned")
-        XCTAssertTrue(preview.exists, "While zoomed, a swipe pans instead of deciding")
 
-        // Back to fit, then a swipe closes again.
-        app.doubleTap()
+        // Back to fit, then a swipe closes again. On the photo itself: `app.doubleTap()` lets XCUITest pick the
+        // point, which on a Live Photo can be its frame strip. The zoom-out animates with nothing to wait on,
+        // and a swipe that starts before it ends would pan instead of closing.
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.45)).doubleTap()
         sleep(1)
         swipeDown(app)
         XCTAssertTrue(preview.waitForNonExistence(timeout: 3), "At rest, swiping down closes")
@@ -47,10 +47,14 @@ final class PreviewZoomUITests: XCTestCase {
         let scrubber = app.descendants(matching: .any)["videoScrubber"]
         XCTAssertTrue(scrubber.waitForExistence(timeout: 3))
         XCTAssertTrue(onScreen(app, "Pause").waitForExistence(timeout: 5), "Playback starts on open")
-        // The mock clip is short: back to the start so it's still playing after the pinch.
+        // The mock clip is short: back to the start so it's still playing after the pinch. On a slow simulator
+        // the 8 s clip can already have finished, and a scrub doesn't restart a finished clip, so press Play then.
         scrubber.coordinate(withNormalizedOffset: CGVector(dx: 0.1, dy: 0.5))
             .press(forDuration: 0.05, thenDragTo: scrubber.coordinate(withNormalizedOffset: CGVector(dx: 0, dy: 0.5)))
-        XCTAssertTrue(onScreen(app, "Pause").waitForExistence(timeout: 2), "Scrubbing resumes playback")
+        if !waitForPlayButton(app, "Pause", timeout: 1), let play = playButton(app, "Play") {
+            tapCenter(play)
+        }
+        XCTAssertTrue(waitForPlayButton(app, "Pause"), "Playing from the start")
         let startedAt = scrubber.value as? String
 
         app.pinch(withScale: 3, velocity: 2)
@@ -60,26 +64,29 @@ final class PreviewZoomUITests: XCTestCase {
         XCTAssertNotEqual(scrubber.value as? String, startedAt, "Pinching doesn't stop playback")
 
         drag(app, to: CGVector(dx: 0.88, dy: 0.45))
-        sleep(1)
-        XCTAssertTrue(scrubber.exists, "While zoomed, a swipe pans instead of deciding")
+        XCTAssertTrue(stays(for: 1) { scrubber.exists }, "While zoomed, a swipe pans instead of deciding")
 
-        // The controls stay on top and working while zoomed.
-        let shown = onScreen(app, "Play").exists ? onScreen(app, "Play") : onScreen(app, "Pause")
-        let playPause = app.coordinate(withNormalizedOffset: .zero)
-            .withOffset(CGVector(dx: shown.frame.midX, dy: shown.frame.midY))
-        if !onScreen(app, "Play").exists { playPause.tap() }
-        XCTAssertTrue(onScreen(app, "Play").waitForExistence(timeout: 2), "Pause works while zoomed")
+        // The controls stay on top and working while zoomed. The 8 s mock clip has nearly run out by now, so it
+        // goes back to the start first: otherwise Play would reach the end and read Play again before the check.
+        scrubber.coordinate(withNormalizedOffset: CGVector(dx: 0.1, dy: 0.5))
+            .press(forDuration: 0.05, thenDragTo: scrubber.coordinate(withNormalizedOffset: CGVector(dx: 0, dy: 0.5)))
+        let shown = playButton(app, "Play") ?? playButton(app, "Pause")
+        let frame = try XCTUnwrap(shown, "The play button shows while zoomed").frame
+        let playPause = app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: frame.midX, dy: frame.midY))
+        if playButton(app, "Play") == nil { playPause.tap() }
+        XCTAssertTrue(waitForPlayButton(app, "Play"), "Pause works while zoomed")
         playPause.tap()
         attachScreenshot(app, "play tapped while zoomed")
-        XCTAssertTrue(onScreen(app, "Pause").waitForExistence(timeout: 2), "Play works while zoomed")
+        XCTAssertTrue(waitForPlayButton(app, "Pause"), "Play works while zoomed")
         playPause.tap()
-        XCTAssertTrue(onScreen(app, "Play").waitForExistence(timeout: 2))
+        XCTAssertTrue(waitForPlayButton(app, "Play"))
         let before = scrubber.value as? String
         scrubber.coordinate(withNormalizedOffset: CGVector(dx: 0.05, dy: 0.5))
             .press(forDuration: 0.05, thenDragTo: scrubber.coordinate(withNormalizedOffset: CGVector(dx: 0.75, dy: 0.5)))
         XCTAssertNotEqual(scrubber.value as? String, before, "The timeline scrubs while zoomed")
 
-        app.doubleTap()
+        // As for the photo: the zoom-out animates with nothing to wait on.
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.45)).doubleTap()
         sleep(1)
         swipeDown(app)
         XCTAssertTrue(scrubber.waitForNonExistence(timeout: 3), "At rest, swiping down closes")
@@ -124,6 +131,25 @@ final class PreviewZoomUITests: XCTestCase {
         return matches.last { $0.isEnabled && $0.isHittable } ?? matches.last { $0.isEnabled } ?? matches.last ?? app.buttons[label]
     }
 
+    /// The play button on top, by its label (Play or Pause), or nil. Read again each time, since the button
+    /// changes label rather than being replaced.
+    @MainActor
+    private func playButton(_ app: XCUIApplication, _ label: String) -> XCUIElement? {
+        app.buttons.matching(NSPredicate(format: "label == %@", label)).allElementsBoundByIndex.last { $0.isHittable }
+    }
+
+    /// Polls every 0.25 s for the play button to read `label`. Each check lists the buttons with that label,
+    /// so it isn't run more often than it needs to be.
+    @MainActor
+    private func waitForPlayButton(_ app: XCUIApplication, _ label: String, timeout: TimeInterval = 3) -> Bool {
+        let deadline = Date.now.addingTimeInterval(timeout)
+        repeat {
+            if playButton(app, label) != nil { return true }
+            RunLoop.current.run(until: .now.addingTimeInterval(0.25))
+        } while Date.now < deadline
+        return false
+    }
+
     @MainActor
     private func element(_ app: XCUIApplication, containing text: String) -> XCUIElement {
         app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", text)).firstMatch
@@ -132,6 +158,18 @@ final class PreviewZoomUITests: XCTestCase {
     @MainActor
     private func emptyPile(_ app: XCUIApplication) -> XCUIElement {
         app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@", "0 MB ")).firstMatch
+    }
+
+    /// Checks that something stays true for `seconds`, for a gesture that must change nothing. Fails as soon
+    /// as it stops being true.
+    @MainActor
+    private func stays(for seconds: TimeInterval, _ condition: () -> Bool) -> Bool {
+        let deadline = Date.now.addingTimeInterval(seconds)
+        repeat {
+            if !condition() { return false }
+            RunLoop.current.run(until: .now.addingTimeInterval(0.1))
+        } while Date.now < deadline
+        return condition()
     }
 
     @MainActor

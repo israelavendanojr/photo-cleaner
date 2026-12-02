@@ -32,10 +32,9 @@ final class VideoTrimUITests: XCTestCase {
         attachScreenshot(app, "trimmed")
 
         tapCenter(onScreen(app, "Close"))
-        let keepEditing = app.buttons["Keep editing"]
-        XCTAssertTrue(keepEditing.waitForExistence(timeout: 2), "Closing asks first")
+        XCTAssertTrue(app.staticTexts["Save changes?"].waitForExistence(timeout: 3), "Closing asks first")
         attachScreenshot(app, "asking")
-        keepEditing.tap()
+        keepEditing(app)
         XCTAssertTrue(scrubber.exists, "Keep editing stays")
         XCTAssertTrue(summary(app).exists, "and keeps the handles")
 
@@ -108,6 +107,24 @@ final class VideoTrimUITests: XCTestCase {
         XCTAssertTrue(handle.waitForExistence(timeout: 5))
         handle.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
             .press(forDuration: 0.1, thenDragTo: scrubber.coordinate(withNormalizedOffset: CGVector(dx: 0.35, dy: 0.5)))
+    }
+
+    /// Answers the "Save changes?" dialog with Keep editing. It's the dialog's cancel button, which iOS 26
+    /// and later don't draw: a tap outside the dialog cancels it there. iOS 18 shows the button. On a busy
+    /// simulator the tap outside has been missed, like taps on the frame strip, so it's made once more if the
+    /// dialog is still up.
+    @MainActor
+    private func keepEditing(_ app: XCUIApplication) {
+        let title = app.staticTexts["Save changes?"]
+        let button = app.buttons["Keep editing"]
+        if button.waitForExistence(timeout: 1) {
+            button.tap()
+        } else {
+            let outside = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.2))
+            outside.tap()
+            if !title.waitForNonExistence(timeout: 3) { outside.tap() }
+        }
+        XCTAssertTrue(title.waitForNonExistence(timeout: 5), "Keep editing closes the dialog")
     }
 
     @MainActor

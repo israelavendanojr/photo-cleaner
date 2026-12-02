@@ -8,7 +8,7 @@ Bristle is a private, on-device SwiftUI photo-cleaner for iOS 18+ (SwiftData, Ph
 make verify         # lint + build + unit tests, as CI runs them. Run it before saying a task is done.
 make build          # incremental build (app + tests); errors only, full log in build/logs/build.log
 make test-unit      # unit tests with CI's skips
-make test-ui        # UI tests, serially; slow (~15 min). Run when views or FeedViewModel change
+make test-ui        # UI tests, serially; slow (~40 min; run it alone). Run when views or FeedViewModel change
 make format         # SwiftFormat on the files you changed
 make                # every target
 ```

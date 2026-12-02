@@ -69,8 +69,7 @@ final class SwipeRewindUITests: XCTestCase {
         // Above the card's center button: a drag released on it can open the photo full screen.
         drag(app, from: CGVector(dx: 0.5, dy: 0.3), to: CGVector(dx: 0.62, dy: 0.3), hold: 0.4)
 
-        sleep(2)
-        XCTAssertFalse(app.buttons["paywall.unlock"].exists, "A short drag isn't a swipe, so no wall")
+        XCTAssertFalse(app.buttons["paywall.unlock"].waitForExistence(timeout: 2), "A short drag isn't a swipe, so no wall")
         XCTAssertEqual(cardMarker(app).label, first)
         XCTAssertTrue(waitForRest(app, rest))
     }
@@ -93,8 +92,7 @@ final class SwipeRewindUITests: XCTestCase {
 
         app.buttons["paywall.close"].tap()
         XCTAssertTrue(unlock.waitForNonExistence(timeout: 3))
-        sleep(2)
-        XCTAssertFalse(unlock.exists, "No second refusal was queued behind the first")
+        XCTAssertFalse(unlock.waitForExistence(timeout: 2), "No second refusal was queued behind the first")
         XCTAssertEqual(cardMarker(app).label, first)
     }
 
@@ -111,8 +109,8 @@ final class SwipeRewindUITests: XCTestCase {
         let marker = cardMarker(app)
         XCTAssertTrue(marker.waitForExistence(timeout: 10), "The feed shows")
         XCTAssertTrue(waitForTopCard(app, not: "none", timeout: 10))
-        // Let the first card settle before measuring it.
-        sleep(1)
+        // The first card settles before it's measured or its buttons are tapped.
+        XCTAssertTrue(waitForStillCard(app), "The top card comes to rest")
         return marker.label
     }
 
@@ -135,6 +133,20 @@ final class SwipeRewindUITests: XCTestCase {
         } while Date.now < deadline
         XCTFail("The top card shows")
         return .zero
+    }
+
+    /// Waits until two reads of the top card's frame, a quarter second apart, agree: its entrance is over.
+    @MainActor
+    private func waitForStillCard(_ app: XCUIApplication, timeout: TimeInterval = 5) -> Bool {
+        let deadline = Date.now.addingTimeInterval(timeout)
+        var last = cardFrame(app)
+        repeat {
+            usleep(250_000)
+            let frame = cardFrame(app)
+            if frame != .zero, frame == last { return true }
+            last = frame
+        } while Date.now < deadline
+        return false
     }
 
     /// Waits for the top card to sit where it was at rest, within a couple of points.

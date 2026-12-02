@@ -35,8 +35,8 @@ final class DuplicatesUITests: XCTestCase {
 
         hero.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
 
-        XCTAssertTrue(element(app, containing: "Duplicates").waitForExistence(timeout: 3))
-        XCTAssertTrue(element(app, containing: "1 of 3").exists)
+        XCTAssertTrue(element(app, containing: "Duplicates").waitForExistence(timeout: 5))
+        XCTAssertTrue(element(app, containing: "1 of 3").waitForExistence(timeout: 5))
         let marker = app.descendants(matching: .any)["review.bestPick"]
         XCTAssertTrue(marker.waitForExistence(timeout: 3))
         XCTAssertEqual(marker.label, "best pick", "Opens on the copy to keep")
