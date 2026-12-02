@@ -5,7 +5,7 @@ description: Use before opening any pull request in this repo, and before saying
 
 # Before opening a PR
 
-1. **Checks.** Run `make verify` (outside the Bash sandbox). If the diff touches `Views/` or `FeedViewModel*.swift`, also run `make test-ui`, alone. Rerun a UI failure in isolation before calling it a regression or a flake.
+1. **Checks.** Run `make verify` (outside the Bash sandbox). Then `make test-ui-affected` (with `BASE=<parent branch>` in a stack), alone: it runs only the UI test classes the diff needs (`scripts/ui-test-map.txt`) and says which and why. Don't run the full `make test-ui` before a PR: CI runs the whole suite on every PR. Rerun a UI failure in isolation (`make test-ui ONLY=Class/testMethod`) before calling it a regression or a flake.
 2. **Diff review** against main: `git diff origin/main...HEAD` plus uncommitted changes. Report each hit with file and symbol, then fix it or justify it:
    - [ ] a new `print(`;
    - [ ] `privacy: .public` on an identifier, place name or file name outside `#if DEBUG`;

@@ -1,0 +1,73 @@
+# Which UI test classes cover which source files, for `make test-ui-affected` (scripts/ui-test-affected.sh).
+#
+#   <glob> <class or Class/testMethod or @set> ...
+#
+# Globs are relative to the repo root; `*` matches within a folder, `**` across folders. A changed file
+# runs the classes of every line it matches. A changed app file (photo-swiper/photo-swiper/) that matches
+# nothing runs @smoke. A changed UI test file runs its own classes. Anything else (docs, unit tests,
+# scripts) runs no UI tests. CI always runs the whole suite.
+#
+# scripts/check-ui-test-map.sh warns when a UI test class isn't named here.
+
+# Sets. @smoke: launch, one swipe, open the pile, open the paywall. @wide: for files most screens use.
+@smoke FeedUITests/testSwipeLeftAddsToPileAndUndoRestores PileUITests/testPendingPileDeletesByDefaultAndKeepsUnmarked PaywallUITests/testWallShowsLegalLinks
+@wide  @smoke FeedUITests FeedControlsUITests BundleReviewUITests PreviewUITests PileUITests PaywallUITests LibraryUITests SettingsUITests OnboardingUITests SwipeRewindUITests
+
+# Broad: the app's root, the view model and the design system. Wider, but still not everything.
+photo-swiper/photo-swiper/photo_swiperApp.swift                 @wide AdminUITests
+photo-swiper/photo-swiper/Views/RootView.swift                  @wide AdminUITests
+photo-swiper/photo-swiper/Views/AppTab.swift                    @wide AdminUITests
+photo-swiper/photo-swiper/ViewModels/FeedViewModel*.swift       @wide
+photo-swiper/photo-swiper/ViewModels/FeedTypes.swift            @wide
+photo-swiper/photo-swiper/DesignSystem/**                       @wide
+photo-swiper/photo-swiper/Services/Mock/**                      @wide
+
+# Feed: the deck, cards and swiping
+photo-swiper/photo-swiper/Views/Feed/**                         @smoke FeedUITests SwipeRewindUITests
+photo-swiper/photo-swiper/Views/Feed/FeedFilterPill.swift       FeedControlsUITests
+photo-swiper/photo-swiper/Views/Feed/FeedSortPill.swift         FeedControlsUITests
+photo-swiper/photo-swiper/Views/Feed/FeedSort+Display.swift     FeedControlsUITests
+photo-swiper/photo-swiper/Views/Feed/FeedMenu.swift             FeedControlsUITests
+photo-swiper/photo-swiper/Views/Feed/FeedTopBar.swift           FeedControlsUITests
+photo-swiper/photo-swiper/Views/Feed/ItemReviewView.swift       BundleReviewUITests DuplicatesUITests
+photo-swiper/photo-swiper/Views/Feed/ShareSheetPresenter.swift  ShareUITests
+photo-swiper/photo-swiper/Views/Cards/**                        @smoke FeedUITests
+photo-swiper/photo-swiper/Views/Cards/SimilarShotsCardView.swift BundleReviewUITests
+photo-swiper/photo-swiper/Views/Cards/ScreenshotBatchCardView.swift BundleReviewUITests
+photo-swiper/photo-swiper/Views/Cards/DuplicatesCardView.swift  DuplicatesUITests
+photo-swiper/photo-swiper/Views/Cards/CardShareButton.swift     ShareUITests
+photo-swiper/photo-swiper/Views/CaughtUpView.swift              FeedUITests
+photo-swiper/photo-swiper/ViewModels/SwipeGate.swift            PaywallUITests SwipeRewindUITests PileUITests
+
+# Full-screen viewers, editing, Live Photos
+photo-swiper/photo-swiper/Views/Preview/**                      PreviewUITests PreviewZoomUITests
+photo-swiper/photo-swiper/Views/Preview/VideoPreviewView.swift  VideoTrimUITests VideoBoostUITests
+photo-swiper/photo-swiper/Views/Preview/TrimStrip.swift         VideoTrimUITests LivePhotoFlattenUITests
+photo-swiper/photo-swiper/Views/Preview/CompressionPopup.swift  VideoTrimUITests
+photo-swiper/photo-swiper/Views/Preview/PhotoPreviewView.swift  LivePhotoUITests LivePhotoFlattenUITests
+photo-swiper/photo-swiper/Views/Preview/LiveHold.swift          LivePhotoUITests
+photo-swiper/photo-swiper/Views/Preview/LivePhotoPlayer.swift   LivePhotoUITests
+photo-swiper/photo-swiper/Services/Video/**                     VideoTrimUITests VideoBoostUITests
+photo-swiper/photo-swiper/Services/Photo/**                     LivePhotoFlattenUITests LivePhotoUITests
+photo-swiper/photo-swiper/Services/Sharing/**                   ShareUITests
+
+# The pile, the paywall and purchases
+photo-swiper/photo-swiper/Views/Session/PendingPile*.swift      @smoke PileUITests
+photo-swiper/photo-swiper/Views/Session/PendingThumbnailGrid.swift PileUITests
+photo-swiper/photo-swiper/Views/Session/Paywall*.swift          @smoke PaywallUITests
+photo-swiper/photo-swiper/Views/Session/SwipeWallView.swift     PaywallUITests SwipeRewindUITests
+photo-swiper/photo-swiper/Views/Session/Unlock*.swift           PaywallUITests
+photo-swiper/photo-swiper/Services/Entitlements/**              PaywallUITests SettingsUITests
+photo-swiper/photo-swiper/ViewModels/FollowUpCoordinator.swift  PileUITests AdminUITests
+
+# Library, Settings, Admin, Onboarding
+photo-swiper/photo-swiper/Views/Library/**                      LibraryUITests
+photo-swiper/photo-swiper/Views/Library/BinRow.swift            PileUITests
+photo-swiper/photo-swiper/ViewModels/DashboardController.swift  LibraryUITests
+photo-swiper/photo-swiper/Services/Dashboard/**                 LibraryUITests
+photo-swiper/photo-swiper/Views/Settings/**                     SettingsUITests
+photo-swiper/photo-swiper/Views/Admin/**                        AdminUITests
+photo-swiper/photo-swiper/ViewModels/AdminController.swift      AdminUITests
+photo-swiper/photo-swiper/Views/Onboarding/**                   OnboardingUITests
+photo-swiper/photo-swiper/ViewModels/OnboardingFlow.swift       OnboardingUITests
+photo-swiper/photo-swiper/Views/LibraryAccessView.swift         OnboardingUITests

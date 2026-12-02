@@ -1,0 +1,111 @@
+import XCTest
+
+/// Settings: opening it, its switches, restoring purchases, the legal rows, and the Developer mode switch.
+final class SettingsUITests: BristleUITestCase {
+
+    @MainActor
+    func testGearOpensSettings() throws {
+        let app = launch()
+        openSettings(app)
+        XCTAssertTrue(app.descendants(matching: .any)["settings.version"].exists, "About shows the version")
+        attachScreenshot(app, "settings")
+        app.buttons["settings.done"].tap()
+        XCTAssertTrue(app.descendants(matching: .any)["settings.title"].waitForNonExistence(timeout: 3))
+    }
+
+    @MainActor
+    func testSkipFavoritesMovedToSettings() throws {
+        let app = launch()
+        app.buttons["Library"].tap()
+        XCTAssertTrue(app.buttons["library.settings"].waitForExistence(timeout: 5))
+        XCTAssertFalse(app.switches.matching(NSPredicate(format: "label CONTAINS %@", "Skip favorites")).firstMatch.exists,
+                       "No longer on the Library tab")
+
+        openSettings(app)
+        let toggle = app.switches["settings.skipFavorites"]
+        XCTAssertTrue(toggle.waitForExistence(timeout: 3))
+        XCTAssertEqual(toggle.value as? String, "1", "On by default")
+        flip(toggle)
+        XCTAssertTrue(waitForValue(toggle, "0"))
+
+        app.buttons["settings.done"].tap()
+        openSettings(app)
+        XCTAssertEqual(app.switches["settings.skipFavorites"].value as? String, "0", "The choice sticks")
+    }
+
+    @MainActor
+    func testSettingsRestoreRuns() throws {
+        let app = launch("-unlocked", "NO")
+        openSettings(app)
+        XCTAssertTrue(app.buttons["settings.unlock"].exists, "Locked shows the unlock row")
+        let restore = app.buttons["settings.restore"]
+        XCTAssertTrue(restore.exists)
+        restore.tap()
+        XCTAssertTrue(waitForLabel(restore, containing: "Restoring", timeout: 2), "Shows progress")
+        XCTAssertTrue(app.descendants(matching: .any)["settings.unlocked"].waitForExistence(timeout: 5),
+                      "The debug store restores, and the row thanks the user")
+        XCTAssertTrue(restore.label.contains("Purchase restored"), restore.label)
+        XCTAssertFalse(app.buttons["settings.unlock"].exists)
+    }
+
+    @MainActor
+    func testSettingsRestoreWithNothingToRestore() throws {
+        let app = launch("-unlocked", "NO", "-restoreFails", "YES")
+        openSettings(app)
+        let restore = app.buttons["settings.restore"]
+        restore.tap()
+        XCTAssertTrue(waitForLabel(restore, containing: "Nothing to restore", timeout: 5))
+        XCTAssertTrue(app.buttons["settings.unlock"].exists, "Still locked")
+    }
+
+    @MainActor
+    func testLegalRowsAndStubsInDebug() throws {
+        let app = launch()
+        openSettings(app)
+        for id in ["settings.terms", "settings.privacy", "settings.support"] {
+            XCTAssertTrue(app.buttons[id].exists, "\(id) is set and tappable")
+        }
+        // No App Store ID until the App Store Connect record exists.
+        let rate = app.descendants(matching: .any)["settings.rate"]
+        XCTAssertTrue(rate.exists, "Rate shows in debug builds")
+        XCTAssertTrue(rate.label.contains("Not set yet"), "Rate reads \(rate.label)")
+        XCTAssertFalse(app.buttons["settings.rate"].exists, "Rate isn't tappable while unset")
+    }
+
+    @MainActor
+    func testDeveloperModeSwitchesOffAndSevenTapsBringItBack() throws {
+        let app = launch()
+        openAdmin(app)
+        // The tuning panel lives on the Admin tab now.
+        let binSize = app.textFields["settings.tuning.freeBinMB"]
+        scrollTo(binSize, in: app)
+        XCTAssertEqual(binSize.value as? String, "1000", "The free bin defaults to 1 GB")
+        XCTAssertTrue(element(app, containing: "swipes/day").exists, "The derived per-day line shows")
+        XCTAssertTrue(app.descendants(matching: .any)["settings.tuning.countdown"].exists)
+
+        openSettings(app)
+        let devMode = app.switches["settings.debug.devMode"]
+        scrollTo(devMode, in: app)
+        XCTAssertEqual(devMode.value as? String, "1", "Debug builds start in Developer mode")
+        XCTAssertFalse(app.buttons["settings.debug.resetSwipes"].exists, "Settings keeps only the switch")
+
+        flip(devMode)
+        XCTAssertTrue(devMode.waitForNonExistence(timeout: 3), "Off leaves only the version taps to turn it back on")
+        // The Settings sheet covers the tab bar, so the tab is checked once it's closed.
+        closeSettings(app)
+        let adminTab = app.buttons["Admin"]
+        XCTAssertTrue(app.buttons["Library"].waitForExistence(timeout: 3))
+        XCTAssertFalse(adminTab.exists, "Off hides the Admin tab")
+
+        openSettings(app)
+        let version = app.descendants(matching: .any)["settings.version"]
+        for _ in 0..<6 where !(version.exists && version.isHittable) { app.swipeUp() }
+        XCTAssertTrue(version.isHittable)
+        for _ in 0..<7 { version.tap() }
+        XCTAssertTrue(app.descendants(matching: .any)["settings.devModeToast"].waitForExistence(timeout: 2))
+        XCTAssertTrue(devMode.waitForExistence(timeout: 3), "Seven taps turn it back on")
+        XCTAssertEqual(devMode.value as? String, "1")
+        closeSettings(app)
+        XCTAssertTrue(adminTab.waitForExistence(timeout: 3), "And the Admin tab is back")
+    }
+}

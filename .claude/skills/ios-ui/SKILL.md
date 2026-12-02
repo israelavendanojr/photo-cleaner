@@ -29,4 +29,4 @@ argument-hint: "[screen or JUN-NN]"
    - in light and dark appearance (`xcrun simctl ui booted appearance dark`). Every token has a dark value; check both against DESIGN.md, and that nothing sits on a fixed white or black outside media;
    - at an accessibility text size (`xcrun simctl ui booted content_size accessibility-large`).
 7. **Layering.** Views read `FeedViewModel` and call its intents. They never touch PhotoKit, SwiftData or a collaborator directly.
-8. **Finish.** Run `ui-review` on your diff and fix its blockers. Then run `make verify`, and `make test-ui` alone since views changed. Then run `pre-pr`.
+8. **Finish.** Run `ui-review` on your diff and fix its blockers. Then run `make verify`, and `make test-ui-affected` alone since views changed (CI runs the full suite). Then run `pre-pr`.

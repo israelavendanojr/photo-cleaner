@@ -57,7 +57,7 @@ TEST_FILTER := ✘|error:|Test Case .* failed|Executed [0-9]+ tests?, with|Test 
 CHANGED = { git diff --name-only --diff-filter=ACMR "$$(git merge-base $(BASE) HEAD)" -- '*.swift'; \
             git ls-files --others --exclude-standard -- '*.swift'; } | grep -v '^photo-swiper-context/' | sort -u
 
-.PHONY: help build test-unit test-all-unit test-ui test-ui-run test-scaling lint lint-all format analyze verify clean check-dest import-defaults
+.PHONY: help build test-unit test-all-unit test-ui test-ui-run test-ui-affected test-scaling lint lint-all format analyze verify clean check-dest import-defaults
 
 help: ## List the targets
 	@echo "Usage: make <target>   (needs Xcode; brew install swiftlint swiftformat jq)"
@@ -78,8 +78,13 @@ test-all-unit: build ## Every unit test, no skips (real Mac only; StoreKit tests
 	@$(PIPEFAIL) $(XCB) test-without-building -only-testing:photo-swiperTests 2>&1 \
 		| tee $(LOGS)/test-all-unit.log | { grep -E "$(TEST_FILTER)" || true; } | $(LAST_TOTAL)
 
-test-ui: build ## UI tests, serially; the full suite takes ~40 min (ONLY=Class[/test],… or SHARD=n to narrow; run alone)
+test-ui: build ## The full UI suite, serially, ~40 min, mostly for CI (ONLY=Class[/test],… or SHARD=n to narrow; run alone)
 	@$(MAKE) --no-print-directory test-ui-run
+
+test-ui-affected: ## Only the UI tests your change needs (scripts/ui-test-map.txt, diff against BASE); says which and why
+	@only=$$(scripts/ui-test-affected.sh '$(BASE)') || exit 1; \
+		if [ -z "$$only" ]; then exit 0; fi; \
+		$(MAKE) --no-print-directory test-ui ONLY="$$only"
 
 test-ui-run: check-dest ## test-ui without building first, for CI's shards (which download the build)
 	@mkdir -p $(LOGS)
@@ -103,6 +108,7 @@ lint: ## SwiftFormat (lint mode) and SwiftLint on Swift files changed against BA
 	echo "$$files" | xargs swiftlint lint --quiet $(LINT_ARGS_LINT) || status=1; \
 	if [ $$status -ne 0 ]; then echo "lint: findings above$(if $(filter 1,$(LINT_STRICT)),, (warnings only; LINT_STRICT=1 to fail))"; fi; \
 	[ "$(LINT_STRICT)" != 1 ] || exit $$status
+	@scripts/check-ui-test-map.sh
 
 lint-all: ## Both linters on the whole tree (informational; never fails)
 	-@swiftformat --lint --quiet .

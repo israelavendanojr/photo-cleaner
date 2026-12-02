@@ -19,7 +19,7 @@ The properties are defined in `ARCHITECTURE.md` → Safety properties. For each 
 | Debug-only stays debug-only | New mocks, launch arguments and unlock paths are inside `#if DEBUG`; `DevModeTests` pass |
 | Permission and privacy copy still match behavior | `Info.plist` usage strings and Settings' privacy text describe what the code now does |
 
-Run `make verify` (it runs all of the suites above). For UI-visible delete or permission flows, also run `make test-ui`.
+Run `make verify` (it runs all of the suites above). For UI-visible delete or permission flows, also run `make test-ui-affected` (the pile's classes are in its map); CI runs the full UI suite.
 
 **Finish** by adding this to the PR body, with one sentence of risk:
 
