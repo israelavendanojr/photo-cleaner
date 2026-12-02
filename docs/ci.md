@@ -72,7 +72,10 @@ make test-ui-affected  # only the UI tests the diff against BASE needs (scripts/
 make test-ui        # the full UI suite, serially; ONLY=… or SHARD=n to narrow. Run alone, with nothing else building
 make test-ui-run    # the same without building first (CI's shards use it on a downloaded build)
 make test-scaling   # the 50k-item benchmarks; timings land in build/logs/test-scaling.log
+make import-defaults FILE=$HOME/Downloads/ShippedDefaults.json   # Admin Tools' "Save as defaults" export → the shipped defaults
 ```
+
+- `make import-defaults` takes the file Admin Tools exports (or, without `FILE=`, the clipboard), checks it with `ShippedDefaultsTests` and writes it to `Resources/ShippedDefaults.json`. A bad export is rejected and the old file is put back. Review the diff and commit it; the next build ships it (ARCHITECTURE.md → Shipped defaults).
 
 - The simulator is the first available iPhone (`scripts/sim-destination.sh`, the same pick as CI). Set `DEST='platform=iOS Simulator,name=iPhone 16'` to choose one.
 - Builds go to `build/DerivedData` in the repo, not Xcode's shared folder, so each worktree builds on its own. `make clean` removes it.

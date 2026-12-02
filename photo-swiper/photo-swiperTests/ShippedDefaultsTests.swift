@@ -3,7 +3,8 @@ import Testing
 @testable import photo_swiper
 
 /// JUN-128: the defaults the build ships with come from `ShippedDefaults.json` in the app bundle. A
-/// missing or broken file fails here, never quietly falls back to older values.
+/// missing or broken file fails here, never quietly falls back to older values. `make import-defaults`
+/// runs this suite to check an export from Admin Tools.
 @MainActor
 struct ShippedDefaultsTests {
     private func bundledData() throws -> Data {
