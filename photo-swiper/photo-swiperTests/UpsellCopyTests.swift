@@ -5,8 +5,8 @@ import Testing
 /// The words on the unlock screens (JUN-44). They sit next to a price, so changes should be deliberate.
 @MainActor
 struct UpsellCopyTests {
-    private let once = UnlockPlan(kind: .once, displayPrice: "$9.99")
-    private let monthly = UnlockPlan(kind: .monthly, displayPrice: "$4.99")
+    private let once = UnlockPlan(kind: .once, displayPrice: "$9.99", price: Decimal(string: "9.99")!)
+    private let monthly = UnlockPlan(kind: .monthly, displayPrice: "$6.99", price: Decimal(string: "6.99")!)
 
     // MARK: What's included
 
@@ -30,15 +30,15 @@ struct UpsellCopyTests {
 
     @Test func theButtonNamesThePlanAndItsPrice() {
         #expect(UnlockCopy.buttonTitle(for: once) == "Unlock for $9.99")
-        #expect(UnlockCopy.buttonTitle(for: monthly) == "Subscribe for $4.99 / month")
+        #expect(UnlockCopy.buttonTitle(for: monthly) == "Subscribe for $6.99 / month")
         #expect(UnlockCopy.buttonAccessibilityLabel(for: once) == "Unlock for $9.99, one-time purchase")
-        #expect(UnlockCopy.buttonAccessibilityLabel(for: monthly) == "Subscribe for $4.99 a month, renews monthly until cancelled")
+        #expect(UnlockCopy.buttonAccessibilityLabel(for: monthly) == "Subscribe for $6.99 a month, renews monthly until cancelled")
     }
 
     @Test func theBillingNoteSaysHowTheChosenPlanIsBilled() {
         #expect(UnlockCopy.billingNote(for: once) == "One-time purchase. No renewals.")
         #expect(UnlockCopy.billingNote(for: monthly)
-            == "\(AppInfo.name) Monthly: $4.99 per month, renewing automatically until you cancel in your Apple Account settings.")
+            == "\(AppInfo.name) Monthly: $6.99 per month, renewing automatically until you cancel in your Apple Account settings.")
     }
 
     @Test func eachPlanCardSaysHowItIsPaid() {
@@ -52,7 +52,7 @@ struct UpsellCopyTests {
 
     /// The price is the store's, wherever it's shown.
     @Test func noPriceIsWrittenIntoTheCopy() {
-        let odd = UnlockPlan(kind: .monthly, displayPrice: "€3,49")
+        let odd = UnlockPlan(kind: .monthly, displayPrice: "€3,49", price: Decimal(string: "3.49")!)
         #expect(UnlockCopy.buttonTitle(for: odd).contains("€3,49"))
         #expect(UnlockCopy.billingNote(for: odd).contains("€3,49"))
     }
@@ -60,7 +60,7 @@ struct UpsellCopyTests {
     /// App Review (3.1.2) wants a subscription's name, length, price and how to cancel where it's sold.
     @Test func theSubscriptionTermsAreAllInTheBillingNote() {
         let note = UnlockCopy.billingNote(for: monthly)
-        for part in [UnlockCopy.subscriptionName, "$4.99", "per month", "renewing automatically", "cancel"] {
+        for part in [UnlockCopy.subscriptionName, "$6.99", "per month", "renewing automatically", "cancel"] {
             #expect(note.contains(part), "Missing: \(part)")
         }
         #expect(AppInfo.privacyPolicyURL != nil, "The paywall links the privacy policy beside the terms")
@@ -80,7 +80,7 @@ struct UpsellCopyTests {
 
     @Test func thePaywallOffersWhatTheStoreLists() {
         let entitlements = TestEntitlements(isUnlocked: false)
-        entitlements.plans = [UnlockPlan(kind: .once, displayPrice: "$9.99")]
+        entitlements.plans = [UnlockPlan(kind: .once, displayPrice: "$9.99", price: Decimal(string: "9.99")!)]
         let vm = FeedViewModel.mock(entitlements: entitlements)
         #expect(vm.unlockPlans.map(\.kind) == [.once], "A plan the store doesn't list isn't offered")
     }

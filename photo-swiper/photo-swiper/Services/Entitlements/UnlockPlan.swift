@@ -13,6 +13,15 @@ struct UnlockPlan: Equatable, Identifiable, Sendable {
     let kind: Kind
     /// The store's localized price, e.g. "$9.99". Never written by hand.
     let displayPrice: String
+    /// The same price as a number (StoreKit's `Product.price`), for comparing plans: Once's "Best value"
+    /// line counts how many months of Monthly it costs less than (`UnlockCopy.bestValueLine`).
+    let price: Decimal
 
     var id: Kind { kind }
+
+    /// The plan picked when the paywall opens: Once, whatever order the store lists them in, or the
+    /// only plan there is.
+    static func defaultPlan(in plans: [UnlockPlan]) -> UnlockPlan? {
+        plans.first { $0.kind == .once } ?? plans.first
+    }
 }
