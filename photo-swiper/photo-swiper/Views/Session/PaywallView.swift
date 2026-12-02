@@ -290,6 +290,8 @@ private struct PlanCard: View {
     let action: () -> Void
 
     @ScaledMetric(relativeTo: .subheadline) private var mark = DS.Paywall.mark
+    /// The tag's height, measured, so it can sit centred on the card's top edge at any text size.
+    @State private var tagHeight: CGFloat = 0
 
     private var shape: RoundedRectangle {
         RoundedRectangle(cornerRadius: DS.Paywall.planRadius, style: .continuous)
@@ -351,7 +353,8 @@ private struct PlanCard: View {
             .overlay(alignment: .top) {
                 if bestValue != nil {
                     Chip(text: UnlockCopy.bestValueTag, style: .plain, size: .caption)
-                        .alignmentGuide(.top) { $0[VerticalAlignment.center] }
+                        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { tagHeight = $0 }
+                        .offset(y: -tagHeight / 2)
                 }
             }
         }
