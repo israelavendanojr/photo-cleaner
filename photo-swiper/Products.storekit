@@ -8,12 +8,12 @@
       "internalID" : "6A1F0C3D",
       "localizations" : [
         {
-          "description" : "Unlimited swipes, forever.",
-          "displayName" : "Unlock",
+          "description" : "Unlimited swipes and no pile limit, forever.",
+          "displayName" : "Unlock Bristle",
           "locale" : "en_US"
         }
       ],
-      "productID" : "com.israelavendanojr.photo-swiper.unlock",
+      "productID" : "com.israelavendanojr.photo_swiper.unlock",
       "referenceName" : "Unlock",
       "type" : "NonConsumable"
     }
@@ -45,7 +45,7 @@
               "locale" : "en_US"
             }
           ],
-          "productID" : "com.israelavendanojr.photo-swiper.monthly",
+          "productID" : "com.israelavendanojr.photo_swiper.monthly",
           "recurringSubscriptionPeriod" : "P1M",
           "referenceName" : "Monthly",
           "subscriptionGroupID" : "21A5C3F0",
