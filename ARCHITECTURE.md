@@ -65,7 +65,8 @@ Pure core (no PhotoKit, no UI; unit-tested):
    Dashboard/ LibraryScan (the library rows: what's left to clear by kind, all videos, Live Photos, photos,
               saved for later), DashboardStats (history + reviews + scan → DashboardSnapshot; Top Categories),
               TopCategoriesTunables (how many rows, how many free while locked)
-Shared helpers: ThumbnailPipeline.shared (PHCachingImageManager), DevMode.shared, FreeTierTunables.shared, CompressionTunables.shared, TopCategoriesTunables.shared, FeatureAvailabilityTunables.shared
+   OnboardingPhotos (which photos onboarding shows: stock or illustrated; OnboardingPhotoSettings, Developer mode)
+Shared helpers: ThumbnailPipeline.shared (PHCachingImageManager), DevMode.shared, FreeTierTunables.shared, CompressionTunables.shared, TopCategoriesTunables.shared, FeatureAvailabilityTunables.shared, OnboardingPhotoSettings.shared
 ```
 
 **Rules the structure relies on**

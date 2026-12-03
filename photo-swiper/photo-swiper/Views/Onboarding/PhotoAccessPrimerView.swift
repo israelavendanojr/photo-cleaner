@@ -10,6 +10,7 @@ struct PhotoAccessPrimerView: View {
     let progress: Progress
     let onContinue: () -> Void
 
+    @Environment(FeedViewModel.self) private var vm
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     /// How many of the library's photos have come into focus.
     @State private var revealed: Int
@@ -28,14 +29,14 @@ struct PhotoAccessPrimerView: View {
         self.onContinue = onContinue
         // Seen again after granting, it's finished from the start rather than replaying.
         let isDone = progress == .granted
-        _revealed = State(initialValue: isDone ? LockedLibraryGrid.photos.count : 0)
+        _revealed = State(initialValue: isDone ? LockedLibraryGrid.count : 0)
         _isChecked = State(initialValue: isDone)
         _checkDrawn = State(initialValue: isDone ? 1 : 0)
     }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            LockedLibraryGrid(revealed: revealed, isChecked: isChecked, checkDrawn: checkDrawn)
+            LockedLibraryGrid(photos: vm.onboardingPhotos, revealed: revealed, isChecked: isChecked, checkDrawn: checkDrawn)
                 .onboardingEntrance(order: 0)
             Text(Copy.headline)
                 .dsSerif(40, relativeTo: .largeTitle, weight: .medium)
@@ -111,11 +112,11 @@ struct PhotoAccessPrimerView: View {
         if reduceMotion {
             checkDrawn = 1
             withAnimation(.easeInOut(duration: 0.3)) {
-                revealed = LockedLibraryGrid.photos.count
+                revealed = LockedLibraryGrid.count
                 isChecked = true
             }
         } else {
-            for count in 1...LockedLibraryGrid.photos.count {
+            for count in 1...LockedLibraryGrid.count {
                 withAnimation(DS.Motion.calm) { revealed = count }
                 try? await Task.sleep(for: Self.revealStagger)
             }
@@ -144,9 +145,11 @@ private enum Copy {
 /// A few photos from a library, out of focus until access is granted, with a check drawn over
 /// them once it is. Decorative only.
 private struct LockedLibraryGrid: View {
-    static let photos = StackedPhotosIllustration.photos
+    /// Six tiles, from `OnboardingPhotos` (the user's own once they're loaded).
+    static let count = 6
     private static let columns = 3
 
+    let photos: [ImageReference]
     /// How many photos, in order, are in focus.
     let revealed: Int
     let isChecked: Bool
@@ -156,11 +159,11 @@ private struct LockedLibraryGrid: View {
 
     var body: some View {
         Grid(horizontalSpacing: DS.Spacing.xs, verticalSpacing: DS.Spacing.xs) {
-            ForEach(0..<Self.photos.count / Self.columns, id: \.self) { row in
+            ForEach(0..<Self.count / Self.columns, id: \.self) { row in
                 GridRow {
                     ForEach(0..<Self.columns, id: \.self) { column in
                         let i = row * Self.columns + column
-                        tile(Self.photos[i], isRevealed: i < revealed)
+                        tile(photos[i % max(photos.count, 1)], isRevealed: i < revealed)
                     }
                 }
             }
@@ -171,14 +174,12 @@ private struct LockedLibraryGrid: View {
         .accessibilityHidden(true)
     }
 
-    private func tile(_ name: String, isRevealed: Bool) -> some View {
+    private func tile(_ photo: ImageReference, isRevealed: Bool) -> some View {
         let shape = RoundedRectangle(cornerRadius: DS.Radius.tile, style: .continuous)
         return Color.clear
             .aspectRatio(1, contentMode: .fit)
             .overlay {
-                Image(name)
-                    .resizable()
-                    .scaledToFill()
+                ItemImage(photo)
                     // Opaque, so the blur doesn't soften the tile's edges.
                     .blur(radius: isRevealed ? 0 : 8, opaque: true)
                     .saturation(isRevealed ? 1 : 0.3)
@@ -218,33 +219,39 @@ private struct CheckmarkShape: Shape {
 #Preview("Idle") {
     PhotoAccessPrimerView(progress: .idle, onContinue: {})
         .paperBackground()
+        .environment(FeedViewModel.mock(startingAt: .onboarding))
 }
 
 #Preview("Preparing") {
     PhotoAccessPrimerView(progress: .preparing, onContinue: {})
         .paperBackground()
+        .environment(FeedViewModel.mock(startingAt: .onboarding))
 }
 
 #Preview("Granted, revisited") {
     PhotoAccessPrimerView(progress: .granted, onContinue: {})
         .paperBackground()
+        .environment(FeedViewModel.mock(startingAt: .onboarding))
 }
 
 #Preview("Idle, dark") {
     PhotoAccessPrimerView(progress: .idle, onContinue: {})
         .paperBackground()
+        .environment(FeedViewModel.mock(startingAt: .onboarding))
         .preferredColorScheme(.dark)
 }
 
 #Preview("Preparing, dark") {
     PhotoAccessPrimerView(progress: .preparing, onContinue: {})
         .paperBackground()
+        .environment(FeedViewModel.mock(startingAt: .onboarding))
         .preferredColorScheme(.dark)
 }
 
 #Preview("Grid") {
-    LockedLibraryGrid(revealed: 3, isChecked: false, checkDrawn: 0)
+    LockedLibraryGrid(photos: OnboardingPhotos.photos(style: .stock), revealed: 3, isChecked: false, checkDrawn: 0)
         .padding(28)
         .paperBackground()
+        .environment(FeedViewModel.mock(startingAt: .onboarding))
 }
 #endif

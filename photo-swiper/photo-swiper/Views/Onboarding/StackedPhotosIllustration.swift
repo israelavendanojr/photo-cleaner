@@ -6,6 +6,8 @@ import SwiftUI
 /// The loop pauses while the app is in the background and stops when the screen goes. With
 /// Reduce Motion it's a still stack.
 struct StackedPhotosIllustration: View {
+    /// The photos it cycles through, from `OnboardingPhotos` (neighbours contrast, so each reads as new).
+    var photos: [ImageReference] = OnboardingPhotos.photos(style: .stock)
     /// Drawn at the mockup's 250×240 and scaled to fit the rest of the screen above the fold.
     var scale: CGFloat = 0.82
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -23,16 +25,14 @@ struct StackedPhotosIllustration: View {
     /// The fly-off. The feed's own curve for now; give the illustration its own here to tune it.
     private static let flyOff = DS.Motion.flyOut
 
-    /// Neighbors contrast, so each photo reads as a new one. Also the photo access page's library.
-    static let photos = ["photo-coast", "photo-sunset", "photo-hills", "photo-pink", "photo-desert", "photo-beach"]
-
-    /// Front, middle, back.
-    @State private var stack = Array(photos.prefix(3))
+    /// Front, middle, back, as cards dealt so far: card `n` shows `photos[n % photos.count]`, and its number
+    /// keeps its identity unique as the same picture comes round again.
+    @State private var stack = [0, 1, 2]
     @State private var nextPhoto = 3
     /// How far the front photo leans toward Delete, 0...1.
     @State private var lean = 0.0
     /// The photo flying off, still drawn until it's out of sight.
-    @State private var departing: String?
+    @State private var departing: Int?
 
     private struct Slot {
         var x: CGFloat
@@ -77,44 +77,42 @@ struct StackedPhotosIllustration: View {
 
     private var cards: some View {
         ZStack(alignment: .topLeading) {
-            ForEach(drawn, id: \.self) { name in
-                let slot = slot(for: name)
-                photo(name, isFront: name == departing || name == stack.first)
+            ForEach(drawn, id: \.self) { card in
+                let slot = slot(for: card)
+                photo(card, isFront: card == departing || card == stack.first)
                     .frame(width: slot.width, height: slot.height)
                     .rotationEffect(.degrees(slot.rotation))
                     .offset(x: slot.x, y: slot.y)
-                    .zIndex(zIndex(for: name))
+                    .zIndex(zIndex(for: card))
                     .transition(.asymmetric(insertion: .opacity.combined(with: .scale(scale: 0.9)), removal: .identity))
             }
         }
     }
 
     /// One ForEach for the departing photo and the stack, so a photo keeps its identity as it leaves.
-    private var drawn: [String] {
+    private var drawn: [Int] {
         (departing.map { [$0] } ?? []) + stack.filter { $0 != departing }
     }
 
-    private func slot(for name: String) -> Slot {
-        if name == departing { return Self.gone }
-        guard let i = stack.firstIndex(of: name) else { return Self.slots[0] }
+    private func slot(for card: Int) -> Slot {
+        if card == departing { return Self.gone }
+        guard let i = stack.firstIndex(of: card) else { return Self.slots[0] }
         if i == 0, lean > 0 { return Self.interpolate(Self.slots[0], Self.leaning, lean) }
         return Self.slots[i]
     }
 
-    private func zIndex(for name: String) -> Double {
-        if name == departing { return 10 }
-        return Double(Self.slots.count - (stack.firstIndex(of: name) ?? 0))
+    private func zIndex(for card: Int) -> Double {
+        if card == departing { return 10 }
+        return Double(Self.slots.count - (stack.firstIndex(of: card) ?? 0))
     }
 
-    private func photo(_ name: String, isFront: Bool) -> some View {
+    private func photo(_ card: Int, isFront: Bool) -> some View {
         let shape = RoundedRectangle(cornerRadius: DS.Radius.inner, style: .continuous)
-        return Image(name)
-            .resizable()
-            .scaledToFill()
+        return ItemImage(photos[card % max(photos.count, 1)])
             .overlay {
                 if isFront {
                     SwipeStamp(kind: .delete, text: "Delete", isCompact: true)
-                        .opacity(name == departing ? 1 : lean)
+                        .opacity(card == departing ? 1 : lean)
                 }
             }
             .clipShape(shape)
@@ -131,7 +129,7 @@ struct StackedPhotosIllustration: View {
         try await Task.sleep(for: Self.restackDelay)
         withAnimation(DS.Motion.calm) {
             stack.removeFirst()
-            stack.append(Self.photos[nextPhoto % Self.photos.count])
+            stack.append(nextPhoto)
             nextPhoto += 1
             lean = 0
         }

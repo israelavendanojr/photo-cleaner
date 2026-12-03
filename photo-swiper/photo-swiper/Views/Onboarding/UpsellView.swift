@@ -13,7 +13,8 @@ struct UpsellView: View {
     let onContinue: () -> Void
 
     var body: some View {
-        PaywallView(showsClose: showsClose, topInset: topInset, presentation: .onboarding, onClose: continueFree)
+        PaywallView(showsClose: showsClose, topInset: topInset, presentation: .onboarding,
+                    heroPhotos: vm.onboardingPhotos, onClose: continueFree)
             .allowsHitTesting(!vm.isLeavingOnboarding)
             .safeAreaInset(edge: .bottom, spacing: 0) {
                 if vm.isLeavingOnboarding { preparing }

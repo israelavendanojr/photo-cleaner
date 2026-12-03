@@ -181,6 +181,8 @@ final class FeedViewModel {
     let compression: CompressionTunables
     /// How many Top Categories the Library shows, and how many stay free while they're locked.
     let topCategories: TopCategoriesTunables
+    /// Which photos onboarding shows (Developer mode can pick illustrated, or keep the user's Favorites out).
+    let onboardingPhotoSettings: OnboardingPhotoSettings
     /// The allowance, the wall and the unlock purchase, and the free pile limit.
     let gate: SwipeGate
     /// The review prompt or unlock offer a delete earns.
@@ -206,6 +208,7 @@ final class FeedViewModel {
     ///   - sharer: Prepares a card's photo or video for the share sheet. Nil shows no Share button.
     ///   - compression: Live compression settings. Nil fixes them at the standard levels.
     ///   - topCategories: Live Top Categories limits. Nil fixes them at the standard ones.
+    ///   - onboardingPhotos: Live onboarding photo settings. Nil fixes them at the defaults.
     init(
         library: any PhotoLibraryProviding,
         builder: any FeedBuilding,
@@ -226,8 +229,10 @@ final class FeedViewModel {
         sharer: (any MediaSharing)? = nil,
         compression: CompressionTunables? = nil,
         topCategories: TopCategoriesTunables? = nil,
+        onboardingPhotos: OnboardingPhotoSettings? = nil,
         now: @escaping () -> Date = Date.init
     ) {
+        onboardingPhotoSettings = onboardingPhotos ?? .fixed()
         self.editor = editor
         self.photoEditor = photoEditor
         self.sharer = sharer
@@ -276,11 +281,13 @@ final class FeedViewModel {
         photoEditor: (any PhotoEditing)? = nil,
         sharer: (any MediaSharing)? = nil,
         compression: CompressionTunables? = nil,
-        topCategories: TopCategoriesTunables? = nil
+        topCategories: TopCategoriesTunables? = nil,
+        onboardingPhotos: OnboardingPhotoSettings? = nil
     ) {
         self.init(library: library, builder: builder, store: store, entitlements: entitlements, allowanceStore: allowanceStore,
                   allowanceTunables: allowanceTunables, freeTier: freeTier, features: features, notifier: notifier, editor: editor,
-                  photoEditor: photoEditor, sharer: sharer, compression: compression, topCategories: topCategories)
+                  photoEditor: photoEditor, sharer: sharer, compression: compression, topCategories: topCategories,
+                  onboardingPhotos: onboardingPhotos)
         libraryStats = stats
         apply(session)
         refreshTotals()
@@ -583,6 +590,12 @@ final class FeedViewModel {
     func goBackInOnboarding() {
         guard canGoBackInOnboarding else { return }
         onboarding.goBack()
+    }
+
+    /// The six photos onboarding shows (`OnboardingPhotos`): Welcome's stack, the access grid and the
+    /// onboarding paywall's pile all read this.
+    var onboardingPhotos: [ImageReference] {
+        OnboardingPhotos.photos(style: onboardingPhotoSettings.style)
     }
 
     /// Onboarding can step back from where it is. Not mid-purchase, nor once the user has finished.

@@ -223,6 +223,18 @@ final class AdminController {
         vm.compression.resetToDefaults()
     }
 
+    // MARK: Onboarding photos
+
+    /// Stock or illustrated photos in onboarding. Onboarding follows it at once.
+    func setOnboardingPhotoStyle(_ style: OnboardingPhotoStyle) {
+        vm.onboardingPhotoSettings.setStyle(style)
+    }
+
+    /// Whether the user's Favorites replace the onboarding photos once access is granted.
+    func setUsesOnboardingFavorites(_ uses: Bool) {
+        vm.onboardingPhotoSettings.setUsesFavorites(uses)
+    }
+
     // MARK: Top Categories
 
     /// Changes one Top Categories limit. The Library follows it at once.

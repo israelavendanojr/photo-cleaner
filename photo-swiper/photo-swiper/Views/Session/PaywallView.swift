@@ -22,6 +22,9 @@ struct PaywallView: View {
     /// Space to leave above the content, under a bar drawn over it.
     var topInset: CGFloat = 0
     var presentation: Presentation = .standard
+    /// The hero's photos, back to front. Onboarding passes its own (`OnboardingPhotos`); elsewhere nil
+    /// keeps the illustrated pile.
+    var heroPhotos: [ImageReference]?
     let onClose: () -> Void
 
     /// The plan the user picked. Nil means Once, the default (`UnlockPlan.defaultPlan`).
@@ -47,7 +50,8 @@ struct PaywallView: View {
                             .frame(maxWidth: .infinity, alignment: .leading)
                             .accessibilityIdentifier("paywall.close")
                     }
-                    PaywallHero(fanDelay: isOnboarding ? OnboardingEntrance.landed(order: 0) : 0)
+                    PaywallHero(photos: heroPhotos ?? PaywallHero.standardPhotos,
+                                fanDelay: isOnboarding ? OnboardingEntrance.landed(order: 0) : 0)
                         .padding(.top, DS.Spacing.xs)
                         .entrance(order: 0, if: isOnboarding)
                     Text(UnlockCopy.headline)
@@ -423,31 +427,35 @@ private struct PlanCard: View {
 /// Three photos in a loose pile. They start squared up and fan out as the screen appears; with Reduce
 /// Motion they're simply fanned.
 private struct PaywallHero: View {
+    /// Back to front; the first three are used.
+    var photos: [ImageReference] = standardPhotos
     /// Seconds to wait before fanning: in onboarding, until the pile has faded up into place.
     var fanDelay: Double = 0
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @ScaledMetric(relativeTo: .largeTitle) private var width = DS.Paywall.heroWidth
     @State private var isFanned = false
 
-    /// Back to front: the picture, how far it turns, and where it slides to.
-    private static let photos: [(image: String, degrees: Double, x: CGFloat, y: CGFloat)] = [
-        ("photo-coast", -11, -16, 4),
-        ("photo-hills", 9, 16, 6),
-        ("photo-sunset", -1, 0, 0),
+    /// The pile on the swipe wall, in Settings and after a delete.
+    static let standardPhotos: [ImageReference] = [.bundled("photo-coast"), .bundled("photo-hills"), .bundled("photo-sunset")]
+
+    /// Back to front: how far each photo turns, and where it slides to.
+    private static let poses: [(degrees: Double, x: CGFloat, y: CGFloat)] = [
+        (-11, -16, 4),
+        (9, 16, 6),
+        (-1, 0, 0),
     ]
 
     var body: some View {
         let fanned = isFanned || reduceMotion
         ZStack {
-            ForEach(Self.photos, id: \.image) { photo in
-                Image(photo.image)
-                    .resizable()
-                    .scaledToFill()
+            ForEach(Self.poses.indices, id: \.self) { i in
+                let pose = Self.poses[i]
+                ItemImage(photos[i % max(photos.count, 1)])
                     .frame(width: width, height: width * DS.Paywall.heroAspect)
                     .clipShape(RoundedRectangle(cornerRadius: DS.Paywall.heroRadius, style: .continuous))
                     .cardShadow()
-                    .offset(x: fanned ? photo.x : 0, y: fanned ? photo.y : 0)
-                    .rotationEffect(.degrees(fanned ? photo.degrees : 0))
+                    .offset(x: fanned ? pose.x : 0, y: fanned ? pose.y : 0)
+                    .rotationEffect(.degrees(fanned ? pose.degrees : 0))
             }
         }
         .padding(.horizontal, DS.Spacing.l)
