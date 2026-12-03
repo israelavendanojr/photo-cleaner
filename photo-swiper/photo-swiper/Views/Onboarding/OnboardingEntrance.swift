@@ -10,6 +10,14 @@ struct OnboardingEntrance: ViewModifier {
     static let step = 0.09
     /// Lets the previous page clear before the first element arrives.
     static let lead = 0.12
+    /// How long after its start an entrance has all but landed (`DS.Motion.gentle` runs 0.7 s, easing out).
+    static let settle = 0.5
+
+    /// Seconds after appearing that the element at `order` starts to enter.
+    static func delay(order: Int) -> Double { lead + Double(order) * step }
+
+    /// Seconds after appearing that the element at `order` is in place, for motion that should follow it.
+    static func landed(order: Int) -> Double { delay(order: order) + settle }
 
     func body(content: Content) -> some View {
         let shown = isVisible || reduceMotion
@@ -40,7 +48,7 @@ private struct OnboardingTopPadding: ViewModifier {
 extension View {
     /// Enters `order` steps after the screen's first element.
     func onboardingEntrance(order: Int) -> some View {
-        modifier(OnboardingEntrance(delay: OnboardingEntrance.lead + Double(order) * OnboardingEntrance.step))
+        modifier(OnboardingEntrance(delay: OnboardingEntrance.delay(order: order)))
     }
 
     /// Scrolling content with the primary action pinned below it, so small screens and large

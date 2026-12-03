@@ -1,6 +1,7 @@
 import SwiftUI
 
-/// Onboarding's last step: the paywall, the same screen as everywhere else. Carrying on for free is one tap
+/// Onboarding's last step: the paywall, the same screen as everywhere else, entering like an onboarding
+/// page and drawn on onboarding's paper (callers elsewhere put paper under it). Carrying on for free is one tap
 /// on the close button in onboarding's top bar; shown on its own (Admin Tools), it draws its own. A purchase
 /// or restore moves on by itself.
 struct UpsellView: View {
@@ -12,7 +13,7 @@ struct UpsellView: View {
     let onContinue: () -> Void
 
     var body: some View {
-        PaywallView(showsClose: showsClose, topInset: topInset, onClose: continueFree)
+        PaywallView(showsClose: showsClose, topInset: topInset, presentation: .onboarding, onClose: continueFree)
             .allowsHitTesting(!vm.isLeavingOnboarding)
             .safeAreaInset(edge: .bottom, spacing: 0) {
                 if vm.isLeavingOnboarding { preparing }
@@ -48,11 +49,13 @@ struct UpsellView: View {
 #if DEBUG
 #Preview {
     UpsellView(showsClose: true, onContinue: {})
+        .paperBackground()
         .environment(FeedViewModel.mock())
 }
 
 #Preview("Dark") {
     UpsellView(showsClose: true, onContinue: {})
+        .paperBackground()
         .environment(FeedViewModel.mock())
         .preferredColorScheme(.dark)
 }
