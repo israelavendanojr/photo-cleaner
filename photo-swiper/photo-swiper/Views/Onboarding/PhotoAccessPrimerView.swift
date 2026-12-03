@@ -45,7 +45,7 @@ struct PhotoAccessPrimerView: View {
                 .padding(.top, DS.Spacing.xl)
                 .onboardingEntrance(order: 1)
             VStack(alignment: .leading, spacing: DS.Spacing.xs) {
-                Text(Copy.caption)
+                Text(OnboardingCopy.accessCaption(for: vm.onboardingSpaceAnswers))
                     .font(.body)
                     .foregroundStyle(DS.Palette.secondary)
                     .fixedSize(horizontal: false, vertical: true)
@@ -133,7 +133,6 @@ struct PhotoAccessPrimerView: View {
 /// This screen's words, together so they're easy to change.
 private enum Copy {
     static let headline = "One permission, then you're in."
-    static let caption = "To find similar shots and blurry ones, \(AppInfo.name) needs to see your whole library."
     static let keepsScanning = "Large libraries keep scanning while you swipe."
     static let continueTitle = "Continue"
     static let preparing = "Finding your first photos…"

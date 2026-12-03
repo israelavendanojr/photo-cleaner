@@ -43,6 +43,11 @@ enum Haptics {
         UISelectionFeedbackGenerator().selectionChanged()
     }
 
+    /// An answer picked or unpicked in onboarding's questions.
+    static func answerPicked() {
+        UISelectionFeedbackGenerator().selectionChanged()
+    }
+
     /// A different tab was picked.
     static func tabChange() {
         UISelectionFeedbackGenerator().selectionChanged()

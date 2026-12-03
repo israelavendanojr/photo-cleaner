@@ -1,0 +1,123 @@
+import Foundation
+import Testing
+@testable import photo_swiper
+
+/// Onboarding's two questions (JUN-159): what's taking up space, and what brings the user here. The answers
+/// stay on the phone and only change onboarding's own words; they never change the deck.
+@MainActor
+struct OnboardingQuestionsTests {
+    private let defaults = freshDefaults()
+
+    private func model(library: FakeLibrary = FakeLibrary()) -> FeedViewModel {
+        FeedViewModel(library: library, builder: MockFeedBuilder(), entitlements: TestEntitlements(isUnlocked: false),
+                      defaults: defaults)
+    }
+
+    // MARK: What's taking up space
+
+    @Test func anythingButNotSureCanBePickedTogether() {
+        var picks = Set<SpaceAnswer>()
+        picks = SpaceAnswer.toggling(.screenshots, in: picks)
+        picks = SpaceAnswer.toggling(.videos, in: picks)
+        #expect(picks == [.screenshots, .videos])
+        picks = SpaceAnswer.toggling(.screenshots, in: picks)
+        #expect(picks == [.videos], "Tapping again unpicks")
+    }
+
+    @Test func notSureClearsTheOthersAndTheyClearNotSure() {
+        var picks: Set<SpaceAnswer> = [.screenshots, .blurry]
+        picks = SpaceAnswer.toggling(.notSure, in: picks)
+        #expect(picks == [.notSure])
+        picks = SpaceAnswer.toggling(.duplicates, in: picks)
+        #expect(picks == [.duplicates])
+    }
+
+    @Test func theAnswersAreSavedOnThePhone() {
+        let vm = model()
+        vm.toggleSpaceAnswer(.videos)
+        vm.toggleSpaceAnswer(.duplicates)
+        vm.answerReason(.iCloud)
+        #expect(vm.onboardingSpaceAnswers == [.videos, .duplicates])
+        #expect(vm.onboardingReason == .iCloud)
+
+        let relaunched = model()
+        #expect(relaunched.onboardingSpaceAnswers == [.videos, .duplicates])
+        #expect(relaunched.onboardingReason == .iCloud)
+    }
+
+    /// Q2's Other keeps what was typed, trimmed, and nothing reads it yet.
+    @Test func otherKeepsWhatWasTyped() {
+        let vm = model()
+        vm.answerReason(.other, detail: "  Clearing my mum's phone ")
+        #expect(vm.onboardingReason == .other)
+        #expect(model().onboardingReasonDetail == "Clearing my mum's phone")
+        vm.answerReason(.mess)
+        #expect(model().onboardingReasonDetail == nil, "Another answer drops the typed text")
+    }
+
+    /// Answering doesn't touch the deck: focusing the feed is a paid feature.
+    @Test func answersDontChangeTheFeedFocus() {
+        let vm = model()
+        let focus = vm.feedFocus
+        vm.toggleSpaceAnswer(.screenshots)
+        vm.answerReason(.iPhoneStorage)
+        #expect(vm.feedFocus == focus)
+    }
+
+    // MARK: Words built from the answers
+
+    static let captions: [(Set<SpaceAnswer>, String)] = [
+        ([], "To find similar shots and blurry ones, Bristle needs to see your whole library."),
+        ([.notSure], "To find similar shots and blurry ones, Bristle needs to see your whole library."),
+        ([.screenshots], "To find your screenshots, Bristle needs to see your whole library."),
+        ([.videos, .screenshots], "To find your screenshots and videos, Bristle needs to see your whole library."),
+        ([.blurry, .duplicates, .videos, .screenshots],
+         "To find your screenshots, videos, duplicates and blurry shots, Bristle needs to see your whole library."),
+    ]
+
+    @Test(arguments: captions)
+    func theAccessCaptionNamesWhatWasPicked(picks: Set<SpaceAnswer>, caption: String) {
+        #expect(OnboardingCopy.accessCaption(for: picks) == caption)
+    }
+
+    static let headlines: [(ReasonAnswer?, String)] = [
+        (.iPhoneStorage, "Let's get your storage back."),
+        (.iCloud, "Let's shrink your iCloud usage."),
+        (.mess, "Let's clear the clutter."),
+        (.newPhone, "Let's get you ready for your new phone."),
+        (.other, "Let's see what we can clear."),
+        (nil, "Let's see what we can clear."),
+    ]
+
+    @Test(arguments: headlines)
+    func yourLibraryHeadlineFollowsTheReason(reason: ReasonAnswer?, headline: String) {
+        #expect(OnboardingCopy.libraryHeadline(for: reason) == headline)
+    }
+
+    /// No copy promises the deck will start with what was picked.
+    @Test func noCopyPromisesAFocusedDeck() {
+        let all = SpaceAnswer.allCases.map(\.title) + ReasonAnswer.allCases.map(\.title)
+            + ReasonAnswer.allCases.map { OnboardingCopy.libraryHeadline(for: $0) }
+            + [OnboardingCopy.accessCaption(for: Set(SpaceAnswer.allCases.filter { $0 != .notSure }))]
+        for line in all {
+            #expect(!line.localizedCaseInsensitiveContains("start with"))
+            #expect(!line.localizedCaseInsensitiveContains("we'll show"))
+        }
+    }
+
+    // MARK: The step after photo access
+
+    @Test func yourLibraryComesStraightAfterPhotoAccess() async {
+        let library = FakeLibrary()
+        library.needsPrompt = true
+        let vm = model(library: library)
+        await vm.start()
+        await vm.start()
+        #expect(vm.onboardingStep == .intro)
+        await vm.advanceOnboarding()
+        #expect(vm.onboardingStep == .library)
+        #expect(vm.canGoBackInOnboarding)
+        vm.goBackInOnboarding()
+        #expect(vm.onboardingStep == .intro, "Back from Your library is the primer, shown granted")
+    }
+}

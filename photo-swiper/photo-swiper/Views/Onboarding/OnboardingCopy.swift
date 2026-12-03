@@ -1,0 +1,45 @@
+import Foundation
+
+/// Onboarding words built from the user's answers (JUN-159). Pure, so the tests can pin them. None of it
+/// promises the deck will follow the answers: focusing the feed is a paid feature.
+enum OnboardingCopy {
+    static let spaceQuestion = "What's taking up space?"
+    static let spaceHint = "Pick all that apply."
+    static let reasonQuestion = "What brings you here?"
+    static let reasonOtherPlaceholder = "Tell us in a few words"
+    static let libraryLooking = "Looking through your library…"
+
+    /// The photo access caption, naming what was picked: "To find your screenshots and videos, Bristle
+    /// needs to see your whole library." With nothing picked, or "Not sure", the general reason.
+    static func accessCaption(for picks: Set<SpaceAnswer>) -> String {
+        let names = SpaceAnswer.allCases.filter { picks.contains($0) }.compactMap(shortName)
+        guard !names.isEmpty else {
+            return "To find similar shots and blurry ones, \(AppInfo.name) needs to see your whole library."
+        }
+        let list = names.count == 1
+            ? names[0]
+            : names.dropLast().joined(separator: ", ") + " and " + names[names.count - 1]
+        return "To find your \(list), \(AppInfo.name) needs to see your whole library."
+    }
+
+    /// "Your library"'s headline, from why the user came.
+    static func libraryHeadline(for reason: ReasonAnswer?) -> String {
+        switch reason {
+        case .iPhoneStorage: "Let's get your storage back."
+        case .iCloud: "Let's shrink your iCloud usage."
+        case .mess: "Let's clear the clutter."
+        case .newPhone: "Let's get you ready for your new phone."
+        case .other, nil: "Let's see what we can clear."
+        }
+    }
+
+    private static func shortName(_ answer: SpaceAnswer) -> String? {
+        switch answer {
+        case .screenshots: "screenshots"
+        case .videos: "videos"
+        case .duplicates: "duplicates"
+        case .blurry: "blurry shots"
+        case .notSure: nil
+        }
+    }
+}
