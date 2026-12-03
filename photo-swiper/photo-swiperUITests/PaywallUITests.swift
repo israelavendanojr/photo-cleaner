@@ -23,12 +23,14 @@ final class PaywallUITests: BristleUITestCase {
         XCTAssertTrue(element(app, containing: "Unlimited swipes").exists)
         XCTAssertTrue(element(app, containing: "No pile limit").exists)
         XCTAssertEqual(unlock.label, "Unlock for $9.99, one-time purchase", "The one-time plan is chosen to start")
+        XCTAssertTrue(app.buttons["paywall.plan.once"].label.contains("Best value. Costs less than 2 months of Monthly."), "Once is tagged as the better deal (JUN-155)")
+        XCTAssertFalse(app.buttons["paywall.plan.monthly"].label.contains("Best value"), "Only Once carries the tag")
         let restoreFrame = app.buttons["paywall.restore"].frame
         XCTAssertEqual(app.staticTexts["paywall.billingNote"].label, "One-time purchase. No renewals.")
         // Choosing the other plan changes the button and how it says it's billed.
         app.buttons["paywall.plan.monthly"].tap()
-        XCTAssertEqual(unlock.label, "Subscribe for $4.99 a month, renews monthly until cancelled")
-        XCTAssertTrue(app.staticTexts["paywall.billingNote"].label.contains("$4.99 per month, renewing automatically"), "The subscription's terms sit under the button")
+        XCTAssertEqual(unlock.label, "Subscribe for $6.99 a month, renews monthly until cancelled")
+        XCTAssertTrue(app.staticTexts["paywall.billingNote"].label.contains("$6.99 per month, renewing automatically"), "The subscription's terms sit under the button")
         _ = stays(for: 0.8) { unlock.exists }
         XCTAssertEqual(app.buttons["paywall.restore"].frame, restoreFrame, "Switching plans doesn't move the footer (JUN-154)")
         attachScreenshot(app, "swipe wall, monthly")
@@ -76,5 +78,27 @@ final class PaywallUITests: BristleUITestCase {
         XCTAssertTrue(terms.exists, "Terms sits under the unlock")
         XCTAssertEqual(terms.label, "Terms of use")
         XCTAssertEqual(app.buttons["legal.privacy"].label, "Privacy policy")
+    }
+
+    /// At accessibility sizes the cards stack, and Once's tag grows: the room kept for it holds, so it
+    /// covers neither the plan's name nor the benefit above (JUN-155). Checked by the screenshot.
+    @MainActor
+    func testPlanCardsKeepRoomForTheTagAtLargeText() throws {
+        let app = launch("-startAt", "outOfSwipes", "-unlocked", "NO",
+                         "-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXL")
+        let once = app.buttons["paywall.plan.once"]
+        XCTAssertTrue(once.waitForExistence(timeout: 5))
+        XCTAssertTrue(once.label.contains("Best value"))
+        // Scroll the top of Once's card, where the tag sits, to about a third of the way down.
+        // The scroll area is short at this size, so it takes a few short drags.
+        let target = app.frame.height * 0.2
+        let from = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.4))
+        for _ in 0..<6 where abs(once.frame.minY - target) > 40 {
+            let step = max(-app.frame.height * 0.3, min(app.frame.height * 0.3, target - once.frame.minY))
+            from.press(forDuration: 0.05, thenDragTo: from.withOffset(CGVector(dx: 0, dy: step)))
+            _ = stays(for: 0.5) { once.exists }
+        }
+        _ = stays(for: 0.8) { once.exists }
+        attachScreenshot(app, "plans at large text")
     }
 }

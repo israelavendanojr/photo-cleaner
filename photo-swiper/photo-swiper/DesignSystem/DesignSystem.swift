@@ -173,6 +173,9 @@ enum DS {
         /// The chosen plan's ring, and the round mark in a plan's corner.
         static let selectedRing: CGFloat = 2
         static let mark: CGFloat = 24
+        /// Half the "Best value" tag's height at the default text size (scale it with `@ScaledMetric`):
+        /// the room it needs above the plan cards and inside their top edge, since it sits across it.
+        static let tagHalf: CGFloat = 16
     }
 
     /// A hairline (`Rule`).

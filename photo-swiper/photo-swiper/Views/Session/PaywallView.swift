@@ -10,19 +10,20 @@ struct PaywallView: View {
     @Environment(FeedViewModel.self) private var vm
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.dynamicTypeSize) private var typeSize
+    @ScaledMetric(relativeTo: .caption) private var tagHalf = DS.Paywall.tagHalf
     /// False where the screen around it already has a way out (onboarding's top bar).
     var showsClose = true
     /// Space to leave above the content, under a bar drawn over it.
     var topInset: CGFloat = 0
     let onClose: () -> Void
 
-    /// The plan the user picked. Nil follows the store's first.
+    /// The plan the user picked. Nil means Once, the default (`UnlockPlan.defaultPlan`).
     @State private var picked: UnlockPlan.Kind?
     /// The store is being asked for plans it hasn't listed.
     @State private var isLoadingPlans = false
 
     private var plans: [UnlockPlan] { vm.unlockPlans }
-    private var selected: UnlockPlan? { plans.first { $0.kind == picked } ?? plans.first }
+    private var selected: UnlockPlan? { plans.first { $0.kind == picked } ?? UnlockPlan.defaultPlan(in: plans) }
     private var status: PaywallStatus { vm.paywallStatus }
     private var isPurchasing: Bool { status == .purchasing }
     private var isRestoring: Bool { status == .restoring }
@@ -107,9 +108,15 @@ struct PaywallView: View {
         let layout = typeSize.isAccessibilitySize
             ? AnyLayout(VStackLayout(spacing: DS.Spacing.s))
             : AnyLayout(HStackLayout(alignment: .top, spacing: DS.Spacing.s))
+        let bestValue = UnlockCopy.bestValueLine(plans: plans)
         return layout {
             ForEach(plans) { plan in
-                PlanCard(plan: plan, isSelected: plan.kind == selected?.kind) {
+                PlanCard(
+                    plan: plan,
+                    isSelected: plan.kind == selected?.kind,
+                    bestValue: plan.kind == .once ? bestValue : nil,
+                    reservesTag: bestValue != nil
+                ) {
                     guard plan.kind != selected?.kind else { return }
                     Haptics.planChosen()
                     withAnimation(reduceMotion ? nil : DS.Motion.planSelect) { picked = plan.kind }
@@ -119,6 +126,8 @@ struct PaywallView: View {
         }
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Plans")
+        // Room for the half of Once's tag that stands above its card.
+        .padding(.top, bestValue == nil ? 0 : max(0, tagHalf + DS.Spacing.xs - DS.Spacing.l))
     }
 
     /// No plan to show: the store hasn't given a price, and one is never made up here.
@@ -280,12 +289,20 @@ private struct BenefitRow: View {
 }
 
 /// A plan to choose: its name, a mark for whether it's the chosen one, its price, and how it's paid.
+/// Once can carry a "Best value" tag on its top edge, with its comparison line under the price.
 private struct PlanCard: View {
     let plan: UnlockPlan
     let isSelected: Bool
+    /// Once's "Costs less than 2 months of Monthly." Nil hides the tag too.
+    var bestValue: String?
+    /// Leave room under the top edge for the tag, on every card while one shows, so the names line up.
+    var reservesTag = false
     let action: () -> Void
 
     @ScaledMetric(relativeTo: .subheadline) private var mark = DS.Paywall.mark
+    /// The tag's height, measured, so it can sit centred on the card's top edge at any text size.
+    @State private var tagHeight: CGFloat = 0
+    @ScaledMetric(relativeTo: .caption) private var tagHalf = DS.Paywall.tagHalf
 
     private var shape: RoundedRectangle {
         RoundedRectangle(cornerRadius: DS.Paywall.planRadius, style: .continuous)
@@ -320,8 +337,16 @@ private struct PlanCard: View {
                     .foregroundStyle(DS.Palette.secondary)
                     .multilineTextAlignment(.leading)
                     .fixedSize(horizontal: false, vertical: true)
+                if let bestValue {
+                    Text(bestValue)
+                        .font(.footnote.weight(.semibold))
+                        .foregroundStyle(DS.Palette.ink)
+                        .multilineTextAlignment(.leading)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
             }
             .padding(DS.Paywall.planInset)
+            .padding(.top, reservesTag ? max(0, tagHalf + DS.Spacing.xxs - DS.Paywall.planInset) : 0)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
             .background {
                 // The shadow goes on the shape, so the text inside doesn't get a halo.
@@ -336,12 +361,27 @@ private struct PlanCard: View {
                 )
             }
             .contentShape(shape)
+            // The tag sits across the card's top edge, so the name row stays roomy on narrow cards.
+            .overlay(alignment: .top) {
+                if bestValue != nil {
+                    Chip(text: UnlockCopy.bestValueTag, style: .plain, size: .caption)
+                        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { tagHeight = $0 }
+                        .offset(y: -tagHeight / 2)
+                }
+            }
         }
         .buttonStyle(PressScaleStyle())
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("\(UnlockCopy.title(for: plan.kind)), \(plan.displayPrice)\(UnlockCopy.priceSuffix(for: plan.kind).map { " \($0)" } ?? ""). \(UnlockCopy.detail(for: plan.kind))")
+        .accessibilityLabel(accessibilityLabel)
         .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : .isButton)
         .accessibilityIdentifier("paywall.plan.\(plan.kind.rawValue)")
+    }
+
+    /// The card in one sentence, the tag and its comparison included.
+    private var accessibilityLabel: String {
+        var label = "\(UnlockCopy.title(for: plan.kind)), \(plan.displayPrice)\(UnlockCopy.priceSuffix(for: plan.kind).map { " \($0)" } ?? ""). \(UnlockCopy.detail(for: plan.kind))"
+        if let bestValue { label += " \(UnlockCopy.bestValueTag). \(bestValue)" }
+        return label
     }
 
     /// A filled ink disc with a tick when chosen, an empty ring when not.

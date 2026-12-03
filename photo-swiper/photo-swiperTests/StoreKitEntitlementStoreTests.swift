@@ -58,7 +58,7 @@ struct StoreKitEntitlementStoreTests {
     @Test func loadsThePrice() async {
         let store = await makeStore()
 
-        #expect(store.plans.first == UnlockPlan(kind: .once, displayPrice: "$9.99"))
+        #expect(store.plans.first == UnlockPlan(kind: .once, displayPrice: "$9.99", price: Decimal(string: "9.99")!))
         #expect(!store.isUnlocked)
     }
 
@@ -121,8 +121,8 @@ struct StoreKitEntitlementStoreTests {
         let store = await makeStore()
 
         #expect(store.plans == [
-            UnlockPlan(kind: .once, displayPrice: "$9.99"),
-            UnlockPlan(kind: .monthly, displayPrice: "$4.99"),
+            UnlockPlan(kind: .once, displayPrice: "$9.99", price: Decimal(string: "9.99")!),
+            UnlockPlan(kind: .monthly, displayPrice: "$6.99", price: Decimal(string: "6.99")!),
         ])
         #expect(store.activePlan == nil)
     }

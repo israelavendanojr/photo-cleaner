@@ -16,7 +16,7 @@ The IDs are in `StoreProducts` (`StoreKitEntitlementStore.swift`) and `Products.
 |---|---|---|
 | Product ID | `com.israelavendanojr.photo_swiper.unlock` | `com.israelavendanojr.photo_swiper.monthly` |
 | Type | Non-consumable | Auto-renewable subscription |
-| Price | US$9.99, all regions | US$4.99, all regions |
+| Price | US$9.99, all regions | US$6.99, all regions (was US$4.99 until JUN-155; changed by hand in App Store Connect) |
 | Group | None | "Bristle Unlock", with an en-US localization |
 | Period | None | 1 month |
 | Introductory offer | None | **None** (see below) |

@@ -59,10 +59,10 @@ final class StoreKitEntitlementStore: EntitlementStore {
     var plans: [UnlockPlan] {
         var plans: [UnlockPlan] = []
         if let once = products[StoreProducts.unlock] {
-            plans.append(UnlockPlan(kind: .once, displayPrice: once.displayPrice))
+            plans.append(UnlockPlan(kind: .once, displayPrice: once.displayPrice, price: once.price))
         }
         if let monthly = products[StoreProducts.monthly], Self.matchesMonthlyCopy(monthly) {
-            plans.append(UnlockPlan(kind: .monthly, displayPrice: monthly.displayPrice))
+            plans.append(UnlockPlan(kind: .monthly, displayPrice: monthly.displayPrice, price: monthly.price))
         }
         return plans
     }

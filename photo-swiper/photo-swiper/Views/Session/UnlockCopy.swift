@@ -56,6 +56,24 @@ enum UnlockCopy {
         }
     }
 
+    /// The tag on Once's card, shown only with `bestValueLine`.
+    static let bestValueTag = "Best value"
+
+    /// Once's line under the tag, e.g. "Costs less than 2 months of Monthly.", worked out from the
+    /// store's prices: the fewest months of Monthly that cost more than Once. Nil, and no tag, unless
+    /// both plans are listed and that's at least two months, so the claim is always true and worth making.
+    static func bestValueLine(plans: [UnlockPlan]) -> String? {
+        guard let once = plans.first(where: { $0.kind == .once }),
+              let monthly = plans.first(where: { $0.kind == .monthly }),
+              monthly.price > 0 else { return nil }
+        var ratio = once.price / monthly.price
+        var whole = Decimal()
+        NSDecimalRound(&whole, &ratio, 0, .down)
+        let months = NSDecimalNumber(decimal: whole).intValue + 1
+        guard months >= 2 else { return nil }
+        return "Costs less than \(months) months of Monthly."
+    }
+
     /// A plan card's name.
     static func title(for plan: UnlockPlan.Kind) -> String {
         switch plan {

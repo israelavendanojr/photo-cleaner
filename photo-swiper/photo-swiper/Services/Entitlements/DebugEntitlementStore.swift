@@ -18,7 +18,7 @@ final class DebugEntitlementStore: EntitlementStore {
     /// Both plans, with made-up prices, so the paywall can be seen whole on the mock library.
     var plans: [UnlockPlan] {
         #if DEBUG
-        [UnlockPlan(kind: .once, displayPrice: "$9.99"), UnlockPlan(kind: .monthly, displayPrice: "$4.99")]
+        [UnlockPlan(kind: .once, displayPrice: "$9.99", price: Decimal(999) / 100), UnlockPlan(kind: .monthly, displayPrice: "$6.99", price: Decimal(699) / 100)]
         #else
         []
         #endif
