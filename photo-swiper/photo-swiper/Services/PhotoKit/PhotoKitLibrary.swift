@@ -36,6 +36,19 @@ final class PhotoKitLibrary: NSObject, PhotoLibraryProviding, @unchecked Sendabl
         return access
     }
 
+    /// Reads only the picked favorites (random indices into the fetch), so it costs the same with ten
+    /// favorites or ten thousand.
+    func favoritePhotos(upTo count: Int) async -> [ImageReference] {
+        guard currentAccess() != .denied else { return [] }
+        let options = PHFetchOptions()
+        options.predicate = NSPredicate(format: "favorite == YES")
+        options.includeAssetSourceTypes = .typeUserLibrary
+        let favorites = PHAsset.fetchAssets(with: .image, options: options)
+        var picked = Set<Int>()
+        while picked.count < min(count, favorites.count) { picked.insert(Int.random(in: 0..<favorites.count)) }
+        return picked.map { .photoKit(localIdentifier: favorites.object(at: $0).localIdentifier) }
+    }
+
     func stats() async -> LibraryStats {
         let total = lock.withLock { allAssets?.count } ?? 0
         // Reviewed and freed totals come from saved progress.

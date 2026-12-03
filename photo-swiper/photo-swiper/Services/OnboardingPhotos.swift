@@ -26,12 +26,29 @@ enum OnboardingPhotos {
     static let stock = ["stock-coast", "stock-sunset", "stock-hills", "stock-pink", "stock-desert", "stock-beach"]
     static let illustrated = ["photo-coast", "photo-sunset", "photo-hills", "photo-pink", "photo-desert", "photo-beach"]
 
+    /// How many Favorites it takes to replace the bundled photos. Fewer keeps them: never a mix.
+    static let favoritesNeeded = 3
+
     /// The six photos for `style`, in order.
     static func photos(style: OnboardingPhotoStyle) -> [ImageReference] {
         switch style {
         case .stock: stock.map { .bundled($0) }
         case .illustrated: illustrated.map { .bundled($0) }
         }
+    }
+
+    /// The six photos onboarding shows: the user's sampled Favorites when there are enough and they're
+    /// wanted, otherwise `style`'s set. Three Favorites fill six places as a, b, c, b, c, a, so in the
+    /// three-wide access grid none sits beside or above itself.
+    static func photos(style: OnboardingPhotoStyle, favorites: [ImageReference], usesFavorites: Bool) -> [ImageReference] {
+        guard usesFavorites, favorites.count >= favoritesNeeded else { return photos(style: style) }
+        let picked = Array(favorites.prefix(favoritesNeeded))
+        return [picked[0], picked[1], picked[2], picked[1], picked[2], picked[0]]
+    }
+
+    /// `count` different photos from `favorites`, at random (all of them, if there are fewer).
+    static func sample(_ favorites: [ImageReference], count: Int, using generator: inout some RandomNumberGenerator) -> [ImageReference] {
+        Array(favorites.shuffled(using: &generator).prefix(count))
     }
 }
 
