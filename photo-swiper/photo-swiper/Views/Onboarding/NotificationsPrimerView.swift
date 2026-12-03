@@ -1,7 +1,7 @@
 import SwiftUI
 
-/// Onboarding's reminders step: what a refill reminder looks like and when one can arrive, before
-/// iOS asks. "Not now" never shows the system prompt, so it can still be asked from the wall or Settings.
+/// Onboarding's reminders step: that Bristle can send a reminder, before iOS asks. It shows a banner
+/// without words, so it promises nothing about what a reminder says or when; that's still changing. "Not now" never shows the system prompt, so it can still be asked from the wall or Settings.
 /// Come back to after answering, it says how things stand and just continues.
 struct NotificationsPrimerView: View {
     private enum Answer { case unasked, on, off }
@@ -14,7 +14,7 @@ struct NotificationsPrimerView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            NotificationBannerPreview(message: Copy.bannerBody(vm.allowanceTunables))
+            NotificationBannerPreview()
                 .onboardingEntrance(order: 0)
             Text(Copy.headline)
                 .dsSerif(40, relativeTo: .largeTitle, weight: .medium)
@@ -109,43 +109,25 @@ struct NotificationsPrimerView: View {
     }
 }
 
-/// This screen's words, together so they're easy to change. Numbers come from the reminder rules.
+/// This screen's words, together so they're easy to change.
 private enum Copy {
-    static let headline = "Know when your swipes are back."
+    static let headline = "We'll nudge you."
+    static let caption = "Just a reminder when it's a good time to clear more."
     static let turnOn = "Turn On Reminders"
     static let notNow = "Not now"
     static let continueTitle = "Continue"
-    static let remindersOn = "Reminders are on. We'll let you know when your swipes are back."
+    static let remindersOn = "Reminders are on."
     static let remindersOff = "Notifications are off. You can turn them on any time in Settings."
-
-    /// "Only after you run out of swipes. At most two a day, and never between 9 PM and 9 AM."
-    static var caption: String {
-        let perDay = Format.spelled(RefillReminderPlanner.maxPerDay)
-        let quietStart = hour(RefillReminderPlanner.quietStartHour)
-        let quietEnd = hour(RefillReminderPlanner.quietEndHour)
-        return "Only after you run out of swipes. At most \(perDay) a day, and never between \(quietStart) and \(quietEnd)."
-    }
-
-    /// The real reminder's wording, e.g. "10 swipes are back".
-    static func bannerBody(_ tunables: SwipeAllowance.Tunables) -> String {
-        RefillReminderPlanner.refillBody(amount: tunables.refillAmount, estimate: nil)
-    }
-
-    /// "9 PM", in the user's own clock style.
-    private static func hour(_ hour: Int) -> String {
-        let date = Calendar.current.date(bySettingHour: hour, minute: 0, second: 0, of: .now) ?? .now
-        return date.formatted(.dateTime.hour())
-    }
 }
 
-/// A stand-in for an iOS notification banner, sliding down from the top of its frame.
-/// Fades in instead with Reduce Motion.
+/// A stand-in for an iOS notification banner, sliding down from the top of its frame: the real icon,
+/// the app's name and "now", and grey bars where its text would be. Fades in instead with Reduce Motion.
 private struct NotificationBannerPreview: View {
-    let message: String
-
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var isShown = false
     @ScaledMetric(relativeTo: .body) private var iconSize: CGFloat = 38
+    @ScaledMetric(relativeTo: .subheadline) private var barHeight: CGFloat = 9
+    @ScaledMetric(relativeTo: .subheadline) private var barSpacing: CGFloat = 7
 
     /// Waits for the screen's entrance, so the banner lands after its frame has appeared.
     private static let delay = 0.55
@@ -159,7 +141,7 @@ private struct NotificationBannerPreview: View {
             // The banner comes in from beyond the top edge, like it does on screen.
             .clipShape(RoundedRectangle(cornerRadius: DS.Radius.inner, style: .continuous))
             .accessibilityElement(children: .ignore)
-            .accessibilityLabel("Example notification from \(AppInfo.name): \(message)")
+            .accessibilityLabel("Example notification from \(AppInfo.name)")
             .onAppear {
                 guard !isShown else { return }
                 let animation = reduceMotion
@@ -182,10 +164,7 @@ private struct NotificationBannerPreview: View {
                         .font(.footnote)
                         .foregroundStyle(DS.Palette.secondary)
                 }
-                Text(message)
-                    .font(.subheadline)
-                    .foregroundStyle(DS.Palette.ink)
-                    .fixedSize(horizontal: false, vertical: true)
+                textBars
             }
         }
         .padding(.horizontal, DS.Spacing.m)
@@ -196,16 +175,32 @@ private struct NotificationBannerPreview: View {
         .offset(y: isShown || reduceMotion ? 0 : -120)
     }
 
-    /// The asset catalog's app icon can't be drawn in a view, so this stands in for it.
-    private var appIcon: some View {
-        RoundedRectangle(cornerRadius: iconSize * 0.225, style: .continuous)
-            .fill(DS.Palette.ink)
-            .frame(width: iconSize, height: iconSize)
-            .overlay {
-                Image(systemName: "rectangle.stack")
-                    .font(.system(size: iconSize * 0.45, weight: .medium))
-                    .foregroundStyle(DS.Palette.paper)
+    /// Two lines' worth of grey where a real banner's text goes, sized to the text they stand in for.
+    private var textBars: some View {
+        GeometryReader { proxy in
+            VStack(alignment: .leading, spacing: barSpacing) {
+                bar.frame(width: proxy.size.width * 0.85)
+                bar.frame(width: proxy.size.width * 0.55)
             }
+        }
+        .frame(height: barHeight * 2 + barSpacing)
+        .padding(.top, DS.Spacing.xxs)
+    }
+
+    private var bar: some View {
+        Capsule()
+            .fill(DS.Palette.muted)
+            .frame(height: barHeight)
+    }
+
+    /// The app icon can't be drawn from the asset catalog's AppIcon set, so `app-icon-image` is a copy
+    /// of it as a regular image, clipped to the home screen's continuous corner.
+    private var appIcon: some View {
+        Image("app-icon-image")
+            .resizable()
+            .scaledToFill()
+            .frame(width: iconSize, height: iconSize)
+            .clipShape(RoundedRectangle(cornerRadius: iconSize * 0.225, style: .continuous))
     }
 }
 
@@ -224,8 +219,15 @@ private struct NotificationBannerPreview: View {
         .task { await vm.remindWhenSwipesAreBack() }
 }
 
+#Preview("Large text") {
+    NotificationsPrimerView(onContinue: {})
+        .paperBackground()
+        .environment(FeedViewModel.mock(startingAt: .onboarding))
+        .dynamicTypeSize(.xxLarge)
+}
+
 #Preview("Banner") {
-    NotificationBannerPreview(message: "10 swipes are back")
+    NotificationBannerPreview()
         .padding()
         .paperBackground()
 }
