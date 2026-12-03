@@ -608,10 +608,9 @@ final class FeedViewModel {
         return snapshot.scanPercent == nil ? .finished : .scanning
     }
 
-    /// "Your library"'s rows: one per answer to "What's taking up space?", from the dashboard's numbers.
+    /// "Your library"'s rows: one per main category, from the dashboard's numbers.
     var onboardingFindings: [LibraryFinding] {
-        LibraryFindings.rows(picks: onboarding.spaceAnswers, dashboard: dashboardSnapshot?.rows ?? [],
-                             progress: libraryScanProgress)
+        LibraryFindings.rows(dashboard: dashboardSnapshot?.rows ?? [], progress: libraryScanProgress)
     }
 
     /// The shortest wait between refreshes while "Your library" is up, so the numbers count up as the scan

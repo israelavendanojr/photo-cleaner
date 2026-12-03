@@ -8,7 +8,7 @@ enum LibraryScanProgress: Equatable, Sendable {
     case finished
 }
 
-/// One row of "Your library": one of the user's answers to "What's taking up space?" and what the scan
+/// One row of "Your library": one of the main categories from "What's taking up space?" and what the scan
 /// has found of it so far.
 struct LibraryFinding: Equatable, Identifiable, Sendable {
     enum State: Equatable, Sendable {
@@ -24,8 +24,13 @@ struct LibraryFinding: Equatable, Identifiable, Sendable {
     var id: SpaceAnswer { answer }
 }
 
-/// Builds "Your library"'s rows from the dashboard's rows. Pure; ties go by `SpaceAnswer` order.
+/// Builds "Your library"'s rows from the dashboard's rows. Pure.
 enum LibraryFindings {
+    /// The categories every user sees, whatever they picked: the question's answers, in its order, without
+    /// "Not sure". A full page reads better than one or two rows, and the picks already shaped the photo
+    /// access caption.
+    static let shown: [SpaceAnswer] = SpaceAnswer.allCases.filter { $0 != .notSure }
+
     /// What each answer counts. Duplicates and similar shots count only the extras.
     static func targets(for answer: SpaceAnswer) -> [FocusTarget] {
         switch answer {
@@ -37,22 +42,14 @@ enum LibraryFindings {
         }
     }
 
-    /// One row per pick, in the question's order. "Not sure", or no answer, shows the three biggest.
+    /// One row per main category, in `shown`'s order.
     ///
     /// Duplicates and similar shots come from the first deck's grouping, which doesn't grow while onboarding
     /// is up, so that row never claims a zero: it's found or still looking. The others come from the index
     /// and are a real zero only once the scan has finished.
-    static func rows(picks: Set<SpaceAnswer>, dashboard: [DashboardSnapshot.Row], progress: LibraryScanProgress) -> [LibraryFinding] {
-        let totals = Dictionary(uniqueKeysWithValues: SpaceAnswer.allCases.map { ($0, total($0, in: dashboard)) })
-        let chosen = SpaceAnswer.allCases.filter { picks.contains($0) && $0 != .notSure }
-        let shown = chosen.isEmpty
-            ? Array(SpaceAnswer.allCases.filter { $0 != .notSure }
-                .sorted { (totals[$0]?.bytes ?? 0) > (totals[$1]?.bytes ?? 0) }
-                .prefix(3))
-            .sorted { SpaceAnswer.allCases.firstIndex(of: $0)! < SpaceAnswer.allCases.firstIndex(of: $1)! }
-            : chosen
-        return shown.map { answer in
-            let total = totals[answer] ?? (0, 0)
+    static func rows(dashboard: [DashboardSnapshot.Row], progress: LibraryScanProgress) -> [LibraryFinding] {
+        shown.map { answer in
+            let total = total(answer, in: dashboard)
             let state: LibraryFinding.State = if total.count > 0 {
                 .found(count: total.count, bytes: total.bytes)
             } else if progress == .finished, answer != .duplicates {
@@ -61,6 +58,14 @@ enum LibraryFindings {
                 .looking
             }
             return LibraryFinding(answer: answer, state: state)
+        }
+    }
+
+    /// The rows' sizes added up, for the page's big number. A photo in two categories (a blurry screenshot)
+    /// counts in both, as the rows show it.
+    static func totalBytes(_ rows: [LibraryFinding]) -> Int64 {
+        rows.reduce(0) { sum, row in
+            if case .found(_, let bytes) = row.state { sum + bytes } else { sum }
         }
     }
 
