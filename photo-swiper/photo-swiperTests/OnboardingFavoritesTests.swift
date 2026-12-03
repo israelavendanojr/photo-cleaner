@@ -145,7 +145,7 @@ struct OnboardingFavoritesTests {
         library.favorites = favorites
         let gate = AsyncStream.makeStream(of: Void.self)
         var loading = false
-        library.whileLoadingFavorites = {
+        library.whileLoadingPhotos = {
             loading = true
             for await _ in gate.stream { break }
         }

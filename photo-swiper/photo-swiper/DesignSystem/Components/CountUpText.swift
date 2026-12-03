@@ -29,7 +29,11 @@ struct CountUpText: View {
     }
 
     private func count(to target: Double) async {
-        guard !reduceMotion else { return }
+        // Kept current under Reduce Motion too, so turning it off mid-page doesn't drop the number to 0.
+        guard !reduceMotion else {
+            shown = target
+            return
+        }
         if !hasStarted {
             hasStarted = true
             if startDelay > 0 { try? await Task.sleep(for: .seconds(startDelay)) }

@@ -185,7 +185,7 @@ final class FeedViewModel {
     let onboardingPhotoSettings: OnboardingPhotoSettings
     /// Six different photos of the user's, Favorites first, sampled once onboarding's access is granted
     /// (`onboardingPhotos`).
-    private(set) var onboardingFavorites: [ImageReference] = []
+    private(set) var onboardingUserPhotos: [ImageReference] = []
     /// The allowance, the wall and the unlock purchase, and the free pile limit.
     let gate: SwipeGate
     /// The review prompt or unlock offer a delete earns.
@@ -532,7 +532,7 @@ final class FeedViewModel {
             return false
         }
         // Still "requesting" while the Favorites load, so a second tap on Allow can't start again.
-        if fromOnboarding { await loadOnboardingFavorites() }
+        if fromOnboarding { await loadOnboardingUserPhotos() }
         isRequestingAccess = false
         if fromOnboarding {
             isPreparingFirstSession = true
@@ -546,9 +546,9 @@ final class FeedViewModel {
     /// Samples six different photos of the user's for onboarding, Favorites first and then recent ones, as
     /// access is granted, so the access grid brings them into focus. Only displayed, never stored or sent;
     /// fewer than six keeps stock.
-    private func loadOnboardingFavorites() async {
+    private func loadOnboardingUserPhotos() async {
         guard onboardingPhotoSettings.usesFavorites else { return }
-        onboardingFavorites = await library.onboardingPhotos(upTo: OnboardingPhotos.photosNeeded)
+        onboardingUserPhotos = await library.onboardingPhotos(upTo: OnboardingPhotos.photosNeeded)
     }
 
     /// Brings back the saved deck, or deals a fresh one, once access is granted.
@@ -662,7 +662,7 @@ final class FeedViewModel {
     /// The six photos onboarding shows (`OnboardingPhotos`): Welcome's stack, the access grid and the
     /// onboarding paywall's pile all read this.
     var onboardingPhotos: [ImageReference] {
-        OnboardingPhotos.photos(style: onboardingPhotoSettings.style, favorites: onboardingFavorites,
+        OnboardingPhotos.photos(style: onboardingPhotoSettings.style, favorites: onboardingUserPhotos,
                                 usesFavorites: onboardingPhotoSettings.usesFavorites)
     }
 

@@ -29,14 +29,6 @@ struct LibraryFindingsTests {
         #expect(rows[2].state == .found(count: 30, bytes: 300))
     }
 
-    @Test func theTotalAddsUpWhatsBeenFound() {
-        #expect(LibraryFindings.totalBytes(LibraryFindings.rows(dashboard: dashboard, progress: .scanning)) == 9_880,
-                "Live Photos aren't a row, so they aren't in it")
-        let partial = LibraryFindings.rows(dashboard: [row(.allVideos, 2, 700)], progress: .scanning)
-        #expect(LibraryFindings.totalBytes(partial) == 700, "Rows still looking add nothing")
-        #expect(LibraryFindings.totalBytes(LibraryFindings.rows(dashboard: [], progress: .finished)) == 0)
-    }
-
     @Test func nothingFoundWhileScanningIsStillLooking() {
         let rows = LibraryFindings.rows(dashboard: [], progress: .scanning)
         #expect(rows.allSatisfy { $0.state == .looking })

@@ -137,8 +137,9 @@ private struct QuestionTitle: View {
 }
 
 /// "Your library", onboarding's step after photo access (JUN-159): its headline follows why the user came,
-/// then the space found so far as one big number and a row for each main category, all counting up as the
-/// page appears and climbing on as the scan finds more. Continue always works; nobody waits for the scan.
+/// then a row for each main category whose size and count count up as the page appears and climb on as
+/// the scan finds more. There's no total: the rows overlap (a blurry shot can also be a similar one), so a
+/// sum would overstate it. Continue always works; nobody waits for the scan.
 /// The numbers describe the library and never change the deck.
 struct YourLibraryView: View {
     @Environment(FeedViewModel.self) private var vm
@@ -146,7 +147,7 @@ struct YourLibraryView: View {
 
     var body: some View {
         let findings = vm.onboardingFindings
-        let total = LibraryFindings.totalBytes(findings)
+        let foundAny = findings.contains { if case .found = $0.state { true } else { false } }
         VStack(alignment: .leading, spacing: 0) {
             Text(OnboardingCopy.libraryHeadline(for: vm.onboardingReason))
                 .dsSerif(40, relativeTo: .largeTitle, weight: .medium)
@@ -155,26 +156,13 @@ struct YourLibraryView: View {
                 .accessibilityAddTraits(.isHeader)
                 .accessibilityIdentifier("onboarding.library.title")
                 .onboardingEntrance(order: 0)
-            VStack(alignment: .leading, spacing: DS.Spacing.xxs) {
-                // Held in place but hidden until something is found, so the page doesn't jump, and so it
-                // never claims a 0 that may not be real.
-                CountUpText(value: Double(total), format: { Format.size(Int64($0)) },
-                            startDelay: OnboardingEntrance.delay(order: 1))
-                    .dsSerif(56, relativeTo: .largeTitle)
-                    .foregroundStyle(DS.Palette.ink)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.5)
-                    .opacity(total > 0 ? 1 : 0)
-                    .accessibilityHidden(total == 0)
-                    .accessibilityIdentifier("onboarding.library.total")
-                Text(OnboardingCopy.libraryStatus(vm.libraryScanProgress, foundAny: total > 0))
-                    .font(.body)
-                    .foregroundStyle(DS.Palette.secondary)
-                    .contentTransition(.opacity)
-                    .accessibilityIdentifier("onboarding.library.status")
-            }
-            .padding(.top, DS.Spacing.m)
-            .onboardingEntrance(order: 1)
+            Text(OnboardingCopy.libraryStatus(vm.libraryScanProgress, foundAny: foundAny))
+                .font(.body)
+                .foregroundStyle(DS.Palette.secondary)
+                .contentTransition(.opacity)
+                .padding(.top, DS.Spacing.m)
+                .accessibilityIdentifier("onboarding.library.status")
+                .onboardingEntrance(order: 1)
             VStack(spacing: 0) {
                 ForEach(findings) { finding in
                     Rule()
@@ -202,7 +190,6 @@ struct YourLibraryView: View {
         }
         .task { await vm.followLibraryScan() }
         .animation(DS.Motion.calm, value: vm.libraryScanProgress)
-        .animation(DS.Motion.calm, value: total > 0)
     }
 }
 

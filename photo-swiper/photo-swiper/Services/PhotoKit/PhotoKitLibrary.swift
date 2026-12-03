@@ -46,8 +46,11 @@ final class PhotoKitLibrary: NSObject, PhotoLibraryProviding, @unchecked Sendabl
         while indexes.count < min(count, favorites.count) { indexes.insert(Int.random(in: 0..<favorites.count)) }
         let picked = indexes.map { ImageReference.photoKit(localIdentifier: favorites.object(at: $0).localIdentifier) }
         guard picked.count < count else { return picked }
-        // Not enough Favorites: the rest from recent photos that aren't Favorites, so none repeats.
+        // Not enough Favorites: the rest from recent photos that aren't Favorites, so none repeats. Never
+        // screenshots: they can hold messages or banking, and these show large on the access page.
         let recentOptions = Self.onboardingOptions(favorite: false)
+        recentOptions.predicate = NSPredicate(format: "favorite == NO AND (mediaSubtypes & %d) == 0",
+                                              PHAssetMediaSubtype.photoScreenshot.rawValue)
         recentOptions.sortDescriptors = [NSSortDescriptor(key: "creationDate", ascending: false)]
         recentOptions.fetchLimit = Self.onboardingRecentPool
         var recent: [ImageReference] = []

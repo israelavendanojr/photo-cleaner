@@ -32,9 +32,9 @@ final class FakeLibrary: PhotoLibraryProviding, @unchecked Sendable {
     /// Other photos, which make up the rest when there are too few favorites.
     var recentPhotos: [ImageReference] = []
     /// Awaited before favorites come back, so a test can hold the load open.
-    var whileLoadingFavorites: (() async -> Void)?
+    var whileLoadingPhotos: (() async -> Void)?
     func onboardingPhotos(upTo count: Int) async -> [ImageReference] {
-        await whileLoadingFavorites?()
+        await whileLoadingPhotos?()
         var generator = SystemRandomNumberGenerator()
         return OnboardingPhotos.pick(favorites: favorites, others: recentPhotos, count: count, using: &generator)
     }

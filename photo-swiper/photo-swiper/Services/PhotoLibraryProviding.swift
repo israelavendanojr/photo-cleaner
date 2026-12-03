@@ -27,7 +27,7 @@ protocol PhotoLibraryProviding: Sendable {
     func missing(from ids: Set<LibraryItem.ID>) async -> Set<LibraryItem.ID>
 
     /// Up to `count` different photos of the user's (images only, no videos) for onboarding to show once
-    /// access is granted: Favorites first, at random, then recent photos at random to make up the rest
+    /// access is granted: Favorites first, at random, then recent photos (never screenshots) at random to make up the rest
     /// (`OnboardingPhotos.pick`). Under limited access, only photos the user selected. Read-only; they're
     /// only ever displayed, on the device.
     func onboardingPhotos(upTo count: Int) async -> [ImageReference]

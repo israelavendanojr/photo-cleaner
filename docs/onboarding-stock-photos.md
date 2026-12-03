@@ -1,7 +1,7 @@
 # Onboarding stock photos
 
 Onboarding shows six stock photos by default (JUN-158), before photo access and whenever the user's
-Favorites aren't used. They live in `Assets.xcassets/Illustration/stock-*.imageset`, cropped to 750×1125
+own photos aren't used. They live in `Assets.xcassets/Illustration/stock-*.imageset`, cropped to 750×1125
 from the originals. `OnboardingPhotos.stock` lists them in the order they appear.
 
 All six are under the [Unsplash License](https://unsplash.com/license): free for commercial use, no

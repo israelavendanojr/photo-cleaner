@@ -61,14 +61,6 @@ enum LibraryFindings {
         }
     }
 
-    /// The rows' sizes added up, for the page's big number. A photo in two categories (a blurry screenshot)
-    /// counts in both, as the rows show it.
-    static func totalBytes(_ rows: [LibraryFinding]) -> Int64 {
-        rows.reduce(0) { sum, row in
-            if case .found(_, let bytes) = row.state { sum + bytes } else { sum }
-        }
-    }
-
     private static func total(_ answer: SpaceAnswer, in rows: [DashboardSnapshot.Row]) -> (count: Int, bytes: Int64) {
         let targets = targets(for: answer)
         return rows.filter { targets.contains($0.focus) }.reduce((0, 0)) { ($0.0 + $1.count, $0.1 + $1.bytes) }
