@@ -13,13 +13,48 @@ enum UnlockCopy {
 
     static let supporting = "Everything in the free version, with no waiting and no cap on your pile."
 
-    /// What the unlock adds. These are claims about the purchase, and each is true in code: free swipes
+    /// What the unlock adds, besides the premium features. These are claims about the purchase, and each is true in code: free swipes
     /// are metered and refill (`SwipeGate.canSwipe`), and the free pile is capped (`SwipeGate.pileLimitBytes`).
     /// Don't add one without checking it the same way: grouped cards, for one, are free too.
     static let benefits: [Benefit] = [
         Benefit(systemImage: "infinity", title: "Unlimited swipes", detail: "No waiting for more to arrive."),
         Benefit(systemImage: "trash", title: "No pile limit", detail: "Clear as much as you like in one go."),
     ]
+
+    /// The benefit rows, top to bottom: "Premium features" first when something is locked on free
+    /// (`FeatureAvailabilityTunables.lockedOnFree`), then the two that are always true.
+    static func benefits(locked: [TierFeature]) -> [Benefit] {
+        (premiumFeatures(locked).map { [$0] } ?? []) + benefits
+    }
+
+    /// The row naming what free users can see but not use, e.g. "Feed filters, feed sort and Top
+    /// categories." Built from the features' access rather than written out, so it stays true when
+    /// Admin Tools changes one. Nil when nothing is locked.
+    static func premiumFeatures(_ locked: [TierFeature]) -> Benefit? {
+        guard !locked.isEmpty else { return nil }
+        var names = locked.map(listName)
+        names[0] = names[0].prefix(1).uppercased() + names[0].dropFirst()
+        let list = names.count == 1
+            ? names[0]
+            : names.dropLast().joined(separator: ", ") + " and " + names[names.count - 1]
+        return Benefit(systemImage: "sparkles", title: "Premium features", detail: list + ".")
+    }
+
+    /// A feature's name in the middle of a sentence. Named parts of the app keep their capitals.
+    private static func listName(_ feature: TierFeature) -> String {
+        switch feature {
+        case .similarShots: "similar shots"
+        case .duplicates: "duplicates"
+        case .screenshotBatches: "screenshot batches"
+        case .videoTrimmer: "Video Trimmer"
+        case .videoCompression: "Video Compression"
+        case .livePhotoFlatten: "Live Photo flatten"
+        case .feedFilters: "feed filters"
+        case .feedSort: "feed sort"
+        case .topCategories: "Top categories"
+        case .sharing: "sharing"
+        }
+    }
 
     /// A plan card's name.
     static func title(for plan: UnlockPlan.Kind) -> String {

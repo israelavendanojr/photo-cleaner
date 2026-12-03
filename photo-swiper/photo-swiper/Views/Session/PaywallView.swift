@@ -92,7 +92,7 @@ struct PaywallView: View {
 
     private var benefits: some View {
         VStack(spacing: 0) {
-            ForEach(UnlockCopy.benefits, id: \.title) { benefit in
+            ForEach(UnlockCopy.benefits(locked: vm.features.lockedOnFree), id: \.title) { benefit in
                 Rule()
                 BenefitRow(benefit: benefit)
             }
@@ -166,17 +166,9 @@ struct PaywallView: View {
                     .transition(.opacity)
                     .accessibilityIdentifier("paywall.message")
             }
-            ViewThatFits(in: .horizontal) {
-                HStack(spacing: DS.Spacing.xs) {
-                    billingNote
-                    restore
-                }
-                VStack(spacing: 0) {
-                    billingNote
-                        .padding(.top, DS.Spacing.xs)
-                    restore
-                }
-            }
+            billingNote
+                .padding(.top, DS.Spacing.xs)
+            restore
             LegalLinks()
         }
     }
@@ -206,16 +198,29 @@ struct PaywallView: View {
         .accessibilityIdentifier("paywall.unlock")
     }
 
+    /// How the chosen plan is billed, on its own line above Restore. It keeps the height of the longest
+    /// plan's note, so switching plans changes the words in place and nothing under or above it moves:
+    /// the note, the button title and the footer all change in the one `planSelect` animation.
     @ViewBuilder private var billingNote: some View {
         if let selected {
-            Text(UnlockCopy.billingNote(for: selected))
-                .font(.footnote)
-                .foregroundStyle(DS.Palette.secondary)
-                .multilineTextAlignment(.center)
-                .fixedSize(horizontal: false, vertical: true)
-                .contentTransition(reduceMotion ? .identity : .interpolate)
-                .accessibilityIdentifier("paywall.billingNote")
+            ZStack(alignment: .top) {
+                ForEach(plans) { plan in
+                    noteText(plan).hidden()
+                }
+                noteText(selected)
+                    .contentTransition(reduceMotion ? .identity : .interpolate)
+                    .accessibilityIdentifier("paywall.billingNote")
+            }
+            .frame(maxWidth: .infinity)
         }
+    }
+
+    private func noteText(_ plan: UnlockPlan) -> some View {
+        Text(UnlockCopy.billingNote(for: plan))
+            .font(.footnote)
+            .foregroundStyle(DS.Palette.secondary)
+            .multilineTextAlignment(.center)
+            .fixedSize(horizontal: false, vertical: true)
     }
 
     private var restore: some View {
