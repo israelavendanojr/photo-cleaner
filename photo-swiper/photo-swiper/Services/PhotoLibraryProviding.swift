@@ -26,10 +26,11 @@ protocol PhotoLibraryProviding: Sendable {
     /// limited access it also reports everything outside the selection; see `currentAccess()`.
     func missing(from ids: Set<LibraryItem.ID>) async -> Set<LibraryItem.ID>
 
-    /// Up to `count` of the user's favorite photos (images only, no videos), picked at random, for
-    /// onboarding to show once access is granted. Under limited access, only favorites the user selected.
-    /// Read-only; they're only ever displayed, on the device.
-    func favoritePhotos(upTo count: Int) async -> [ImageReference]
+    /// Up to `count` different photos of the user's (images only, no videos) for onboarding to show once
+    /// access is granted: Favorites first, at random, then recent photos at random to make up the rest
+    /// (`OnboardingPhotos.pick`). Under limited access, only photos the user selected. Read-only; they're
+    /// only ever displayed, on the device.
+    func onboardingPhotos(upTo count: Int) async -> [ImageReference]
 
     /// Under limited access, lets the user add photos to what the app can see.
     @MainActor func presentLimitedPicker() async

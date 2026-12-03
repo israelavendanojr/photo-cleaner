@@ -183,7 +183,8 @@ final class FeedViewModel {
     let topCategories: TopCategoriesTunables
     /// Which photos onboarding shows (Developer mode can pick illustrated, or keep the user's Favorites out).
     let onboardingPhotoSettings: OnboardingPhotoSettings
-    /// Three of the user's Favorites, sampled once onboarding's access is granted (`onboardingPhotos`).
+    /// Six different photos of the user's, Favorites first, sampled once onboarding's access is granted
+    /// (`onboardingPhotos`).
     private(set) var onboardingFavorites: [ImageReference] = []
     /// The allowance, the wall and the unlock purchase, and the free pile limit.
     let gate: SwipeGate
@@ -542,11 +543,12 @@ final class FeedViewModel {
         return true
     }
 
-    /// Samples three of the user's Favorites for onboarding's photos, as access is granted, so the access
-    /// grid brings them into focus. Only displayed, never stored or sent; fewer than three keeps stock.
+    /// Samples six different photos of the user's for onboarding, Favorites first and then recent ones, as
+    /// access is granted, so the access grid brings them into focus. Only displayed, never stored or sent;
+    /// fewer than six keeps stock.
     private func loadOnboardingFavorites() async {
         guard onboardingPhotoSettings.usesFavorites else { return }
-        onboardingFavorites = await library.favoritePhotos(upTo: OnboardingPhotos.favoritesNeeded)
+        onboardingFavorites = await library.onboardingPhotos(upTo: OnboardingPhotos.photosNeeded)
     }
 
     /// Brings back the saved deck, or deals a fresh one, once access is granted.

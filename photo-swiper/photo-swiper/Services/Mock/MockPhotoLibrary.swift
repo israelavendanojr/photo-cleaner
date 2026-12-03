@@ -28,10 +28,13 @@ struct MockPhotoLibrary: PhotoLibraryProviding {
 
     /// A few mock catalog photos, so onboarding's Favorites can be seen on the mock library.
     var favorites: [ImageReference] = ["photo-cafe", "photo-dusk", "photo-night", "photo-room"].map { .bundled($0) }
+    /// Mock "recent photos" that make up the rest when there are too few Favorites, as on a real library.
+    var recentPhotos: [ImageReference] = ["video-party", "video-waves", "similar-a-1", "similar-b-1", "photo-pocket"]
+        .map { .bundled($0) }
 
-    func favoritePhotos(upTo count: Int) async -> [ImageReference] {
+    func onboardingPhotos(upTo count: Int) async -> [ImageReference] {
         var generator = SystemRandomNumberGenerator()
-        return OnboardingPhotos.sample(favorites, count: count, using: &generator)
+        return OnboardingPhotos.pick(favorites: favorites, others: recentPhotos, count: count, using: &generator)
     }
 
     func stats() async -> LibraryStats {

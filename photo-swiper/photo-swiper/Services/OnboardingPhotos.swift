@@ -26,8 +26,9 @@ enum OnboardingPhotos {
     static let stock = ["stock-coast", "stock-sunset", "stock-hills", "stock-pink", "stock-desert", "stock-beach"]
     static let illustrated = ["photo-coast", "photo-sunset", "photo-hills", "photo-pink", "photo-desert", "photo-beach"]
 
-    /// How many Favorites it takes to replace the bundled photos. Fewer keeps them: never a mix.
-    static let favoritesNeeded = 3
+    /// How many of the user's photos it takes to replace the bundled ones: one for each place, so none
+    /// repeats. Fewer keeps the bundled set: never a mix.
+    static let photosNeeded = 6
 
     /// The six photos for `style`, in order.
     static func photos(style: OnboardingPhotoStyle) -> [ImageReference] {
@@ -37,18 +38,33 @@ enum OnboardingPhotos {
         }
     }
 
-    /// The six photos onboarding shows: the user's sampled Favorites when there are enough and they're
-    /// wanted, otherwise `style`'s set. Three Favorites fill six places as a, b, c, b, c, a, so in the
-    /// three-wide access grid none sits beside or above itself.
+    /// The six photos onboarding shows: the user's own (Favorites first) when there are six different ones
+    /// and they're wanted, otherwise `style`'s set.
     static func photos(style: OnboardingPhotoStyle, favorites: [ImageReference], usesFavorites: Bool) -> [ImageReference] {
-        guard usesFavorites, favorites.count >= favoritesNeeded else { return photos(style: style) }
-        let picked = Array(favorites.prefix(favoritesNeeded))
-        return [picked[0], picked[1], picked[2], picked[1], picked[2], picked[0]]
+        let distinct = unique(favorites)
+        guard usesFavorites, distinct.count >= photosNeeded else { return photos(style: style) }
+        return Array(distinct.prefix(photosNeeded))
     }
 
     /// `count` different photos from `favorites`, at random (all of them, if there are fewer).
     static func sample(_ favorites: [ImageReference], count: Int, using generator: inout some RandomNumberGenerator) -> [ImageReference] {
-        Array(favorites.shuffled(using: &generator).prefix(count))
+        Array(unique(favorites).shuffled(using: &generator).prefix(count))
+    }
+
+    /// `count` different photos: Favorites first, at random, then `others` at random to make up the rest.
+    /// A photo in both lists, or twice in one, is used once.
+    static func pick(favorites: [ImageReference], others: [ImageReference], count: Int,
+                     using generator: inout some RandomNumberGenerator) -> [ImageReference] {
+        let picked = sample(favorites, count: count, using: &generator)
+        guard picked.count < count else { return picked }
+        let taken = Set(picked)
+        return picked + sample(others.filter { !taken.contains($0) }, count: count - picked.count, using: &generator)
+    }
+
+    /// `photos` in order, each once.
+    private static func unique(_ photos: [ImageReference]) -> [ImageReference] {
+        var seen = Set<ImageReference>()
+        return photos.filter { seen.insert($0).inserted }
     }
 }
 

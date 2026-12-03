@@ -29,11 +29,14 @@ final class FakeLibrary: PhotoLibraryProviding, @unchecked Sendable {
     func presentLimitedPicker() async { gone.subtract(pickerAdds) }
     /// The favorite photos onboarding can show after access.
     var favorites: [ImageReference] = []
+    /// Other photos, which make up the rest when there are too few favorites.
+    var recentPhotos: [ImageReference] = []
     /// Awaited before favorites come back, so a test can hold the load open.
     var whileLoadingFavorites: (() async -> Void)?
-    func favoritePhotos(upTo count: Int) async -> [ImageReference] {
+    func onboardingPhotos(upTo count: Int) async -> [ImageReference] {
         await whileLoadingFavorites?()
-        return Array(favorites.prefix(count))
+        var generator = SystemRandomNumberGenerator()
+        return OnboardingPhotos.pick(favorites: favorites, others: recentPhotos, count: count, using: &generator)
     }
     func requestAccess() async -> LibraryAccess {
         requestCount += 1

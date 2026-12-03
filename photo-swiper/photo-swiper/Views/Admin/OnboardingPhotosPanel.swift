@@ -27,7 +27,7 @@ struct OnboardingPhotosPanel: View {
                 set: { vm.admin.setUsesOnboardingFavorites($0) }
             )) {
                 SettingsLabel(icon: "heart", title: "Use Favorites after access",
-                              detail: "Three of the user's Favorites, once there are at least three.")
+                              detail: "Six of the user's photos, Favorites first, once there are six.")
             }
             .tint(DS.Palette.ink)
             .settingsRowPadding()
