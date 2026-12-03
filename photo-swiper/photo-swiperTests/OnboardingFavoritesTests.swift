@@ -2,34 +2,32 @@ import Foundation
 import Testing
 @testable import photo_swiper
 
-/// After photo access, onboarding shows three of the user's Favorites instead of stock (JUN-158): never
-/// mixed with stock, never with fewer than three, and only while the setting is on.
+/// After photo access, onboarding shows six different photos of the user's instead of stock (JUN-158):
+/// Favorites first, then recent photos to make up the rest, never mixed with stock, never a repeat, and only
+/// while the setting is on.
 @MainActor
 struct OnboardingFavoritesTests {
-    private let favorites: [ImageReference] = (1...5).map { .photoKit(localIdentifier: "fav-\($0)") }
+    private let favorites: [ImageReference] = (1...8).map { .photoKit(localIdentifier: "fav-\($0)") }
+    private let recent: [ImageReference] = (1...8).map { .photoKit(localIdentifier: "recent-\($0)") }
     private let stock = OnboardingPhotos.photos(style: .stock)
 
     // MARK: Choosing
 
-    @Test func threeFavoritesFillTheSixPlacesWithoutStock() {
-        let three = Array(favorites.prefix(3))
-        let photos = OnboardingPhotos.photos(style: .stock, favorites: three, usesFavorites: true)
+    @Test func sixDifferentPhotosFillTheSixPlacesWithoutStock() {
+        let photos = OnboardingPhotos.photos(style: .stock, favorites: favorites, usesFavorites: true)
         #expect(photos.count == 6)
-        #expect(Set(photos) == Set(three))
-        #expect(photos.allSatisfy { three.contains($0) }, "Never mixed with stock")
+        #expect(Set(photos).count == 6, "No photo shows twice")
+        #expect(photos.allSatisfy { favorites.contains($0) }, "Never mixed with stock")
     }
 
-    /// The access grid is three wide: no photo sits beside or above itself.
-    @Test func noFavoriteSitsNextToItselfInTheGrid() {
-        let photos = OnboardingPhotos.photos(style: .stock, favorites: Array(favorites.prefix(3)), usesFavorites: true)
-        for i in 0..<6 {
-            if i % 3 < 2 { #expect(photos[i] != photos[i + 1]) }
-            if i < 3 { #expect(photos[i] != photos[i + 3]) }
-        }
+    @Test func aRepeatedPhotoIsUsedOnce() {
+        let five = Array(favorites.prefix(5))
+        let photos = OnboardingPhotos.photos(style: .stock, favorites: five + [five[0]], usesFavorites: true)
+        #expect(photos == stock, "Five different ones aren't enough, even listed six times")
     }
 
-    @Test func fewerThanThreeFavoritesKeepsStock() {
-        #expect(OnboardingPhotos.photos(style: .stock, favorites: Array(favorites.prefix(2)), usesFavorites: true) == stock)
+    @Test func fewerThanSixKeepsStock() {
+        #expect(OnboardingPhotos.photos(style: .stock, favorites: Array(favorites.prefix(5)), usesFavorites: true) == stock)
         #expect(OnboardingPhotos.photos(style: .stock, favorites: [], usesFavorites: true) == stock)
     }
 
@@ -39,9 +37,47 @@ struct OnboardingFavoritesTests {
             == OnboardingPhotos.photos(style: .illustrated))
     }
 
+    // MARK: Picking
+
+    @Test func enoughFavoritesNeedNoRecentPhotos() {
+        var rng = SeededGenerator(seed: 3)
+        let picked = OnboardingPhotos.pick(favorites: favorites, others: recent, count: 6, using: &rng)
+        #expect(picked.count == 6)
+        #expect(Set(picked).count == 6)
+        #expect(picked.allSatisfy { favorites.contains($0) })
+    }
+
+    @Test func recentPhotosMakeUpTheRestAfterTheFavorites() {
+        var rng = SeededGenerator(seed: 5)
+        let two = Array(favorites.prefix(2))
+        let picked = OnboardingPhotos.pick(favorites: two, others: recent, count: 6, using: &rng)
+        #expect(picked.count == 6)
+        #expect(Set(picked).count == 6)
+        #expect(Set(picked.prefix(2)) == Set(two), "Favorites first")
+        #expect(picked.dropFirst(2).allSatisfy { recent.contains($0) })
+    }
+
+    @Test func aPhotoInBothListsIsntPickedTwice() {
+        let shared = favorites[0]
+        for seed in 1...20 {
+            var rng = SeededGenerator(seed: UInt64(seed))
+            let picked = OnboardingPhotos.pick(favorites: [shared, shared], others: [shared] + Array(recent.prefix(5)),
+                                               count: 6, using: &rng)
+            #expect(Set(picked).count == picked.count)
+            #expect(picked.count == 6)
+        }
+    }
+
+    @Test func tooFewPhotosInAllReturnsWhatThereIs() {
+        var rng = SeededGenerator(seed: 9)
+        let picked = OnboardingPhotos.pick(favorites: Array(favorites.prefix(2)), others: Array(recent.prefix(2)),
+                                           count: 6, using: &rng)
+        #expect(picked.count == 4)
+    }
+
     // MARK: Sampling
 
-    @Test func samplingPicksThreeDifferentFavorites() {
+    @Test func samplingPicksDifferentFavorites() {
         var rng = SeededGenerator(seed: 7)
         let picked = OnboardingPhotos.sample(favorites, count: 3, using: &rng)
         #expect(picked.count == 3)
@@ -65,10 +101,12 @@ struct OnboardingFavoritesTests {
 
     // MARK: Loading
 
-    private func onboardingModel(favorites: [ImageReference], settings: OnboardingPhotoSettings = .fixed()) async -> FeedViewModel {
+    private func onboardingModel(favorites: [ImageReference], recent: [ImageReference] = [],
+                                 settings: OnboardingPhotoSettings = .fixed()) async -> FeedViewModel {
         let library = FakeLibrary()
         library.needsPrompt = true
         library.favorites = favorites
+        library.recentPhotos = recent
         let vm = FeedViewModel(library: library, builder: MockFeedBuilder(), entitlements: TestEntitlements(),
                                defaults: freshDefaults(), onboardingPhotos: settings)
         await vm.start()
@@ -81,10 +119,20 @@ struct OnboardingFavoritesTests {
         await vm.start()
         #expect(vm.onboardingPhotos.allSatisfy { favorites.contains($0) })
         #expect(vm.onboardingPhotos.count == 6)
+        #expect(Set(vm.onboardingPhotos).count == 6)
     }
 
-    @Test func aLibraryWithTwoFavoritesKeepsStockAfterAccess() async {
-        let vm = await onboardingModel(favorites: Array(favorites.prefix(2)))
+    @Test func twoFavoritesAreToppedUpWithRecentPhotos() async {
+        let two = Array(favorites.prefix(2))
+        let vm = await onboardingModel(favorites: two, recent: recent)
+        await vm.start()
+        #expect(Set(vm.onboardingPhotos).count == 6)
+        #expect(two.allSatisfy { vm.onboardingPhotos.contains($0) })
+        #expect(!vm.onboardingPhotos.contains { stock.contains($0) })
+    }
+
+    @Test func aLibraryWithFewerThanSixPhotosKeepsStockAfterAccess() async {
+        let vm = await onboardingModel(favorites: Array(favorites.prefix(2)), recent: Array(recent.prefix(3)))
         await vm.start()
         #expect(vm.onboardingPhotos == stock)
     }
@@ -97,7 +145,7 @@ struct OnboardingFavoritesTests {
         library.favorites = favorites
         let gate = AsyncStream.makeStream(of: Void.self)
         var loading = false
-        library.whileLoadingFavorites = {
+        library.whileLoadingPhotos = {
             loading = true
             for await _ in gate.stream { break }
         }

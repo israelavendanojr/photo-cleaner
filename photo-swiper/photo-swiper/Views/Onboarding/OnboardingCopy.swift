@@ -15,6 +15,11 @@ enum OnboardingCopy {
     static let rowLooking = "Still looking…"
     static let rowNone = "None found"
 
+    /// "1 item", "1,204 items", under a category's size on "Your library".
+    static func itemCount(_ n: Int) -> String {
+        n == 1 ? "1 item" : "\(Format.count(n)) items"
+    }
+
     /// The line under "Your library"'s headline. A pause with nothing found yet says so without numbers.
     static func libraryStatus(_ progress: LibraryScanProgress, foundAny: Bool) -> String {
         switch progress {

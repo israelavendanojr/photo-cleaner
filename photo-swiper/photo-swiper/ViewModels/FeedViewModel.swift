@@ -183,8 +183,9 @@ final class FeedViewModel {
     let topCategories: TopCategoriesTunables
     /// Which photos onboarding shows (Developer mode can pick illustrated, or keep the user's Favorites out).
     let onboardingPhotoSettings: OnboardingPhotoSettings
-    /// Three of the user's Favorites, sampled once onboarding's access is granted (`onboardingPhotos`).
-    private(set) var onboardingFavorites: [ImageReference] = []
+    /// Six different photos of the user's, Favorites first, sampled once onboarding's access is granted
+    /// (`onboardingPhotos`).
+    private(set) var onboardingUserPhotos: [ImageReference] = []
     /// The allowance, the wall and the unlock purchase, and the free pile limit.
     let gate: SwipeGate
     /// The review prompt or unlock offer a delete earns.
@@ -531,7 +532,7 @@ final class FeedViewModel {
             return false
         }
         // Still "requesting" while the Favorites load, so a second tap on Allow can't start again.
-        if fromOnboarding { await loadOnboardingFavorites() }
+        if fromOnboarding { await loadOnboardingUserPhotos() }
         isRequestingAccess = false
         if fromOnboarding {
             isPreparingFirstSession = true
@@ -542,11 +543,12 @@ final class FeedViewModel {
         return true
     }
 
-    /// Samples three of the user's Favorites for onboarding's photos, as access is granted, so the access
-    /// grid brings them into focus. Only displayed, never stored or sent; fewer than three keeps stock.
-    private func loadOnboardingFavorites() async {
+    /// Samples six different photos of the user's for onboarding, Favorites first and then recent ones, as
+    /// access is granted, so the access grid brings them into focus. Only displayed, never stored or sent;
+    /// fewer than six keeps stock.
+    private func loadOnboardingUserPhotos() async {
         guard onboardingPhotoSettings.usesFavorites else { return }
-        onboardingFavorites = await library.favoritePhotos(upTo: OnboardingPhotos.favoritesNeeded)
+        onboardingUserPhotos = await library.onboardingPhotos(upTo: OnboardingPhotos.photosNeeded)
     }
 
     /// Brings back the saved deck, or deals a fresh one, once access is granted.
@@ -608,10 +610,9 @@ final class FeedViewModel {
         return snapshot.scanPercent == nil ? .finished : .scanning
     }
 
-    /// "Your library"'s rows: one per answer to "What's taking up space?", from the dashboard's numbers.
+    /// "Your library"'s rows: one per main category, from the dashboard's numbers.
     var onboardingFindings: [LibraryFinding] {
-        LibraryFindings.rows(picks: onboarding.spaceAnswers, dashboard: dashboardSnapshot?.rows ?? [],
-                             progress: libraryScanProgress)
+        LibraryFindings.rows(dashboard: dashboardSnapshot?.rows ?? [], progress: libraryScanProgress)
     }
 
     /// The shortest wait between refreshes while "Your library" is up, so the numbers count up as the scan
@@ -661,7 +662,7 @@ final class FeedViewModel {
     /// The six photos onboarding shows (`OnboardingPhotos`): Welcome's stack, the access grid and the
     /// onboarding paywall's pile all read this.
     var onboardingPhotos: [ImageReference] {
-        OnboardingPhotos.photos(style: onboardingPhotoSettings.style, favorites: onboardingFavorites,
+        OnboardingPhotos.photos(style: onboardingPhotoSettings.style, favorites: onboardingUserPhotos,
                                 usesFavorites: onboardingPhotoSettings.usesFavorites)
     }
 

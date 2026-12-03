@@ -53,8 +53,8 @@ struct StackedPhotosIllustration: View {
 
     private var isRunning: Bool { !reduceMotion && scenePhase == .active }
 
-    /// Each photo once, in order, so the three on show are always different (the Favorites set repeats
-    /// photos to fill the access grid).
+    /// Each photo once, in order, so the three on show are always different. `OnboardingPhotos` never
+    /// repeats one; this keeps it so for any set passed in.
     private var cycle: [ImageReference] {
         photos.reduce(into: []) { unique, photo in if !unique.contains(photo) { unique.append(photo) } }
     }

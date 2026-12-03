@@ -34,16 +34,15 @@ struct SpaceQuestionView: View {
     }
 }
 
-/// Onboarding's second question, "What brings you here?" (JUN-159). Tapping an answer moves on; "Other"
-/// opens a line to type in, and Continue. The typed words stay on the phone and aren't used yet.
+/// Onboarding's second question, "What brings you here?" (JUN-159). Tapping an answer picks it and Continue
+/// moves on, as on the first question, so a pick can be changed before going on. "Other" also opens a line
+/// to type in. The typed words stay on the phone and aren't used yet.
 struct ReasonQuestionView: View {
     @Environment(FeedViewModel.self) private var vm
     let onContinue: () -> Void
 
     @State private var isTypingOther = false
     @State private var otherText = ""
-    /// Long enough to see the pick land before the page moves on.
-    private static let pickPause = Duration.seconds(0.25)
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -64,12 +63,10 @@ struct ReasonQuestionView: View {
             .onboardingEntrance(order: 1)
         }
         .onboardingLayout(footerOrder: 2) {
-            if isTypingOther {
-                Button("Continue", action: continueWithOther)
-                    .buttonStyle(.pill(.ink))
-                    .accessibilityIdentifier("onboarding.reason.continue")
-                    .transition(.opacity)
-            }
+            Button("Continue", action: continueTapped)
+                .buttonStyle(.pill(.ink))
+                .disabled(!hasAnswer)
+                .accessibilityIdentifier("onboarding.reason.continue")
         }
         .onAppear {
             // Coming back to it, "Other" opens with what was typed.
@@ -84,20 +81,31 @@ struct ReasonQuestionView: View {
         isTypingOther ? answer == .other : vm.onboardingReason == answer
     }
 
+    /// Something is picked, so Continue can go on. "Other" counts as soon as it's tapped; the words are optional.
+    private var hasAnswer: Bool {
+        isTypingOther || vm.onboardingReason != nil
+    }
+
     private func pick(_ answer: ReasonAnswer) {
         Haptics.answerPicked()
-        if answer == .other {
-            withAnimation(DS.Motion.calm) { isTypingOther = true }
+        withAnimation(DS.Motion.calm) {
+            if answer == .other {
+                isTypingOther = true
+            } else {
+                isTypingOther = false
+                vm.answerReason(answer)
+            }
+        }
+    }
+
+    private func continueTapped() {
+        if isTypingOther {
+            continueWithOther()
             return
         }
-        withAnimation(DS.Motion.calm) {
-            isTypingOther = false
-            vm.answerReason(answer)
-        }
-        Task {
-            try? await Task.sleep(for: Self.pickPause)
-            onContinue()
-        }
+        guard vm.onboardingReason != nil else { return }
+        Haptics.advance()
+        onContinue()
     }
 
     private func continueWithOther() {
@@ -129,8 +137,10 @@ private struct QuestionTitle: View {
 }
 
 /// "Your library", onboarding's step after photo access (JUN-159): its headline follows why the user came,
-/// and a row per answer to "What's taking up space?" counts up as the scan finds things. Continue always
-/// works; nobody waits for the scan. The numbers describe the library and never change the deck.
+/// then a row for each main category whose size and count count up as the page appears and climb on as
+/// the scan finds more. There's no total: the rows overlap (a blurry shot can also be a similar one), so a
+/// sum would overstate it. Continue always works; nobody waits for the scan.
+/// The numbers describe the library and never change the deck.
 struct YourLibraryView: View {
     @Environment(FeedViewModel.self) private var vm
     let onContinue: () -> Void
@@ -183,8 +193,8 @@ struct YourLibraryView: View {
     }
 }
 
-/// One answer and what's been found of it: a count and a size that roll up as they grow (a plain change
-/// with Reduce Motion), "Still looking…" until there's something, or "None found" once the scan is done.
+/// One category and what's been found of it: its size, and how many items under that, both counting up
+/// (`CountUpText`); "Still looking…" until there's something, or "None found" once the scan is done.
 private struct FindingRow: View {
     let finding: LibraryFinding
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -192,7 +202,7 @@ private struct FindingRow: View {
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: DS.Spacing.s) {
             Text(finding.answer.title)
-                .font(.callout.weight(.semibold))
+                .font(.body.weight(.semibold))
                 .foregroundStyle(DS.Palette.ink)
                 .fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: DS.Spacing.xs)
@@ -210,16 +220,16 @@ private struct FindingRow: View {
         switch finding.state {
         case .found(let count, let bytes):
             VStack(alignment: .trailing, spacing: 0) {
-                Text(Format.count(count))
-                    .font(.callout.weight(.semibold))
+                CountUpText(value: Double(bytes), format: { Format.size(Int64($0)) },
+                            startDelay: OnboardingEntrance.delay(order: 2))
+                    .font(.title3.weight(.semibold))
                     .foregroundStyle(DS.Palette.ink)
-                    .contentTransition(.numericText(value: Double(count)))
-                Text(Format.size(bytes))
+                CountUpText(value: Double(count), format: { OnboardingCopy.itemCount(Int($0)) },
+                            startDelay: OnboardingEntrance.delay(order: 2))
                     .font(.footnote)
                     .foregroundStyle(DS.Palette.secondary)
-                    .contentTransition(.numericText(value: Double(bytes)))
             }
-            .monospacedDigit()
+            .transition(.opacity)
         case .none:
             Text(OnboardingCopy.rowNone)
                 .font(.footnote)
@@ -250,5 +260,12 @@ private struct FindingRow: View {
     YourLibraryView(onContinue: {})
         .paperBackground()
         .environment(FeedViewModel.mock(startingAt: .onboarding))
+}
+
+#Preview("Your library, XXL") {
+    YourLibraryView(onContinue: {})
+        .paperBackground()
+        .environment(FeedViewModel.mock(startingAt: .onboarding))
+        .dynamicTypeSize(.xxLarge)
 }
 #endif

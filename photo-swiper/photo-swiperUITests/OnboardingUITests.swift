@@ -21,12 +21,17 @@ final class OnboardingUITests: BristleUITestCase {
         XCTAssertTrue(screenshots.isSelected)
         attachScreenshot(app, "space question")
         spaceContinue.tap()
-        // What brings you here: a tap moves on.
+        // What brings you here: a tap picks, and Continue moves on.
         let storage = app.buttons["onboarding.reason.iPhoneStorage"]
         XCTAssertTrue(storage.waitForExistence(timeout: 3))
+        let reasonContinue = app.buttons["onboarding.reason.continue"]
+        XCTAssertFalse(reasonContinue.isEnabled, "Nothing picked yet")
         XCTAssertTrue(waitForHittable(storage))
-        attachScreenshot(app, "reason question")
         storage.tap()
+        XCTAssertTrue(storage.isSelected)
+        XCTAssertTrue(stays(for: 1) { storage.isHittable }, "A pick alone doesn't move on")
+        attachScreenshot(app, "reason question")
+        reasonContinue.tap()
 
         let allow = app.buttons["onboarding.access.continue"]
         XCTAssertTrue(allow.waitForExistence(timeout: 3))
@@ -40,11 +45,12 @@ final class OnboardingUITests: BristleUITestCase {
         let libraryContinue = app.buttons["onboarding.library.continue"]
         XCTAssertTrue(libraryContinue.waitForExistence(timeout: 6), "Your library follows photo access")
         XCTAssertEqual(app.staticTexts["onboarding.library.title"].label, "Let's get your storage back.")
-        // A row per pick, counting up as the mock's scan finds things.
+        // The four main categories whatever was picked, counting up as the mock's scan finds things.
         let screenshotsRow = app.descendants(matching: .any)["onboarding.library.row.screenshots"]
         XCTAssertTrue(screenshotsRow.waitForExistence(timeout: 3))
-        XCTAssertTrue(app.descendants(matching: .any)["onboarding.library.row.videos"].exists)
-        XCTAssertFalse(app.descendants(matching: .any)["onboarding.library.row.blurry"].exists, "Only what was picked")
+        for row in ["videos", "duplicates", "blurry"] {
+            XCTAssertTrue(app.descendants(matching: .any)["onboarding.library.row.\(row)"].exists, "\(row) row")
+        }
         XCTAssertTrue(stays(for: 6) { !screenshotsRow.label.contains(where: \.isNumber) } == false,
                       "A count appears while the page is up")
         XCTAssertTrue(waitForHittable(libraryContinue))

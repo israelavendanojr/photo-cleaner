@@ -38,15 +38,38 @@ final class PhotoKitLibrary: NSObject, PhotoLibraryProviding, @unchecked Sendabl
 
     /// Reads only the picked favorites (random indices into the fetch), so it costs the same with ten
     /// favorites or ten thousand.
-    func favoritePhotos(upTo count: Int) async -> [ImageReference] {
+    func onboardingPhotos(upTo count: Int) async -> [ImageReference] {
         guard currentAccess() != .denied else { return [] }
+        let favorites = PHAsset.fetchAssets(with: .image, options: Self.onboardingOptions(favorite: true))
+        // Random indexes rather than every identifier, since a library can hold thousands of Favorites.
+        var indexes = Set<Int>()
+        while indexes.count < min(count, favorites.count) { indexes.insert(Int.random(in: 0..<favorites.count)) }
+        let picked = indexes.map { ImageReference.photoKit(localIdentifier: favorites.object(at: $0).localIdentifier) }
+        guard picked.count < count else { return picked }
+        // Not enough Favorites: the rest from recent photos that aren't Favorites, so none repeats. Never
+        // screenshots: they can hold messages or banking, and these show large on the access page.
+        let recentOptions = Self.onboardingOptions(favorite: false)
+        recentOptions.predicate = NSPredicate(format: "favorite == NO AND (mediaSubtypes & %d) == 0",
+                                              PHAssetMediaSubtype.photoScreenshot.rawValue)
+        recentOptions.sortDescriptors = [NSSortDescriptor(key: "creationDate", ascending: false)]
+        recentOptions.fetchLimit = Self.onboardingRecentPool
+        var recent: [ImageReference] = []
+        PHAsset.fetchAssets(with: .image, options: recentOptions).enumerateObjects { asset, _, _ in
+            recent.append(.photoKit(localIdentifier: asset.localIdentifier))
+        }
+        var generator = SystemRandomNumberGenerator()
+        return OnboardingPhotos.pick(favorites: picked, others: recent, count: count, using: &generator)
+    }
+
+    /// How many recent photos onboarding picks from when there aren't enough Favorites: recent enough to
+    /// be recognised, enough that two launches rarely show the same ones.
+    private static let onboardingRecentPool = 100
+
+    private static func onboardingOptions(favorite: Bool) -> PHFetchOptions {
         let options = PHFetchOptions()
-        options.predicate = NSPredicate(format: "favorite == YES")
+        options.predicate = NSPredicate(format: "favorite == %@", NSNumber(value: favorite))
         options.includeAssetSourceTypes = .typeUserLibrary
-        let favorites = PHAsset.fetchAssets(with: .image, options: options)
-        var picked = Set<Int>()
-        while picked.count < min(count, favorites.count) { picked.insert(Int.random(in: 0..<favorites.count)) }
-        return picked.map { .photoKit(localIdentifier: favorites.object(at: $0).localIdentifier) }
+        return options
     }
 
     func stats() async -> LibraryStats {
