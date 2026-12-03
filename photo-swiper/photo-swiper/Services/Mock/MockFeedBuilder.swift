@@ -11,6 +11,17 @@ struct MockFeedBuilder: FeedBuilding {
     static let cardsPerSession = 20
     /// Pages after this come back empty.
     static let pageCount = 3
+    /// How long the growing scan takes to find everything, from the first time it's asked.
+    static let growthSeconds: TimeInterval = 12
+
+    /// Onboarding's mock (`-startAt onboarding`): the scan finds things over `growthSeconds`, so "Your
+    /// library" can be seen counting up. Otherwise it's the fixed `scan`.
+    let growsOverTime: Bool
+    private let clock = ScanClock()
+
+    init(growsOverTime: Bool = false) {
+        self.growsOverTime = growsOverTime
+    }
 
     func makeSession(number: Int, options: FeedOptions) async -> Session {
         makeSessionNow(number: number, options: options)
@@ -21,9 +32,28 @@ struct MockFeedBuilder: FeedBuilding {
         ClutterEstimate(likelyClearCount: 1_240, likelyClearBytes: 8_400_000_000, screenshotCount: 312, similarGroupCount: 46)
     }
 
-    /// A plausible mid-sized library, mostly analyzed.
+    /// A plausible mid-sized library, mostly analyzed; or, growing, partway there.
     func libraryScan(excluding: Set<LibraryItem.ID>, removed: Set<LibraryItem.ID>, later: Set<LibraryItem.ID>) async -> LibraryScan? {
-        Self.scan
+        guard growsOverTime else { return Self.scan }
+        return Self.scan(grownBy: min(clock.secondsSinceFirstAsked() / Self.growthSeconds, 1))
+    }
+
+    /// `scan` as found partway, 0...1. Screenshots and videos come first, blurry shots a little later and
+    /// duplicates last, as analysis and grouping lag on a real library.
+    static func scan(grownBy fraction: Double) -> LibraryScan {
+        func grown(_ bucket: LibraryScan.Bucket, after start: Double) -> LibraryScan.Bucket {
+            let f = max(0, min(1, (fraction - start) / (1 - start)))
+            return .init(count: Int(Double(bucket.count) * f), bytes: Int64(Double(bucket.bytes) * f))
+        }
+        var grownScan = scan
+        for (category, bucket) in scan.buckets {
+            grownScan.buckets[category] = grown(bucket, after: category == .duplicate || category == .similar ? 0.5 : 0)
+        }
+        for (focus, bucket) in scan.focusBuckets {
+            grownScan.focusBuckets[focus] = grown(bucket, after: focus == .blurry || focus == .accidental ? 0.25 : 0)
+        }
+        grownScan.scanPercent = fraction < 1 ? Int(fraction * 100) : nil
+        return grownScan
     }
 
     static let scan = LibraryScan(
@@ -45,6 +75,21 @@ struct MockFeedBuilder: FeedBuilding {
         ],
         indexedCount: 17_820, indexedBytes: 64_000_000_000, scanPercent: 86
     )
+
+    /// When the growing scan was first asked for. Shared by copies of the builder.
+    /// Unchecked: `lock` guards `start`, its only mutable state.
+    private final class ScanClock: @unchecked Sendable {
+        private let lock = NSLock()
+        private var start: Date?
+
+        func secondsSinceFirstAsked() -> TimeInterval {
+            lock.withLock {
+                let start = start ?? .now
+                self.start = start
+                return Date.now.timeIntervalSince(start)
+            }
+        }
+    }
 
     /// Synchronous variant for previews and launch-time setup.
     func makeSessionNow(number: Int, options: FeedOptions = FeedOptions()) -> Session {

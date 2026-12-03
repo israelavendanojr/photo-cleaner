@@ -8,6 +8,21 @@ enum OnboardingCopy {
     static let reasonQuestion = "What brings you here?"
     static let reasonOtherPlaceholder = "Tell us in a few words"
     static let libraryLooking = "Looking through your library…"
+    static let libraryFound = "Here's what we found."
+    static let libraryFoundSoFar = "Here's what we've found so far."
+    static let libraryPaused = "We'll keep looking when your phone is ready."
+    static let libraryLimited = "These counts cover only the photos you shared."
+    static let rowLooking = "Still looking…"
+    static let rowNone = "None found"
+
+    /// The line under "Your library"'s headline. A pause with nothing found yet says so without numbers.
+    static func libraryStatus(_ progress: LibraryScanProgress, foundAny: Bool) -> String {
+        switch progress {
+        case .finished: libraryFound
+        case .paused: foundAny ? libraryFoundSoFar : libraryPaused
+        case .scanning: libraryLooking
+        }
+    }
 
     /// The photo access caption, naming what was picked: "To find your screenshots and videos, Bristle
     /// needs to see your whole library." With nothing picked, or "Not sure", the general reason.

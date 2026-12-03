@@ -84,6 +84,28 @@ struct ScalingTests {
         #expect(pages.allSatisfy { !$0.slots.isEmpty })
     }
 
+    /// One refresh of onboarding's "Your library" (JUN-159), which runs about once a second while it's up:
+    /// the index read the builder makes when the index has changed, then the scan and stats passes.
+    @Test func dashboardRefreshAt50k() async throws {
+        let index = try await Self.filledIndex()
+        var reads: [TimeInterval] = []
+        var records: [LibraryItem.ID: IndexedFeatures] = [:]
+        for _ in 0..<3 {
+            let started = Date.now
+            records = await index.indexed()
+            reads.append(Date.now.timeIntervalSince(started))
+        }
+        let features = records.mapValues(\.features)
+        let (scan, scanSeconds) = timed {
+            LibraryScan.make(features: features, excluding: [], duplicates: [], similar: [], scanPercent: 50)
+        }
+        let (snapshot, statsSeconds) = timed { DashboardStats.make(history: [], scan: scan, now: .now) }
+        let read = reads.dropFirst().reduce(0, +) / Double(reads.count - 1)
+        ScalingReport.line("dashboard refresh at \(records.count): index read \(read.ms) (first \(reads[0].ms)), LibraryScan.make \(scanSeconds.ms), DashboardStats.make \(statsSeconds.ms), total \((read + scanSeconds + statsSeconds).ms)")
+        #expect(records.count == Self.library.candidates.count)
+        #expect(snapshot.rows?.isEmpty == false)
+    }
+
     /// An on-disk index holding every synthetic photo's features and print.
     static func filledIndex() async throws -> FeatureIndex {
         let directory = FileManager.default.temporaryDirectory.appending(path: "scaling-\(UUID().uuidString)")
