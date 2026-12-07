@@ -54,7 +54,9 @@ struct ItemReviewView: View {
                 onEdit: { edit, card in decide(.right, card: card, edit: edit) },
                 // Bundles hold photos; a review never edits a video.
                 videoEditOptions: VideoEditOptions(canTrim: false, canCompress: false),
-                photoEditOptions: vm.photoEditOptions
+                photoEditOptions: vm.photoEditOptions,
+                // Flattening or holding a Live Photo here still retires its tip; no tip shows inside a review.
+                onTipFeatureUsed: vm.tipFeatureUsed
             )
         }
         #if DEBUG

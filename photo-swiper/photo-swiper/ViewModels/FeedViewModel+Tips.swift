@@ -29,15 +29,19 @@ extension FeedViewModel {
     }
 
     /// The feed's full-screen viewer opened on `item`, or closed (nil). Opening it is what the full-screen tip
-    /// teaches; inside, the viewer's own tips can show (its trimming, Live Photo, swiping).
+    /// teaches. Its own tip waits for the viewer to say what it offers (`tipViewerReady`); closing takes it away.
     func tipFullScreen(_ item: LibraryItem?) {
-        guard let item else { return tipCover(.preview, isUp: false) }
+        tipViewerItemID = item?.id
+        guard item != nil else { return tipCover(.preview, isUp: false) }
         tipFeatureUsed(.fullScreen)
         tipCover(.preview, isUp: true)
-        Task {
-            let isLive = await isLivePhoto(item)
-            considerTip(.fullScreen(isVideo: item.isVideo, isLivePhoto: isLive), inside: .preview)
-        }
+    }
+
+    /// The viewer open on `itemID` has worked out what it offers, so its tip (trimming, Live Photo, swiping) can
+    /// show inside it. Ignored once that viewer has closed or another has opened.
+    func tipViewerReady(_ viewer: TipViewer, itemID: LibraryItem.ID) {
+        guard tipViewerItemID == itemID else { return }
+        considerTip(.viewer(viewer), inside: .preview)
     }
 
     /// The view drew `pick`, so it's seen and retired.
