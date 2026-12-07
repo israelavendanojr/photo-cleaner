@@ -61,6 +61,7 @@ private extension FeedViewModel {
         if UserDefaults.standard.bool(forKey: "resetOnboarding") {
             UserDefaults.standard.removeObject(forKey: DefaultsKey.hasOnboarded)
             UserDefaults.standard.removeObject(forKey: DefaultsKey.hasSeenSwipeHint)
+            UserDefaults.standard.removeObject(forKey: DefaultsKey.hasFinishedPractice)
             UserDefaults.standard.set(true, forKey: DefaultsKey.debugShowOnboarding)
         }
         // `-resetUpsell YES` forgets when the delete offer last showed, so it's due again.

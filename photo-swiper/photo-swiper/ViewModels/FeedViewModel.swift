@@ -196,6 +196,8 @@ final class FeedViewModel {
     let reminders: ReminderController
     /// First-launch onboarding, which can hold the screen while the first deck is dealt.
     let onboarding: OnboardingFlow
+    /// Where product events go. Drops them until analytics exist (`ProductEvents.swift`).
+    @ObservationIgnored private let events: any ProductEventLogging
     /// The Library tab's numbers, cached between launches.
     let dashboard: DashboardController
     /// The Admin tab's tools (Developer mode).
@@ -214,6 +216,7 @@ final class FeedViewModel {
     ///   - compression: Live compression settings. Nil fixes them at the standard levels.
     ///   - topCategories: Live Top Categories limits. Nil fixes them at the standard ones.
     ///   - onboardingPhotos: Live onboarding photo settings. Nil fixes them at the defaults.
+    ///   - events: Where product events go (`ProductEvent`). Nothing records them yet.
     ///   - toastDuration: How long the trim toast and the share notice stay up. Release always uses the 4 s
     ///     default; debug's `-toastSeconds N` stretches it so UI tests on a slow runner still find them (JUN-160).
     init(
@@ -238,9 +241,11 @@ final class FeedViewModel {
         topCategories: TopCategoriesTunables? = nil,
         onboardingPhotos: OnboardingPhotoSettings? = nil,
         toastDuration: Duration = .seconds(4),
+        events: any ProductEventLogging = NoProductEvents(),
         now: @escaping () -> Date = Date.init
     ) {
         self.toastDuration = toastDuration
+        self.events = events
         onboardingPhotoSettings = onboardingPhotos ?? .fixed()
         self.editor = editor
         self.photoEditor = photoEditor
@@ -671,6 +676,17 @@ final class FeedViewModel {
     var onboardingPhotos: [ImageReference] {
         OnboardingPhotos.photos(style: onboardingPhotoSettings.style, favorites: onboardingUserPhotos,
                                 usesFavorites: onboardingPhotoSettings.usesFavorites)
+    }
+
+    /// Onboarding's practice deck has been done, so it opens finished if come back to and the first real card
+    /// skips its swipe demo.
+    var hasFinishedPractice: Bool { onboarding.hasFinishedPractice }
+
+    /// How the practice deck is going (JUN-164). Only logged, and finishing it remembered: practice never
+    /// decides, spends a swipe, fills the pile or touches the history.
+    func notePractice(_ event: PracticeEvent) {
+        events.log(.practice(event))
+        if event == .finished { onboarding.finishPractice() }
     }
 
     /// Onboarding can step back from where it is. Not mid-purchase, nor once the user has finished.

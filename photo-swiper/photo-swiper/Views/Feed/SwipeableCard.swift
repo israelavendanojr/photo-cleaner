@@ -27,6 +27,12 @@ struct SwipeableCard<Content: View>: View {
     /// once it's in place. Nothing is released or swiped.
     let canCommit: (SwipeDirection) -> Bool
     let onRefused: (SwipeDirection) -> Void
+    /// False for a way this card doesn't go at all (onboarding's practice deck, JUN-164). Unlike `canCommit`,
+    /// nothing flies: a drag that way drags stiffly, never arms, and springs back on release, with no haptic.
+    /// Buttons and VoiceOver can't send it that way either, and it isn't offered as an action.
+    /// `onDisallowed` hears about each try. Every way is allowed in the feed.
+    let allows: (SwipeDirection) -> Bool
+    let onDisallowed: (SwipeDirection) -> Void
     @ViewBuilder let content: Content
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -56,8 +62,12 @@ struct SwipeableCard<Content: View>: View {
         nudges: Bool = false,
         canCommit: @escaping (SwipeDirection) -> Bool = { _ in true },
         onRefused: @escaping (SwipeDirection) -> Void = { _ in },
+        allows: @escaping (SwipeDirection) -> Bool = { _ in true },
+        onDisallowed: @escaping (SwipeDirection) -> Void = { _ in },
         @ViewBuilder content: () -> Content
     ) {
+        self.allows = allows
+        self.onDisallowed = onDisallowed
         self.canCommit = canCommit
         self.onRefused = onRefused
         self.isEnabled = isEnabled
@@ -106,7 +116,7 @@ struct SwipeableCard<Content: View>: View {
             }
             .accessibilityActions {
                 if isEnabled {
-                    ForEach(SwipeDirection.allCases, id: \.self) { direction in
+                    ForEach(SwipeDirection.allCases.filter(allows), id: \.self) { direction in
                         Button(label(direction)) { attempt(direction) }
                     }
                 }
@@ -127,10 +137,12 @@ struct SwipeableCard<Content: View>: View {
                 lastTouch = .now
                 if isFlying { staleDragStart = value.startLocation }
                 guard value.startLocation != staleDragStart else { return }
-                // Follows the finger even when out of swipes; refusal waits for the release.
-                offset = value.translation
-                progress = Self.progress(for: value.translation)
-                let direction = SwipeThresholds.armed(value.translation)
+                // Follows the finger even when out of swipes; refusal waits for the release. A way that
+                // isn't allowed at all follows it stiffly, and never arms.
+                let isAllowed = Self.heading(value.translation).map(allows) ?? true
+                offset = isAllowed ? value.translation : CGSize(width: value.translation.width * Self.stiffness, height: value.translation.height * Self.stiffness)
+                progress = isAllowed ? Self.progress(for: value.translation) : 0
+                let direction = SwipeThresholds.armed(value.translation).flatMap { allows($0) ? $0 : nil }
                 if direction != armed {
                     armed = direction
                     if direction != nil { Haptics.threshold() }
@@ -144,9 +156,11 @@ struct SwipeableCard<Content: View>: View {
                     return
                 }
                 guard !isFlying else { return }
-                if let direction = SwipeThresholds.commit(value.translation, predicted: value.predictedEndTranslation) {
+                let committed = SwipeThresholds.commit(value.translation, predicted: value.predictedEndTranslation)
+                if let direction = committed, allows(direction) {
                     attempt(direction)
                 } else {
+                    if let committed { onDisallowed(committed) }
                     armed = nil
                     withAnimation(DS.Motion.snapBack) {
                         offset = .zero
@@ -159,6 +173,10 @@ struct SwipeableCard<Content: View>: View {
     /// Flies off, or rewinds when the swipe can't go through.
     private func attempt(_ direction: SwipeDirection) {
         guard isEnabled, !isFlying else { return }
+        guard allows(direction) else {
+            onDisallowed(direction)
+            return
+        }
         guard canCommit(direction) else {
             rewind(direction)
             return
@@ -254,6 +272,17 @@ struct SwipeableCard<Content: View>: View {
     }
 
     // MARK: Geometry
+
+    /// How much of the finger's travel a drag the card won't go follows.
+    private static var stiffness: CGFloat { 0.3 }
+
+    /// The way a drag leans before it's far enough to count. Nil for straight down, which is never a swipe.
+    private static func heading(_ t: CGSize) -> SwipeDirection? {
+        if abs(t.width) >= abs(t.height) {
+            return t.width < 0 ? .left : t.width > 0 ? .right : nil
+        }
+        return t.height < 0 ? .up : nil
+    }
 
     private static func progress(for translation: CGSize) -> Double {
         let distance = max(abs(translation.width) / SwipeThresholds.horizontal, -translation.height / SwipeThresholds.up)

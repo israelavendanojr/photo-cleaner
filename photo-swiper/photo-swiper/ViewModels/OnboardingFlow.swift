@@ -24,6 +24,8 @@ final class OnboardingFlow {
     /// What brings the user here, as answered, and any words typed for "Other". Saved on the phone.
     private(set) var reason: ReasonAnswer?
     private(set) var reasonDetail: String?
+    /// Onboarding's practice deck has been done (JUN-164). Saved on the phone.
+    private(set) var hasFinishedPractice: Bool
 
     /// Holds whether onboarding is done.
     private let defaults: UserDefaults
@@ -39,6 +41,13 @@ final class OnboardingFlow {
         spaceAnswers = Set(saved.compactMap(SpaceAnswer.init(rawValue:)))
         reason = defaults.string(forKey: DefaultsKey.onboardingReason).flatMap(ReasonAnswer.init(rawValue:))
         reasonDetail = defaults.string(forKey: DefaultsKey.onboardingReasonDetail)
+        hasFinishedPractice = defaults.bool(forKey: DefaultsKey.hasFinishedPractice)
+    }
+
+    /// The practice deck's last step is done. Saved at once, so leaving before Continue still counts.
+    func finishPractice() {
+        hasFinishedPractice = true
+        defaults.set(true, forKey: DefaultsKey.hasFinishedPractice)
     }
 
     /// Picks or unpicks one answer to "What's taking up space?" and saves the picks.
@@ -99,14 +108,18 @@ final class OnboardingFlow {
     }
 
     /// Moves onboarding past photo access to the next step that applies. True when none is left and it should finish.
-    /// "Your library" always comes first; the rest are checked as they're reached, so e.g. a restore that
-    /// lands meanwhile skips the offer.
+    /// "Your library" and then practice always come first; the rest are checked as they're reached, so e.g. a
+    /// restore that lands meanwhile skips the offer.
     func advance(isUnlocked: () -> Bool) async -> Bool {
         if onboardingStep == .intro {
             onboardingStep = .library
             return false
         }
         if onboardingStep == .library {
+            onboardingStep = .practice
+            return false
+        }
+        if onboardingStep == .practice {
             // Once offered it stays, so coming back through after answering iOS still shows it.
             if !offersReminderStep { offersReminderStep = await reminderStepApplies() }
             if offersReminderStep {
@@ -125,11 +138,12 @@ final class OnboardingFlow {
     var canGoBack: Bool { holdsOnboarding && onboardingStep != .intro }
 
     /// Back one step after photo access: the offer to reminders where they were shown, otherwise to
-    /// "Your library", and "Your library" to the primer.
+    /// practice; reminders to practice, practice to "Your library", and "Your library" to the primer.
     func goBack() {
         switch onboardingStep {
-        case .upsell: onboardingStep = offersReminderStep ? .notifications : .library
-        case .notifications: onboardingStep = .library
+        case .upsell: onboardingStep = offersReminderStep ? .notifications : .practice
+        case .notifications: onboardingStep = .practice
+        case .practice: onboardingStep = .library
         case .library, .intro: onboardingStep = .intro
         }
     }

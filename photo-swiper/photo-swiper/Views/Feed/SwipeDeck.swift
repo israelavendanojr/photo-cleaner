@@ -20,6 +20,9 @@ struct SwipeDeck: View {
     var onOpenReview: (ReviewSet) -> Void = { _ in }
     /// Shows the swipe caption and plays the swipe demo on the top card.
     var showsHint = false
+    /// With `showsHint`, plays the demo too. Off once onboarding's practice deck has taught the swipe (JUN-164);
+    /// the caption still shows.
+    var playsSwipeDemo = true
     /// Deals the cards in from above when the deck first appears (straight after onboarding).
     var dealsIn = false
     /// False when the top card can't be swiped that way. Asked as a swipe commits. The card then
@@ -88,7 +91,7 @@ struct SwipeDeck: View {
                         progress: isTop ? $progress : .constant(0),
                         onRelease: { release($0, card: card) },
                         onSwipe: { finish($0, card: card) },
-                        nudges: isTop && showsHint,
+                        nudges: isTop && showsHint && playsSwipeDemo,
                         canCommit: { !isTop || canSwipe($0, card) },
                         onRefused: { queuedEdit = nil; onRefused($0, card) }
                     ) {

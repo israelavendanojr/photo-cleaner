@@ -64,7 +64,7 @@ struct LibraryFindingsTests {
 
         await vm.advanceOnboarding()
         await follow.value
-        #expect(vm.onboardingStep == .upsell, "The loop ended on its own once the step moved on")
+        #expect(vm.onboardingStep == .practice, "The loop ended on its own once the step moved on")
     }
 
     @Test func followingOutsideYourLibraryDoesNothing() async {

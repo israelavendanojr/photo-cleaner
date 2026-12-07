@@ -59,6 +59,8 @@ enum DefaultsKey {
     static let onboardingSpaceAnswers = "onboardingSpaceAnswers"
     static let onboardingReason = "onboardingReason"
     static let onboardingReasonDetail = "onboardingReasonDetail"
+    /// Set once onboarding's practice deck is done (JUN-164), so the first real card skips its swipe demo.
+    static let hasFinishedPractice = "hasFinishedPractice"
     /// Set after the first swipe, so the swipe hint shows once ever.
     static let hasSeenSwipeHint = "hasSeenSwipeHint"
     /// The last unlock state StoreKit reported, so launch doesn't flash locked. StoreKit corrects it.

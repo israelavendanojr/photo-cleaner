@@ -56,6 +56,7 @@ final class OnboardingUITests: BristleUITestCase {
         XCTAssertTrue(waitForHittable(libraryContinue))
         attachScreenshot(app, "your library")
         libraryContinue.tap()
+        completePractice(app, screenshots: true)
         // Reminders only show while the simulator hasn't been asked about notifications yet.
         let skipReminders = app.buttons["onboarding.notifications.skip"]
         if skipReminders.waitForExistence(timeout: 4) {
@@ -94,7 +95,7 @@ final class OnboardingUITests: BristleUITestCase {
 
         welcome.tap()
         XCTAssertTrue(screenshots.waitForExistence(timeout: 3))
-        XCTAssertEqual(progress.label, "Step 2 of 7")
+        XCTAssertEqual(progress.label, "Step 2 of 8")
         // Unanswered, so a swipe can't go on past it.
         swipe(app, forward: true)
         XCTAssertTrue(stays(for: 1) { screenshots.isHittable }, "Pick something first")
@@ -102,7 +103,7 @@ final class OnboardingUITests: BristleUITestCase {
         app.buttons["onboarding.space.continue"].tap()
 
         XCTAssertTrue(other.waitForExistence(timeout: 3))
-        XCTAssertEqual(progress.label, "Step 3 of 7")
+        XCTAssertEqual(progress.label, "Step 3 of 8")
         swipe(app, forward: true)
         XCTAssertTrue(stays(for: 1) { other.isHittable }, "Answer first")
         // Other opens a line to type in, and Continue.
@@ -114,20 +115,22 @@ final class OnboardingUITests: BristleUITestCase {
         app.buttons["onboarding.reason.continue"].tap()
 
         XCTAssertTrue(access.waitForExistence(timeout: 3))
-        XCTAssertEqual(progress.label, "Step 4 of 7")
+        XCTAssertEqual(progress.label, "Step 4 of 8")
         swipe(app, forward: true)
         XCTAssertTrue(stays(for: 1) { access.isHittable }, "Access needs the button")
 
         access.tap()
         XCTAssertTrue(libraryContinue.waitForExistence(timeout: 6))
-        XCTAssertEqual(progress.label, "Step 5 of 7")
+        XCTAssertEqual(progress.label, "Step 5 of 8")
         XCTAssertEqual(app.staticTexts["onboarding.library.title"].label, "Let's see what we can clear.")
         XCTAssertTrue(waitForHittable(libraryContinue))
         libraryContinue.tap()
+        XCTAssertEqual(progress.label, "Step 6 of 8")
+        completePractice(app)
         XCTAssertTrue(skipReminders.waitForExistence(timeout: 4), "The mock hasn't been asked about notifications")
         skipReminders.tap()
         XCTAssertTrue(close.waitForExistence(timeout: 4))
-        XCTAssertEqual(progress.label, "Step 7 of 7")
+        XCTAssertEqual(progress.label, "Step 8 of 8")
         XCTAssertTrue(waitForHittable(close))
         attachScreenshot(app, "upsell")
         // Nothing after the offer to swipe to.
@@ -137,8 +140,15 @@ final class OnboardingUITests: BristleUITestCase {
         // Back by the button, then by swiping from mid-screen.
         app.buttons["onboarding.back"].tap()
         XCTAssertTrue(skipReminders.waitForExistence(timeout: 3))
-        XCTAssertEqual(progress.label, "Step 6 of 7")
+        XCTAssertEqual(progress.label, "Step 7 of 8")
         swipe(app, forward: false)
+        // Practice, already done: its closing line and Continue, and a page swipe doesn't leave it.
+        let practiceContinue = app.buttons["onboarding.practice.continue"]
+        XCTAssertTrue(practiceContinue.waitForExistence(timeout: 3))
+        XCTAssertEqual(progress.label, "Step 6 of 8")
+        swipe(app, forward: false)
+        XCTAssertTrue(stays(for: 1) { practiceContinue.isHittable }, "The swipe is the card's here")
+        app.buttons["onboarding.back"].tap()
         XCTAssertTrue(libraryContinue.waitForExistence(timeout: 3))
         swipe(app, forward: false)
         XCTAssertTrue(access.waitForExistence(timeout: 3))
@@ -152,12 +162,57 @@ final class OnboardingUITests: BristleUITestCase {
         swipe(app, forward: false)
         XCTAssertTrue(welcome.waitForExistence(timeout: 3))
 
-        // Forward again by swiping, through the pages already reached, without a second prompt.
-        for page in [screenshots, other, access, libraryContinue, skipReminders, close] {
+        // Forward again by swiping, through the pages already reached, without a second prompt. Practice
+        // only moves on by its Continue.
+        for page in [screenshots, other, access, libraryContinue, practiceContinue] {
             swipe(app, forward: true)
             XCTAssertTrue(page.waitForExistence(timeout: 3))
         }
+        swipe(app, forward: true)
+        XCTAssertTrue(stays(for: 1) { practiceContinue.isHittable })
+        practiceContinue.tap()
+        XCTAssertTrue(skipReminders.waitForExistence(timeout: 3))
+        swipe(app, forward: true)
+        XCTAssertTrue(close.waitForExistence(timeout: 3))
         close.tap()
         XCTAssertTrue(waitForTopCard(app, not: "none", timeout: 8), "Finishing again opens the feed")
+    }
+
+    /// Goes through onboarding's practice deck (JUN-164): a wrong button springs back, then each card the way
+    /// it asks, by swipe and by button, then Undo, and Continue.
+    @MainActor
+    private func completePractice(_ app: XCUIApplication, screenshots: Bool = false) {
+        let instruction = app.staticTexts["onboarding.practice.instruction"]
+        let card = app.descendants(matching: .any)["onboarding.practice.card"]
+        XCTAssertTrue(instruction.waitForExistence(timeout: 4), "Practice follows Your library")
+        XCTAssertEqual(instruction.label, "Swipe left to delete")
+        if screenshots { attachScreenshot(app, "practice") }
+        XCTAssertTrue(card.waitForExistence(timeout: 3))
+
+        // Keep isn't what's asked for: nothing moves on.
+        app.buttons["Keep"].tap()
+        XCTAssertTrue(stays(for: 1) { instruction.label == "Swipe left to delete" }, "A wrong way springs back")
+
+        card.swipeLeft()
+        XCTAssertTrue(wait(for: instruction, label: "Swipe right to keep"))
+        app.buttons["Keep"].tap()
+        XCTAssertTrue(wait(for: instruction, label: "Swipe up to decide later"))
+        card.swipeUp()
+        XCTAssertTrue(wait(for: instruction, label: "Changed your mind? Tap Undo"))
+        if screenshots { attachScreenshot(app, "practice undo") }
+        app.buttons["onboarding.practice.undo"].tap()
+        XCTAssertTrue(wait(for: instruction, label: "Deleted photos wait in your bin. Nothing's gone until you clear it."))
+        let practiceContinue = app.buttons["onboarding.practice.continue"]
+        XCTAssertTrue(waitForHittable(practiceContinue))
+        if screenshots { attachScreenshot(app, "practice done") }
+        practiceContinue.tap()
+    }
+
+    /// Waits for `element`'s label to read `label`.
+    @MainActor
+    private func wait(for element: XCUIElement, label: String, timeout: TimeInterval = 4) -> Bool {
+        let predicate = NSPredicate(format: "label == %@", label)
+        let expectation = XCTNSPredicateExpectation(predicate: predicate, object: element)
+        return XCTWaiter.wait(for: [expectation], timeout: timeout) == .completed
     }
 }
