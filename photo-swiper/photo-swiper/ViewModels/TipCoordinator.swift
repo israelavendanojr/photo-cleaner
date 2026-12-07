@@ -42,8 +42,9 @@ final class TipCoordinator {
     @ObservationIgnored private let defaults: UserDefaults
 
     static let historyKey = "tips.history"
-    /// Covers that live inside the feed's own views, which go when the feed does.
-    private static let feedCovers: Set<TipCover> = [.review, .preview, .menu, .pileFullAlert]
+    /// Covers that live inside the tabs' own views (the feed's, and Settings over the Library), which go when the
+    /// tabs do.
+    private static let feedCovers: Set<TipCover> = [.review, .preview, .menu, .pileFullAlert, .settings]
 
     init(defaults: UserDefaults, isEnabled: Bool) {
         self.defaults = defaults
@@ -69,6 +70,11 @@ final class TipCoordinator {
     func leftFeed() {
         clear()
         covers.subtract(Self.feedCovers)
+    }
+
+    /// The place a tip was shown inside has gone (the Library tab, left for another), so its tip goes too.
+    func leftInside(_ cover: TipCover) {
+        if showingInside == cover { clear() }
     }
 
     /// Picks the tip `moment` calls for, if any. It isn't seen until the view draws it (`displayed`). `inside` is

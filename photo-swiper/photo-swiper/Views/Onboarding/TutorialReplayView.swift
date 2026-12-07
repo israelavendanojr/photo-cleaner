@@ -44,4 +44,10 @@ struct TutorialReplayView: View {
         .environment(FeedViewModel.mock())
         .dynamicTypeSize(.xxLarge)
 }
+
+#Preview("Accessibility size") {
+    TutorialReplayView(onClose: {})
+        .environment(FeedViewModel.mock())
+        .dynamicTypeSize(.accessibility3)
+}
 #endif

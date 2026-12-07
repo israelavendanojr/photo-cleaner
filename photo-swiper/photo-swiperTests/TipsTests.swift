@@ -314,6 +314,45 @@ struct TipsTests {
         #expect(tips.history.retired.isEmpty)
     }
 
+    @Test func theLibraryTipShowsEvenWhenTheTabReportsBeforeItsCover() async throws {
+        let vm = FeedViewModel(library: FakeLibrary(), builder: MockFeedBuilder(), entitlements: TestEntitlements(),
+                               defaults: freshDefaults())
+        await vm.start()
+        vm.decideCurrent(.left)
+        #expect(vm.tip?.tip == .bin, "A feed tip is up as the user taps Library")
+        vm.tipLibraryShown(true)
+        vm.tipCover(.otherTab, isUp: true)
+        #expect(vm.tip?.tip == .topCategories)
+    }
+
+    @Test func leavingTheLibraryForAnotherTabTakesItsTipAway() async throws {
+        let vm = FeedViewModel(library: FakeLibrary(), builder: MockFeedBuilder(), entitlements: TestEntitlements(),
+                               defaults: freshDefaults())
+        await vm.start()
+        vm.tipLibraryShown(true)
+        vm.tipDisplayed(try #require(vm.tip))
+        vm.tipLibraryShown(false)
+        vm.tipCover(.otherTab, isUp: true)
+        #expect(vm.tip == nil, "Gone, not left drawing on a hidden tab")
+    }
+
+    @Test func theLibraryTipWaitsForTheFeedPhase() async {
+        let library = FakeLibrary()
+        library.needsPrompt = true
+        let vm = FeedViewModel(library: library, builder: MockFeedBuilder(), entitlements: TestEntitlements(),
+                               defaults: freshDefaults())
+        await vm.start()
+        vm.tipLibraryShown(true)
+        #expect(vm.tip == nil)
+    }
+
+    @Test func tipsComeBackAfterTheTabsGoWithSettingsUp() {
+        let tips = TipCoordinator(defaults: freshDefaults(), isEnabled: true)
+        tips.cover(.settings, isUp: true)
+        tips.leftFeed()
+        #expect(tips.consider(.deleted, settings: TipSettings(), access: Self.access()) == .bin)
+    }
+
     // MARK: Replay tutorial
 
     @Test func replayingTheTutorialResetsTipsAndNothingElse() async throws {

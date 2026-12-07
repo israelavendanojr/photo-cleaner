@@ -23,6 +23,8 @@ struct LibraryList: View {
         if access.isVisible {
             VStack(alignment: .leading, spacing: DS.Spacing.s) {
                 header
+                    // Its first-time tip points here, under the title, once there are rows to tap (JUN-168).
+                    .tipAnchor(.topCategories, isActive: !isLoading && !rows.isEmpty)
                 if rows.isEmpty {
                     Text(snapshot.scanPercent == nil
                         ? "Nothing obvious left to clear."
@@ -43,8 +45,6 @@ struct LibraryList: View {
                         Rule()
                     }
                     .redacted(reason: isLoading ? .placeholder : [])
-                    // Its first-time tip points at the rows once they're there (JUN-168).
-                    .tipAnchor(.topCategories, isActive: !isLoading)
                 }
             }
             .disabled(isLoading)
