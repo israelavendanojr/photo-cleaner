@@ -185,6 +185,70 @@ struct TipsTests {
         #expect(TipCoordinator(defaults: defaults, isEnabled: true).history == TipHistory())
     }
 
+    // MARK: Full screen (P1)
+
+    @Test func fullScreenPicksTheViewersOwnTip() {
+        #expect(pick(.fullScreen(isVideo: true, isLivePhoto: false))?.tip == .videoEdit)
+        #expect(pick(.fullScreen(isVideo: false, isLivePhoto: true))?.tip == .livePhoto)
+        #expect(pick(.fullScreen(isVideo: false, isLivePhoto: false))?.tip == .fullScreenSwipe)
+        #expect(pick(.fullScreen(isVideo: true, isLivePhoto: false), TipHistory(retired: [.videoEdit]))?.tip == .fullScreenSwipe,
+                "Swiping is next once the video's tip is seen")
+    }
+
+    @Test func fullScreenTipsWaitTheirTurn() {
+        let history = TipHistory(swipeCount: 3, lastTipAt: 1)
+        #expect(pick(.fullScreen(isVideo: true, isLivePhoto: false), history) == nil, "P1 tips keep the spacing")
+    }
+
+    @Test func aVideosTipNamesOnlyWhatsOn() throws {
+        let both = try #require(pick(.fullScreen(isVideo: true, isLivePhoto: false)))
+        #expect(TipCopy.text(for: both.tip, access: both.access, features: both.features) == "Drag the handles to trim. Compress to shrink it.")
+        let trimOnly = try #require(pick(.fullScreen(isVideo: true, isLivePhoto: false), access: [.videoCompression: .off]))
+        #expect(TipCopy.text(for: trimOnly.tip, access: trimOnly.access, features: trimOnly.features) == "Drag the handles to trim.")
+        let compressOnly = try #require(pick(.fullScreen(isVideo: true, isLivePhoto: false), access: [.videoTrimmer: .off]))
+        #expect(TipCopy.text(for: compressOnly.tip, features: compressOnly.features) == "Compress to shrink it.")
+        let neither = pick(.fullScreen(isVideo: true, isLivePhoto: false), access: [.videoTrimmer: .off, .videoCompression: .off])
+        #expect(neither?.tip == .fullScreenSwipe, "No editing, no editing tip")
+    }
+
+    @Test func lockedEditingStillGetsTheTip() {
+        let locked = pick(.fullScreen(isVideo: true, isLivePhoto: false), access: [.videoTrimmer: .locked, .videoCompression: .locked])
+        #expect(locked?.tip == .videoEdit)
+        #expect(locked?.access == .locked)
+    }
+
+    @Test func aLivePhotoWithoutFlattenStillLearnsToHold() throws {
+        let noFlatten = try #require(pick(.fullScreen(isVideo: false, isLivePhoto: true), access: [.livePhotoFlatten: .off]))
+        #expect(noFlatten.tip == .livePhoto)
+        #expect(TipCopy.text(for: noFlatten.tip, features: noFlatten.features) == "Hold to play.")
+    }
+
+    @Test func aViewersTipShowsInsideItsCover() {
+        let tips = TipCoordinator(defaults: freshDefaults(), isEnabled: true)
+        tips.cover(.preview, isUp: true)
+        let moment = TipMoment.fullScreen(isVideo: true, isLivePhoto: false)
+        #expect(tips.consider(moment, settings: TipSettings(), access: Self.access()) == nil, "Not from the feed")
+        #expect(tips.consider(moment, settings: TipSettings(), access: Self.access(), inside: .preview) == .videoEdit)
+        tips.dismiss()
+        tips.cover(.paywall, isUp: true)
+        #expect(tips.consider(moment, settings: TipSettings(), access: Self.access(), inside: .preview) == nil,
+                "Another cover still holds it back")
+    }
+
+    @Test func openingFullScreenRetiresItsTipAndCoversTheFeed() async throws {
+        let vm = FeedViewModel(library: FakeLibrary(), builder: MockFeedBuilder(), entitlements: TestEntitlements(),
+                               defaults: freshDefaults())
+        await vm.start()
+        let item = try #require(vm.currentCard?.items.first)
+        vm.tipFullScreen(item)
+        #expect(vm.tips.history.retired.contains(.fullScreen))
+        vm.considerTip(.deleted)
+        #expect(vm.tip == nil, "Nothing from the feed while the viewer is up")
+        vm.tipFullScreen(nil)
+        vm.considerTip(.deleted)
+        #expect(vm.tip?.tip == .bin)
+    }
+
     // MARK: Seen only once drawn
 
     @Test func aTipDroppedBeforeItsDrawnIsntUsedUp() {
