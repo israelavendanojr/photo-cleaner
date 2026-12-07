@@ -26,6 +26,16 @@ struct PracticeDeck: Equatable {
             case .undo: "Changed your mind? Tap Undo"
             }
         }
+
+        /// The card's VoiceOver hint. A VoiceOver swipe moves focus, so it names the action instead.
+        var voiceOverHint: String {
+            switch self {
+            case .delete: "Use the Delete action or button."
+            case .keep: "Use the Keep action or button."
+            case .later: "Use the Later action or button."
+            case .undo: "Use the Undo button above the photo."
+            }
+        }
     }
 
     /// Shown in place of the instruction once practice is done, before Continue.

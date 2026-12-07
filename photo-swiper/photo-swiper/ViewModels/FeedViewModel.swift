@@ -665,7 +665,7 @@ final class FeedViewModel {
     }
 
     /// Back one step after photo access: the offer to reminders where they were shown, otherwise to
-    /// "Your library", and from there to the primer.
+    /// practice; reminders to practice, practice to "Your library", and from there to the primer.
     func goBackInOnboarding() {
         guard canGoBackInOnboarding else { return }
         onboarding.goBack()

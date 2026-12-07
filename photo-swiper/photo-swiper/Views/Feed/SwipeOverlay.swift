@@ -4,11 +4,13 @@ import SwiftUI
 struct SwipeOverlay: View {
     let offset: CGSize
     let label: (SwipeDirection) -> String
+    /// A way the card doesn't go never shows its stamp, however far it's dragged (onboarding's practice).
+    var allows: (SwipeDirection) -> Bool = { _ in true }
 
     var body: some View {
-        let left = ramp(-offset.width)
-        let right = ramp(offset.width)
-        let up = ramp(-offset.height) * (1 - max(left, right))
+        let left = allows(.left) ? ramp(-offset.width) : 0
+        let right = allows(.right) ? ramp(offset.width) : 0
+        let up = allows(.up) ? ramp(-offset.height) * (1 - max(left, right)) : 0
 
         ZStack {
             SwipeStamp(kind: .delete, text: label(.left))

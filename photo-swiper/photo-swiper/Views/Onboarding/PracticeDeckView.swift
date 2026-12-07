@@ -16,6 +16,8 @@ struct PracticeDeckView<Footer: View>: View {
     @State private var deck: PracticeDeck
     @State private var request: SwipeDirection?
     @State private var progress = 0.0
+    /// Leaving has been reported and the user hasn't come back since, so a background then Back counts once.
+    @State private var hasReportedLeaving = false
     @Environment(\.scenePhase) private var scenePhase
 
     init(
@@ -63,6 +65,9 @@ struct PracticeDeckView<Footer: View>: View {
             if phase == .background {
                 noteLeft()
             }
+            if phase == .active {
+                hasReportedLeaving = false
+            }
         }
     }
 
@@ -74,6 +79,8 @@ struct PracticeDeckView<Footer: View>: View {
             .foregroundStyle(DS.Palette.ink)
             .frame(maxWidth: .infinity, alignment: .leading)
             .fixedSize(horizontal: false, vertical: true)
+            // The page can't scroll (swiping up is one of the moves), so past this the deck would have no room.
+            .dynamicTypeSize(...DynamicTypeSize.accessibility2)
             .contentTransition(.opacity)
             .animation(DS.Motion.calm, value: deck.step)
             .modifier(Nudge(count: deck.nudges))
@@ -110,7 +117,7 @@ struct PracticeDeckView<Footer: View>: View {
                     allows: { deck.allows($0) },
                     onDisallowed: { _ in refuse() }
                 ) {
-                    PracticeCard(photo: deck.photos[index], isTop: isTop, hint: isTop && !deck.isFinished ? deck.instruction : nil)
+                    PracticeCard(photo: deck.photos[index], isTop: isTop, hint: isTop ? deck.step?.voiceOverHint : nil)
                 }
                 .modifier(StackedBehind(depth: isTop ? 0 : 1, tilt: StackPose.tilt(for: "practice-\(index)"), progress: progress))
                 .allowsHitTesting(isTop)
@@ -167,7 +174,8 @@ struct PracticeDeckView<Footer: View>: View {
     }
 
     private func noteLeft() {
-        guard !startsFinished, let step = deck.step else { return }
+        guard !startsFinished, !hasReportedLeaving, let step = deck.step else { return }
+        hasReportedLeaving = true
         onEvent(.left(step))
     }
 

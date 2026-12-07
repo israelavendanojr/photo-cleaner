@@ -291,7 +291,8 @@ struct OnboardingView: View {
             .onChanged { value in
                 let dx = value.translation.width
                 if isSwiping == nil { isSwiping = abs(dx) > abs(value.translation.height) }
-                guard isSwiping == true else { return }
+                // On practice the swipe is the card's, so the page doesn't even lean.
+                guard isSwiping == true, current != .practice else { return }
                 dragX = dx
                 let crossed = allows(dx) && abs(dx) > commitDistance(width: width)
                 if crossed != hasCrossedCommit {

@@ -1,8 +1,10 @@
+import CoreGraphics
 import Foundation
 import Testing
 @testable import photo_swiper
 
-/// Records every product event, so a test can see what practice reported.
+/// Records every product event, so a test can see what practice reported. Unchecked: the logger protocol is
+/// Sendable, but this fake is only touched from the main-actor test that owns it.
 private final class RecordingEvents: ProductEventLogging, @unchecked Sendable {
     private(set) var events: [ProductEvent] = []
     func log(_ event: ProductEvent) {
@@ -128,6 +130,10 @@ struct OnboardingPracticeTests {
         #expect(vm.hasFinishedPractice)
         #expect(defaults.bool(forKey: DefaultsKey.hasFinishedPractice))
 
+        let relaunched = FeedViewModel(library: library, builder: MockFeedBuilder(), entitlements: TestEntitlements(),
+                                       defaults: defaults)
+        #expect(relaunched.hasFinishedPractice, "Remembered across launches")
+
         vm.admin.debugResetOnboarding()
         #expect(!defaults.bool(forKey: DefaultsKey.hasFinishedPractice))
     }
@@ -175,6 +181,11 @@ struct OnboardingPracticeTests {
         #expect(deck.step == .delete)
     }
 
+    @Test(arguments: OnboardingPhotoStyle.allCases)
+    func everyBundledSetHasAPhotoPerCard(_ style: OnboardingPhotoStyle) {
+        #expect(OnboardingPhotos.photos(style: style).count >= PracticeDeck.cardCount)
+    }
+
     @Test func practiceUsesTheBundledPhotosNeverTheUsersOwn() {
         let deck = PracticeDeck(photos: photos)
         #expect(deck.photos.count == PracticeDeck.cardCount)
@@ -192,5 +203,61 @@ struct OnboardingPracticeTests {
         #expect(deck.isFinished)
         #expect(!deck.canUndo)
         #expect(deck.instruction == PracticeDeck.closingLine)
+    }
+}
+
+/// How a drag follows and lets go (`SwipeThresholds.follow` / `release`). The feed allows every way and must
+/// behave exactly as before; practice cards allow one (JUN-164).
+struct SwipeAllowsTests {
+    private static let all: (SwipeDirection) -> Bool = { _ in true }
+    private static let onlyLeft: (SwipeDirection) -> Bool = { $0 == .left }
+
+    private static let drags: [CGSize] = [
+        .zero, CGSize(width: -40, height: 5), CGSize(width: -130, height: 10), CGSize(width: 150, height: -20),
+        CGSize(width: 10, height: -140), CGSize(width: 0, height: 90), CGSize(width: -80, height: -80),
+    ]
+
+    @Test(arguments: drags)
+    func allowingEveryWayFollowsTheFingerAndArmsAsBefore(_ t: CGSize) {
+        let follow = SwipeThresholds.follow(t, allows: Self.all)
+        #expect(follow.offset == t)
+        #expect(follow.progress == SwipeThresholds.progress(for: t))
+        #expect(follow.armed == SwipeThresholds.armed(t))
+    }
+
+    @Test(arguments: drags)
+    func allowingEveryWayReleasesAsBefore(_ t: CGSize) {
+        let predicted = CGSize(width: t.width * 3, height: t.height * 3)
+        let release = SwipeThresholds.release(t, predicted: predicted, allows: Self.all)
+        if let direction = SwipeThresholds.commit(t, predicted: predicted) {
+            #expect(release == .commit(direction))
+        } else {
+            #expect(release == .snapBack)
+        }
+    }
+
+    @Test func aWayThatIsntAllowedDragsStifflyAndNeverArms() {
+        let t = CGSize(width: 200, height: 0)
+        let follow = SwipeThresholds.follow(t, allows: Self.onlyLeft)
+        #expect(follow.offset == CGSize(width: 200 * SwipeThresholds.stiffness, height: 0))
+        #expect(follow.progress == 0, "The card behind doesn't come up")
+        #expect(follow.armed == nil, "No threshold haptic")
+    }
+
+    @Test func theAllowedWayStillArms() {
+        let follow = SwipeThresholds.follow(CGSize(width: -200, height: 0), allows: Self.onlyLeft)
+        #expect(follow.armed == .left)
+    }
+
+    @Test func aFlickTheWrongWayIsDisallowedNotCommitted() {
+        let release = SwipeThresholds.release(CGSize(width: 40, height: 0), predicted: CGSize(width: 400, height: 0),
+                                              allows: Self.onlyLeft)
+        #expect(release == .disallowed(.right))
+    }
+
+    @Test func aShortDragTheWrongWayJustSnapsBack() {
+        let release = SwipeThresholds.release(CGSize(width: 20, height: 0), predicted: CGSize(width: 30, height: 0),
+                                              allows: Self.onlyLeft)
+        #expect(release == .snapBack)
     }
 }
