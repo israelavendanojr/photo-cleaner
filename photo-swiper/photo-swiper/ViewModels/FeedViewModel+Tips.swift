@@ -5,8 +5,11 @@ import OSLog
 /// read to draw the tip. The state lives in `TipCoordinator`; which tip a moment shows is `TipScheduler`'s.
 /// Tips are only ever considered in the feed, so onboarding never shows one.
 extension FeedViewModel {
-    /// The tip on screen, if any.
+    /// The tip picked to show, if any. It's on screen once `isTipDisplayed`.
     var tip: TipScheduler.Pick? { tips.showing }
+
+    /// The tip has been drawn, so a touch on the feed dismisses it.
+    var isTipDisplayed: Bool { tips.isDisplayed }
 
     /// The words for `pick`, worded for how its feature stands.
     func tipText(_ pick: TipScheduler.Pick) -> String {
@@ -22,12 +25,21 @@ extension FeedViewModel {
     /// Shows the tip `moment` calls for, if any is due. Only in the feed.
     func considerTip(_ moment: TipMoment) {
         guard phase == .feed else { return }
-        if let shown = tips.consider(moment, settings: tipTunables.settings, access: featureAccess) {
-            // Analytics spot: tip shown.
-            events.log(.tip(.shown, shown))
-            // A tip's name is the app's own wording, not anything of the user's.
-            Logger.app(category: "tips").debug("Showing the \(shown.rawValue, privacy: .public) tip")
-        }
+        tips.consider(moment, settings: tipTunables.settings, access: featureAccess)
+    }
+
+    /// The view drew `pick`, so it's seen and retired.
+    func tipDisplayed(_ pick: TipScheduler.Pick) {
+        guard tips.displayed(pick) else { return }
+        // Analytics spot: tip shown.
+        events.log(.tip(.shown, pick.tip))
+        // A tip's name is the app's own wording, not anything of the user's.
+        Logger.app(category: "tips").debug("Showing the \(pick.tip.rawValue, privacy: .public) tip")
+    }
+
+    /// The feed went (caught up, or onboarding replayed). Its own covers went with it.
+    func tipLeftFeed() {
+        tips.leftFeed()
     }
 
     /// A tap or drag anywhere on the feed while a tip is up.

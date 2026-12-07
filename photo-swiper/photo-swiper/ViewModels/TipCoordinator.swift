@@ -14,6 +14,8 @@ enum TipCover: Hashable, Sendable {
     case review, preview
     /// The Library or Admin tab is up instead of the feed.
     case otherTab
+    /// An alert over everything, such as saved progress that couldn't be opened.
+    case alert
 }
 
 /// First-time feature tips (JUN-168): which one is showing, and what's been shown, used and swiped since.
@@ -25,6 +27,9 @@ enum TipCover: Hashable, Sendable {
 final class TipCoordinator {
     /// The tip on screen, and how its feature stands, for its words.
     private(set) var showing: TipScheduler.Pick?
+    /// `showing` has been drawn. Until then it's only picked: a touch, a cover or a swipe drops it without
+    /// retiring it, so a tip is never used up unseen.
+    private(set) var isDisplayed = false
     private(set) var history: TipHistory
     /// False turns tips off altogether: debug's `-tips NO`, which UI tests pass so tips never land on them.
     let isEnabled: Bool
@@ -32,6 +37,8 @@ final class TipCoordinator {
     @ObservationIgnored private let defaults: UserDefaults
 
     static let historyKey = "tips.history"
+    /// Covers that live inside the feed's own views, which go when the feed does.
+    private static let feedCovers: Set<TipCover> = [.review, .preview, .menu, .pileFullAlert]
 
     init(defaults: UserDefaults, isEnabled: Bool) {
         self.defaults = defaults
@@ -44,14 +51,20 @@ final class TipCoordinator {
     func cover(_ cover: TipCover, isUp: Bool) {
         if isUp {
             covers.insert(cover)
-            showing = nil
+            clear()
         } else {
             covers.remove(cover)
         }
     }
 
-    /// Shows the tip `moment` calls for, if any. Retired as it shows: a tip seen once never comes back.
-    /// Returns what it showed, for analytics.
+    /// The feed went (caught up, or back to onboarding), taking its own sheets and menus with it without
+    /// saying so. Their covers go too, or tips would stay off for the rest of the launch.
+    func leftFeed() {
+        clear()
+        covers.subtract(Self.feedCovers)
+    }
+
+    /// Picks the tip `moment` calls for, if any. It isn't seen until the view draws it (`displayed`).
     @discardableResult
     func consider(_ moment: TipMoment, settings: TipSettings, access: (TierFeature) -> FeatureAccess) -> FeatureTip? {
         guard isEnabled, covers.isEmpty, showing == nil,
@@ -59,15 +72,25 @@ final class TipCoordinator {
             return nil
         }
         showing = pick
+        isDisplayed = false
+        return pick.tip
+    }
+
+    /// The view drew `pick`. Now it's seen: retired, so it never comes back, and the spacing starts from here.
+    /// True the first time, for counting what was shown.
+    @discardableResult
+    func displayed(_ pick: TipScheduler.Pick) -> Bool {
+        guard showing == pick, !isDisplayed else { return false }
+        isDisplayed = true
         history.retired.insert(pick.tip)
         history.lastTipAt = history.swipeCount
         save()
-        return pick.tip
+        return true
     }
 
     /// A swipe went through in the real deck. Any tip showing goes.
     func swiped() {
-        showing = nil
+        clear()
         history.swipeCount += 1
         save()
     }
@@ -76,25 +99,30 @@ final class TipCoordinator {
     /// True the first time, for counting first uses.
     @discardableResult
     func featureUsed(_ tip: FeatureTip) -> Bool {
-        if showing?.tip == tip { showing = nil }
+        if showing?.tip == tip { clear() }
         history.retired.insert(tip)
         let isFirst = history.used.insert(tip).inserted
         if isFirst { save() }
         return isFirst
     }
 
-    /// A tap or drag anywhere. Returns the tip that went, if one was showing.
+    /// A tap or drag anywhere. Returns the tip that went, if one was on screen.
     @discardableResult
     func dismiss() -> FeatureTip? {
-        defer { showing = nil }
-        return showing?.tip
+        defer { clear() }
+        return isDisplayed ? showing?.tip : nil
     }
 
     /// Settings' "Replay tutorial" (JUN-168 PR C): every tip can show again.
     func resetAll() {
-        showing = nil
+        clear()
         history = TipHistory()
         defaults.removeObject(forKey: Self.historyKey)
+    }
+
+    private func clear() {
+        showing = nil
+        isDisplayed = false
     }
 
     private func save() {

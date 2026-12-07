@@ -309,9 +309,11 @@ final class FeedViewModel {
         onboardingPhotos: OnboardingPhotoSettings? = nil,
         toastDuration: Duration = .seconds(4),
         tipTunables: TipTunables? = nil,
-        tipsEnabled: Bool = true
+        tipsEnabled: Bool = true,
+        defaults: UserDefaults = .standard
     ) {
-        self.init(library: library, builder: builder, store: store, entitlements: entitlements, allowanceStore: allowanceStore,
+        self.init(library: library, builder: builder, store: store, entitlements: entitlements, defaults: defaults,
+                  allowanceStore: allowanceStore,
                   allowanceTunables: allowanceTunables, freeTier: freeTier, features: features, notifier: notifier, editor: editor,
                   photoEditor: photoEditor, sharer: sharer, compression: compression, topCategories: topCategories,
                   onboardingPhotos: onboardingPhotos, toastDuration: toastDuration, tipTunables: tipTunables,

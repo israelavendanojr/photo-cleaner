@@ -48,8 +48,9 @@ struct CardStackView: View {
     }
 
     /// Going one by one is what the similar shots' and grouped sets' tips teach, so it retires them.
+    /// Goes by the card the review was opened from, never whatever is on top by now.
     private func openReview(_ set: ReviewSet) {
-        switch vm.currentCard {
+        switch vm.cards.first(where: { $0.id == set.id }) {
         case .similar: vm.tipFeatureUsed(.similarShots)
         case .duplicates, .batch: vm.tipFeatureUsed(.groupedSet)
         default: break
