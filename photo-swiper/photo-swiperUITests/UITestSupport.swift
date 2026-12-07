@@ -255,12 +255,18 @@ class BristleUITestCase: XCTestCase {
 }
 
 extension XCUIElement {
-    /// Drags the video timeline (`videoScrubber`) from near its start to `fraction` of its width. The timeline
-    /// maps x linearly onto the clip, so a paused video then sits at that fraction of its length.
+    /// Drags the video timeline (`videoScrubber`) from near its start to `fraction` of its width, and says whether
+    /// the playhead then reads that fraction of the clip (`waitForPlayhead`). The timeline maps x linearly onto the
+    /// clip, so a paused video sits there. A busy simulator sometimes drops a synthesized drag on this strip, as on
+    /// the Live Photo frame strip (docs/ci.md), so it drags up to 3 times; a seek that's really broken fails all 3.
     @MainActor
-    func scrub(to fraction: CGFloat) {
-        coordinate(withNormalizedOffset: CGVector(dx: 0.05, dy: 0.5))
-            .press(forDuration: 0.05, thenDragTo: coordinate(withNormalizedOffset: CGVector(dx: fraction, dy: 0.5)))
+    func seek(to fraction: CGFloat) -> Bool {
+        for _ in 0..<3 {
+            coordinate(withNormalizedOffset: CGVector(dx: 0.05, dy: 0.5))
+                .press(forDuration: 0.05, thenDragTo: coordinate(withNormalizedOffset: CGVector(dx: fraction, dy: 0.5)))
+            if waitForPlayhead(at: fraction, timeout: 2) { return true }
+        }
+        return false
     }
 
     /// Waits for the timeline's value ("0:15 of 0:30") to read within `tolerance` seconds of `fraction` of the

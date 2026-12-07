@@ -22,8 +22,7 @@ final class PreviewUITests: BristleUITestCase {
         XCTAssertTrue(onScreen(app, "Play").waitForExistence(timeout: 2))
 
         // Halfway, whatever the clip's length: paused, the playhead stays where the drag left it.
-        scrubber.scrub(to: 0.5)
-        XCTAssertTrue(scrubber.waitForPlayhead(at: 0.5), "Dragging the timeline seeks to that point: \(scrubber.value ?? "")")
+        XCTAssertTrue(scrubber.seek(to: 0.5), "Dragging the timeline seeks to that point: \(scrubber.value ?? "")")
         attachScreenshot(app, "scrubbed")
 
         tapCenter(onScreen(app, "Close"))

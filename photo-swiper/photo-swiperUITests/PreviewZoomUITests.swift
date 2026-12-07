@@ -71,8 +71,7 @@ final class PreviewZoomUITests: XCTestCase {
         XCTAssertTrue(waitForPlayButton(app, "Pause"), "Play works while zoomed")
         playPause.tap()
         XCTAssertTrue(waitForPlayButton(app, "Play"))
-        scrubber.scrub(to: 0.5)
-        XCTAssertTrue(scrubber.waitForPlayhead(at: 0.5), "The timeline scrubs while zoomed: \(scrubber.value ?? "")")
+        XCTAssertTrue(scrubber.seek(to: 0.5), "The timeline scrubs while zoomed: \(scrubber.value ?? "")")
 
         // As for the photo: the zoom-out animates with nothing to wait on.
         app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.45)).doubleTap()
