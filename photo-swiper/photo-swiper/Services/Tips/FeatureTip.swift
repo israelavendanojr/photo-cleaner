@@ -1,0 +1,117 @@
+import Foundation
+
+/// A one-time tip that teaches a feature the first time it shows up in the user's real deck (JUN-168).
+/// Onboarding's practice deck (JUN-164) teaches swiping and Undo; these teach everything else.
+///
+/// Adding a tip later is a case here, its arms below, a moment that can show it (`TipMoment`), where it points
+/// (`TipTarget`), and a `featureUsed` call wherever the feature is used.
+enum FeatureTip: String, CaseIterable, Codable, Sendable {
+    /// Tapping the middle of a photo or video opens it full screen. The tap is invisible on purpose.
+    case fullScreen
+    /// Best pick on top; a corner mark saves any of the others.
+    case similarShots
+    /// Duplicates and screenshot batches: the swipe decides the whole set, a tap goes one by one.
+    case groupedSet
+    /// The "to clear" counter is the bin.
+    case bin
+    /// Full-screen video: trim and compress (JUN-168 PR B).
+    case videoEdit
+    /// Full-screen Live Photo: hold to play, flatten (JUN-168 PR B).
+    case livePhoto
+    /// Full screen takes swipes too, and closes with a swipe down (JUN-168 PR B).
+    case fullScreenSwipe
+    /// The filter and sort pills (JUN-168 PR C).
+    case filterSort
+    /// Library's Top Categories rows focus the deck (JUN-168 PR C).
+    case topCategories
+
+    /// P0 first, then P1, then P2. Breaks ties when more than one tip could show at once.
+    var priority: Int {
+        switch self {
+        case .fullScreen, .similarShots, .groupedSet, .bin: 0
+        case .videoEdit, .livePhoto, .fullScreenSwipe: 1
+        case .filterSort, .topCategories: 2
+        }
+    }
+
+    /// Shows the moment its moment arrives, even inside the spacing between tips: a P0 card type the first
+    /// time it appears, and the bin right after the first delete. Anything else waits its turn.
+    var skipsSpacing: Bool {
+        switch self {
+        case .similarShots, .groupedSet, .bin: true
+        default: false
+        }
+    }
+
+    /// Where the tip points.
+    var target: TipTarget {
+        switch self {
+        case .fullScreen: .cardCenter
+        case .similarShots, .groupedSet: .cardBottom
+        case .bin: .binCounter
+        case .filterSort: .feedPills
+        case .topCategories: .topCategories
+        case .videoEdit, .livePhoto, .fullScreenSwipe: .fullScreen
+        }
+    }
+}
+
+/// What a tip points at. Each target marks itself with `.tipAnchor(_:)`.
+enum TipTarget: Hashable, Sendable {
+    /// The middle of the top card, where the full-screen tap is.
+    case cardCenter
+    /// The lower part of the top card, where a bundle's marks and "Tap to go one by one" are.
+    case cardBottom
+    /// The "to clear" counter.
+    case binCounter
+    case feedPills
+    case topCategories
+    /// Inside a full-screen viewer.
+    case fullScreen
+}
+
+/// How a feature stands for the user's plan, as a tip words it. `.off` features get no tip at all, so there's no
+/// case for it.
+enum TipAccess: Equatable, Sendable {
+    case unlocked
+    /// JUN-167's free tries. Nothing produces this yet; it's here so that wording drops in without reshaping tips.
+    case freeUsesLeft(Int)
+    /// Locked with no free tries left. The tip describes the feature and nothing more: tips never sell.
+    case locked
+
+    /// Nil for a feature that's off.
+    init?(_ access: FeatureAccess) {
+        switch access {
+        case .off: return nil
+        case .locked: self = .locked
+        case .unlocked: self = .unlocked
+        }
+    }
+}
+
+/// The tips' words, together so they're easy to change. One or two short lines each.
+enum TipCopy {
+    static func text(for tip: FeatureTip, access: TipAccess = .unlocked) -> String {
+        let description = describe(tip)
+        switch access {
+        case .unlocked, .locked:
+            return description
+        case .freeUsesLeft(let count):
+            return "\(description) Try it free, \(count) left today."
+        }
+    }
+
+    private static func describe(_ tip: FeatureTip) -> String {
+        switch tip {
+        case .fullScreen: "Tap the middle to open it full screen."
+        case .similarShots: "Best pick on top. Tap a corner mark to save any of the others."
+        case .groupedSet: "Swipe to decide the whole set, or tap to go through one by one."
+        case .bin: "This is your bin. Tap to review what's waiting."
+        case .videoEdit: "Drag the handles to trim. Compress to shrink it."
+        case .livePhoto: "Hold to play. Flatten to keep just the photo."
+        case .fullScreenSwipe: "You can swipe here too. Swipe down to close."
+        case .filterSort: "Filter and sort the deck from here."
+        case .topCategories: "Tap a category to focus the deck on it."
+        }
+    }
+}
