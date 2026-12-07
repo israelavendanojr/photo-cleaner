@@ -1,4 +1,5 @@
 import Foundation
+import OSLog
 
 /// First-time feature tips (JUN-168): the narrow intents views use to report what's happening, and what they
 /// read to draw the tip. The state lives in `TipCoordinator`; which tip a moment shows is `TipScheduler`'s.
@@ -24,6 +25,8 @@ extension FeedViewModel {
         if let shown = tips.consider(moment, settings: tipTunables.settings, access: featureAccess) {
             // Analytics spot: tip shown.
             events.log(.tip(.shown, shown))
+            // A tip's name is the app's own wording, not anything of the user's.
+            Logger.app(category: "tips").debug("Showing the \(shown.rawValue, privacy: .public) tip")
         }
     }
 

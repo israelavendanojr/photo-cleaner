@@ -40,7 +40,8 @@ private extension FeedViewModel {
     /// weeks of made-up deletes, for the Library dashboard; `-showLibrary YES` opens on that tab, and
     /// `-libraryScrollToBottom YES` scrolls it to the library card. `-limitedAccess YES` makes the mock library
     /// act as if only some photos were shared. With mocks, `-toastSeconds N` keeps the trim toast and the share notice up for
-    /// N seconds instead of 4, so UI tests on a slow runner still find them. `-tips NO` turns first-time tips off.
+    /// N seconds instead of 4, so UI tests on a slow runner still find them. `-tips NO` turns first-time tips off, and
+    /// `-resetTips YES` forgets which ones were seen.
     /// Release builds always run on the real library.
     static func launch() -> FeedViewModel {
         // Files a share left behind when the app last quit mid-share (JUN-8).
@@ -63,6 +64,10 @@ private extension FeedViewModel {
             UserDefaults.standard.removeObject(forKey: DefaultsKey.hasSeenSwipeHint)
             UserDefaults.standard.removeObject(forKey: DefaultsKey.hasFinishedPractice)
             UserDefaults.standard.set(true, forKey: DefaultsKey.debugShowOnboarding)
+        }
+        // `-resetTips YES` forgets which first-time tips were seen or used (JUN-168).
+        if UserDefaults.standard.bool(forKey: "resetTips") {
+            UserDefaults.standard.removeObject(forKey: TipCoordinator.historyKey)
         }
         // `-resetUpsell YES` forgets when the delete offer last showed, so it's due again.
         if UserDefaults.standard.bool(forKey: "resetUpsell") {
