@@ -4,6 +4,22 @@ import XCTest
 final class SettingsUITests: BristleUITestCase {
 
     @MainActor
+    func testReplayTutorialShowsThePracticeDeck() throws {
+        let app = launch()
+        openSettings(app)
+        let replay = app.buttons["settings.replayTutorial"]
+        XCTAssertTrue(replay.waitForExistence(timeout: 3))
+        replay.tap()
+        let instruction = app.staticTexts["onboarding.practice.instruction"]
+        XCTAssertTrue(instruction.waitForExistence(timeout: 4), "The practice deck opens")
+        XCTAssertEqual(instruction.label, "Swipe left to delete")
+        attachScreenshot(app, "replay tutorial")
+        app.buttons["tutorial.close"].tap()
+        XCTAssertTrue(instruction.waitForNonExistence(timeout: 3))
+        XCTAssertTrue(app.descendants(matching: .any)["settings.title"].exists, "Back in Settings")
+    }
+
+    @MainActor
     func testGearOpensSettings() throws {
         let app = launch()
         openSettings(app)

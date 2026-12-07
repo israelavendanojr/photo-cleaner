@@ -249,6 +249,68 @@ struct TipsTests {
         #expect(vm.tip?.tip == .bin)
     }
 
+    // MARK: Filter and sort, Top Categories (P2)
+
+    @Test func theFilterAndSortTipWaitsForSwipe20() {
+        let settings = TipSettings(spacing: 5, fullScreenCard: 1)
+        let retired: Set<FeatureTip> = [.fullScreen]
+        #expect(pick(.card(.photo), TipHistory(retired: retired, swipeCount: 19), settings: settings) == nil)
+        #expect(pick(.card(.photo), TipHistory(retired: retired, swipeCount: 20), settings: settings)?.tip == .filterSort)
+    }
+
+    @Test func theFilterAndSortTipFollowsTheirAccess() {
+        let history = TipHistory(retired: [.fullScreen], swipeCount: 20)
+        #expect(pick(.card(.photo), history, access: [.feedFilters: .off, .feedSort: .off]) == nil)
+        #expect(pick(.card(.photo), history, access: [.feedFilters: .locked, .feedSort: .locked])?.access == .locked)
+        #expect(pick(.card(.photo), history, access: [.feedFilters: .off, .feedSort: .unlocked])?.access == .unlocked)
+    }
+
+    @Test func theLibraryShowsTheTopCategoriesTip() {
+        #expect(pick(.library)?.tip == .topCategories)
+        #expect(pick(.library, access: [.topCategories: .off]) == nil, "Off, the section isn't there")
+        #expect(pick(.library, access: [.topCategories: .locked])?.access == .locked)
+    }
+
+    @Test func aTipInsideATabStaysAsTheTabComesUpAndGoesWithIt() throws {
+        let tips = TipCoordinator(defaults: freshDefaults(), isEnabled: true)
+        #expect(tips.consider(.library, settings: TipSettings(), access: Self.access(), inside: .otherTab) == .topCategories)
+        tips.cover(.otherTab, isUp: true)
+        let pick = try #require(tips.showing, "The Library's own tip survives the tab coming up")
+        tips.displayed(pick)
+        tips.cover(.otherTab, isUp: false)
+        #expect(tips.showing == nil, "Back on the feed, it's gone")
+        #expect(tips.history.retired.contains(.topCategories))
+    }
+
+    @Test func aPickNotYetDrawnGoesWhenACoverGoes() {
+        let tips = TipCoordinator(defaults: freshDefaults(), isEnabled: true)
+        tips.consider(.library, settings: TipSettings(), access: Self.access(), inside: .otherTab)
+        tips.cover(.otherTab, isUp: false)
+        #expect(tips.showing == nil, "A Library tip that never found its rows doesn't hold up the feed")
+        #expect(tips.history.retired.isEmpty)
+    }
+
+    // MARK: Replay tutorial
+
+    @Test func replayingTheTutorialResetsTipsAndNothingElse() async throws {
+        let vm = FeedViewModel(library: FakeLibrary(), builder: MockFeedBuilder(), entitlements: TestEntitlements(),
+                               defaults: freshDefaults())
+        await vm.start()
+        vm.decideCurrent(.left)
+        vm.tipDisplayed(try #require(vm.tip))
+        vm.tipFeatureUsed(.similarShots)
+        let swipesLeft = vm.swipesLeft
+        let pile = vm.pendingItems.map(\.id)
+
+        vm.replayTutorial()
+
+        #expect(vm.tips.history == TipHistory())
+        #expect(vm.tip == nil)
+        #expect(vm.swipesLeft == swipesLeft)
+        #expect(vm.pendingItems.map(\.id) == pile, "The pile is untouched")
+        #expect(vm.canUndo, "So is the deck's history")
+    }
+
     // MARK: Seen only once drawn
 
     @Test func aTipDroppedBeforeItsDrawnIsntUsedUp() {

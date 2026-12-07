@@ -127,8 +127,7 @@ enum TipScheduler {
             if isLivePhoto { picks.append(livePhoto(access)) }
             return picks.compactMap { $0 }
         case .library:
-            // Its tip arrives in JUN-168's PR C.
-            return []
+            return [pick(.topCategories, .topCategories)].compactMap { $0 }
         }
     }
 

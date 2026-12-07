@@ -16,6 +16,8 @@ enum TipCover: Hashable, Sendable {
     case otherTab
     /// An alert over everything, such as saved progress that couldn't be opened.
     case alert
+    /// Settings, over the Library tab.
+    case settings
 }
 
 /// First-time feature tips (JUN-168): which one is showing, and what's been shown, used and swiped since.
@@ -30,6 +32,9 @@ final class TipCoordinator {
     /// `showing` has been drawn. Until then it's only picked: a touch, a cover or a swipe drops it without
     /// retiring it, so a tip is never used up unseen.
     private(set) var isDisplayed = false
+    /// The cover `showing` was picked to show inside (a full-screen viewer, the Library tab). It goes with that
+    /// cover, and that cover coming up doesn't drop it.
+    private var showingInside: TipCover?
     private(set) var history: TipHistory
     /// False turns tips off altogether: debug's `-tips NO`, which UI tests pass so tips never land on them.
     let isEnabled: Bool
@@ -51,9 +56,11 @@ final class TipCoordinator {
     func cover(_ cover: TipCover, isUp: Bool) {
         if isUp {
             covers.insert(cover)
-            clear()
+            if showingInside != cover { clear() }
         } else {
             covers.remove(cover)
+            // A tip shown inside it, or one picked but not yet drawn, goes with it.
+            if showingInside == cover || !isDisplayed { clear() }
         }
     }
 
@@ -74,6 +81,7 @@ final class TipCoordinator {
             return nil
         }
         showing = pick
+        showingInside = inside
         isDisplayed = false
         return pick.tip
     }
@@ -124,6 +132,7 @@ final class TipCoordinator {
 
     private func clear() {
         showing = nil
+        showingInside = nil
         isDisplayed = false
     }
 

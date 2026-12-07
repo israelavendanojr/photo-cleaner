@@ -47,9 +47,9 @@ private struct TipAnchorKey: PreferenceKey {
 }
 
 extension View {
-    /// Marks this view as what tips about `anchor` point at.
-    func tipAnchor(_ anchor: TipAnchor) -> some View {
-        anchorPreference(key: TipAnchorKey.self, value: .bounds) { [anchor: $0] }
+    /// Marks this view as what tips about `anchor` point at, while `isActive`.
+    func tipAnchor(_ anchor: TipAnchor, isActive: Bool = true) -> some View {
+        anchorPreference(key: TipAnchorKey.self, value: .bounds) { isActive ? [anchor: $0] : [:] }
     }
 
     /// Draws the view model's current tip over this view, pointing at its anchor inside it. The tip never takes

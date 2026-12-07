@@ -43,6 +43,8 @@ struct LibraryList: View {
                         Rule()
                     }
                     .redacted(reason: isLoading ? .placeholder : [])
+                    // Its first-time tip points at the rows once they're there (JUN-168).
+                    .tipAnchor(.topCategories, isActive: !isLoading)
                 }
             }
             .disabled(isLoading)
@@ -87,6 +89,7 @@ struct LibraryList: View {
         let opensFeed = vm.topCategories.limits.opensFeed(rowAt: index, access: access)
         return Button {
             Haptics.advance()
+            vm.tipFeatureUsed(.topCategories)
             if opensFeed {
                 vm.focusFeed(on: row.focus)
             } else {
