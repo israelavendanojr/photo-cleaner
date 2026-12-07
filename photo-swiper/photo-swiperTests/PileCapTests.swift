@@ -78,9 +78,9 @@ struct PileCapTests {
 
     // MARK: The limit
 
-    @Test func theDefaultFreeBinIsOneGigabyte() {
-        #expect(FreeTierLimits.standard.freeBinBytes == 1_000_000_000)
-        #expect(Format.limit(FreeTierLimits.standard.freeBinBytes) == "1 GB")
+    @Test func theDefaultFreeBinIsTenGigabytes() {
+        #expect(FreeTierLimits.standard.freeBinBytes == 10_000_000_000)
+        #expect(Format.limit(FreeTierLimits.standard.freeBinBytes) == "10 GB")
         #expect(Format.limit(1_500_000_000) == "1.5 GB")
         #expect(Format.limit(500_000_000) == "500 MB")
     }
@@ -330,13 +330,13 @@ struct PileCapTests {
             session: builder.makeSessionNow(number: 1),
             stats: LibraryStats(totalItems: 500, reviewedItems: 0, freedBytes: 0), freeTier: tier
         )
-        #expect(vm.pileLimitBytes == 1_000_000_000)
+        #expect(vm.pileLimitBytes == FreeTierLimits.standard.freeBinBytes)
 
         tier.set(.freeBinMB, 250)
         #expect(vm.pileLimitBytes == 250_000_000)
 
         devMode.setEnabled(false)
-        #expect(vm.pileLimitBytes == 1_000_000_000, "Developer mode off uses the defaults")
+        #expect(vm.pileLimitBytes == FreeTierLimits.standard.freeBinBytes, "Developer mode off uses the defaults")
     }
 
     // MARK: The unlock offer after a delete

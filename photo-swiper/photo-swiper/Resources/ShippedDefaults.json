@@ -22,7 +22,7 @@
       "paid": "unlocked"
     },
     "livePhotoFlatten": {
-      "free": "unlocked",
+      "free": "locked",
       "paid": "unlocked"
     },
     "screenshotBatches": {
@@ -42,20 +42,20 @@
       "paid": "unlocked"
     },
     "videoCompression": {
-      "free": "unlocked",
+      "free": "locked",
       "paid": "unlocked"
     },
     "videoTrimmer": {
-      "free": "unlocked",
+      "free": "locked",
       "paid": "unlocked"
     }
   },
   "freeTier": {
-    "freeBinMB": 1000,
-    "postDeleteUpsellHours": 24,
-    "refillAmount": 10,
-    "refillIntervalMinutes": 360,
-    "swipeCap": 20
+    "freeBinMB": 10000,
+    "postDeleteUpsellHours": 12,
+    "refillAmount": 25,
+    "refillIntervalMinutes": 240,
+    "swipeCap": 100
   },
   "topCategories": {
     "count": 3,

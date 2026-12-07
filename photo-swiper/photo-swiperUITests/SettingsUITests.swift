@@ -79,7 +79,7 @@ final class SettingsUITests: BristleUITestCase {
         // The tuning panel lives on the Admin tab now.
         let binSize = app.textFields["settings.tuning.freeBinMB"]
         scrollTo(binSize, in: app)
-        XCTAssertEqual(binSize.value as? String, "1000", "The free bin defaults to 1 GB")
+        XCTAssertEqual(binSize.value as? String, "10000", "The free bin defaults to 10 GB")
         XCTAssertTrue(element(app, containing: "swipes/day").exists, "The derived per-day line shows")
         XCTAssertTrue(app.descendants(matching: .any)["settings.tuning.countdown"].exists)
 

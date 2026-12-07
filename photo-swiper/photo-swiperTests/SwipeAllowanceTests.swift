@@ -4,7 +4,8 @@ import Testing
 
 /// The free swipe allowance on its own: spending, refills, clamps, and clocks that misbehave.
 struct SwipeAllowanceTests {
-    private let t = SwipeAllowance.Tunables.standard
+    /// Fixed values (20, refilling 10 every 6 hours), so these tests don't move when the shipped defaults do.
+    private let t = SwipeAllowance.Tunables()
     private let start = Date(timeIntervalSince1970: 1_800_000_000)
 
     private func hours(_ h: Double) -> Date { start.addingTimeInterval(h * 3600) }
@@ -251,10 +252,10 @@ struct FreeTierTunablesTests {
     @Test func theDefaultsAreTheHardcodedValues() {
         let tier = FreeTierTunables(defaults: freshDefaults(), devMode: devMode(on: true))
         #expect(tier.limits == .standard)
-        #expect(tier.value(.swipeCap) == 20)
-        #expect(tier.value(.refillAmount) == 10)
-        #expect(tier.value(.refillIntervalMinutes) == 360)
-        #expect(tier.value(.freeBinMB) == 1_000)
+        #expect(tier.value(.swipeCap) == 100)
+        #expect(tier.value(.refillAmount) == 25)
+        #expect(tier.value(.refillIntervalMinutes) == 240)
+        #expect(tier.value(.freeBinMB) == 10_000)
         #expect(!tier.isCustomized)
     }
 
@@ -271,7 +272,7 @@ struct FreeTierTunablesTests {
         #expect(tier.limits.allowance == SwipeAllowance.Tunables(cap: 50, refillAmount: 5, refillInterval: 3600))
         #expect(tier.limits.freeBinBytes == 250_000_000)
         #expect(tier.limits.allowance.swipesPerDay == 120)
-        #expect(tier.defaultValue(.swipeCap) == 20, "Defaults stay beside the fields")
+        #expect(tier.defaultValue(.swipeCap) == SwipeAllowance.Tunables.standard.cap, "Defaults stay beside the fields")
         let relaunched = FreeTierTunables(defaults: defaults, devMode: devMode)
         #expect(relaunched.limits == tier.limits)
     }
@@ -304,7 +305,8 @@ struct FreeTierTunablesTests {
 
     @Test func thePostDeleteUpsellIntervalIsTunedInHours() {
         let devMode = devMode(on: true)
-        let tier = FreeTierTunables(defaults: freshDefaults(), devMode: devMode)
+        // A fixed baseline (24 hours), so this doesn't move when the shipped defaults do.
+        let tier = FreeTierTunables(baseline: FreeTierLimits(), defaults: freshDefaults(), devMode: devMode)
         #expect(tier.defaultValue(.postDeleteUpsellHours) == 24)
 
         tier.set(.postDeleteUpsellHours, 6)
@@ -342,7 +344,8 @@ struct FreeTierTunablesTests {
 
     @Test func theViewModelFollowsATunedCap() {
         let devMode = devMode(on: true)
-        let tier = FreeTierTunables(defaults: freshDefaults(), devMode: devMode)
+        // A fixed baseline (a cap of 20), so the caps below stay lower and higher than it.
+        let tier = FreeTierTunables(baseline: FreeTierLimits(), defaults: freshDefaults(), devMode: devMode)
         let builder = MockFeedBuilder()
         let vm = FeedViewModel(
             library: FakeLibrary(), builder: builder, entitlements: TestEntitlements(isUnlocked: false),
@@ -361,7 +364,7 @@ struct FreeTierTunablesTests {
         #expect(vm.nextRefillAt != nil, "Below the new cap, the refill timer runs")
 
         vm.admin.resetFreeTierToDefaults()
-        #expect(vm.allowanceTunables == .standard)
+        #expect(vm.allowanceTunables == SwipeAllowance.Tunables())
     }
 }
 
@@ -374,7 +377,7 @@ struct LoweredSwipeCapTests {
         let saved = SwipeAllowance(balance: 45, tunables: SwipeAllowance.Tunables(cap: 50), now: start)
         let gate = SwipeGate(
             entitlements: TestEntitlements(isUnlocked: false), allowanceStore: SwipeAllowanceStore(initial: saved),
-            freeTier: .fixed(.standard), now: { start.addingTimeInterval(7 * 3600) }
+            freeTier: .fixed(FreeTierLimits()), now: { start.addingTimeInterval(7 * 3600) }
         )
         _ = gate.creditRefills()
         #expect(gate.swipesLeft == 45)
@@ -386,13 +389,13 @@ struct LoweredSwipeCapTests {
         // Over the cap no refill timer runs, so the wall clock doesn't matter here.
         let now = Date.now
         var saved = SwipeAllowance(tunables: SwipeAllowance.Tunables(cap: 21), now: now)
-        saved.adjust(from: SwipeAllowance.Tunables(cap: 21), to: .standard, at: now)
+        saved.adjust(from: SwipeAllowance.Tunables(cap: 21), to: SwipeAllowance.Tunables(), at: now)
         let builder = MockFeedBuilder()
         let vm = FeedViewModel(
             library: FakeLibrary(), builder: builder, entitlements: TestEntitlements(isUnlocked: false),
             session: builder.makeSessionNow(number: 1),
             stats: LibraryStats(totalItems: 500, reviewedItems: 0, freedBytes: 0),
-            allowanceStore: SwipeAllowanceStore(initial: saved), freeTier: .fixed(.standard)
+            allowanceStore: SwipeAllowanceStore(initial: saved), freeTier: .fixed(FreeTierLimits())
         )
         #expect(vm.swipesLeft == 21)
         vm.decideCurrent(.right)

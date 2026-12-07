@@ -57,7 +57,7 @@ final class PileUITests: BristleUITestCase {
     @MainActor
     func testAFullPileOffersNoUnlock() throws {
         // The first video is 1.2 GB: bigger than the whole free bin, so it only fits an empty pile.
-        let app = launch("-startAt", "video", "-unlocked", "NO")
+        let app = launch("-startAt", "video", "-unlocked", "NO", "-freeBinMB", "1000")
         let video = topCard(app)
         drag(app, to: CGVector(dx: 0.02, dy: 0.5))
         XCTAssertTrue(waitForTopCard(app, not: video), "An empty pile takes it")
@@ -76,7 +76,7 @@ final class PileUITests: BristleUITestCase {
 
     @MainActor
     func testFreeDeleteOffersTheUnlockAfterThePileCloses() throws {
-        let app = launch("-startAt", "pending", "-showPile", "YES", "-unlocked", "NO")
+        let app = launch("-startAt", "pending", "-showPile", "YES", "-unlocked", "NO", "-freeBinMB", "1000")
         let limit = app.descendants(matching: .any)["pile.limit"]
         XCTAssertTrue(limit.waitForExistence(timeout: 5), "Free users see how full the pile is")
         XCTAssertTrue(limit.label.contains("of 1 GB"), "The free pile is capped by storage")
