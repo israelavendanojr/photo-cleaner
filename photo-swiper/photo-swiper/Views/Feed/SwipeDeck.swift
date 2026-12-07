@@ -41,8 +41,10 @@ struct SwipeDeck: View {
     var photoEditOptions = PhotoEditOptions()
     /// Single photo and video cards show a Share button (the main feed only, JUN-8).
     var allowsShare = false
-    /// A full-screen viewer opened (true) or closed (false), for first-time tips (JUN-168).
-    var onFullScreenChange: (Bool) -> Void = { _ in }
+    /// A full-screen viewer opened on an item, or closed (nil), for first-time tips (JUN-168).
+    var onFullScreenChange: (LibraryItem?) -> Void = { _ in }
+    /// A feature a first-time tip teaches was used in a full-screen viewer.
+    var onTipFeatureUsed: (FeatureTip) -> Void = { _ in }
 
     /// How far the top card is toward committing, 0...1.
     @State private var progress = 0.0
@@ -142,7 +144,7 @@ struct SwipeDeck: View {
                     if let edit { previewDecision = (.right, item.id, edit) }
                     previewingVideo = nil
                 }
-            }, options: videoEditOptions)
+            }, options: videoEditOptions, onTipFeatureUsed: onTipFeatureUsed)
         }
         .fullScreenCover(item: $previewingPhoto, onDismiss: flyOutPreviewDecision) { item in
             PhotoPreviewView(item: item, label: previewLabel, onDecide: { direction in
@@ -153,10 +155,10 @@ struct SwipeDeck: View {
                     previewDecision = (.right, item.id, edit)
                     previewingPhoto = nil
                 }
-            }, options: photoEditOptions)
+            }, options: photoEditOptions, onTipFeatureUsed: onTipFeatureUsed)
         }
-        .onChange(of: previewingVideo != nil || previewingPhoto != nil) { _, isOpen in
-            onFullScreenChange(isOpen)
+        .onChange(of: previewingVideo ?? previewingPhoto) { _, item in
+            onFullScreenChange(item)
         }
         .onChange(of: returning) { _, returning in
             // Undo can bring back a card that is still flying; it's the top card again.

@@ -35,6 +35,8 @@ struct VideoPreviewView: View {
     /// Whether trimming and compressing are offered (each is a feature that can be off), and the levels'
     /// settings for the estimates and previews.
     var options = VideoEditOptions()
+    /// A feature a first-time tip teaches was used here (JUN-168): trimming or compressing, or swiping.
+    var onTipFeatureUsed: (FeatureTip) -> Void = { _ in }
 
     @State private var playback = VideoPlayback()
     @State private var showsControls = true
@@ -73,7 +75,7 @@ struct VideoPreviewView: View {
             Color.clear
                 .contentShape(Rectangle())
                 .ignoresSafeArea()
-                .overlay { video }
+                .overlay { video.tipAnchor(.fullScreenMedia) }
                 .onGeometryChange(for: CGSize.self, of: \.size) { size = $0 }
                 // The controls sit above, unzoomed, so their buttons and the strip's own drags keep working.
                 .zoomable($zoom, content: videoSize, container: size, swipe: swipe, onSwipe: finish, onHold: hold) {
@@ -131,7 +133,13 @@ struct VideoPreviewView: View {
                     .opacity(swipe.chromeOpacity)
                     .accessibilityHidden(isChoosingLevel)
                     .transition(.opacity)
+                    .tipAnchor(.fullScreenControls)
             }
+        }
+        // First-time tips for trimming, compressing and swiping here (JUN-168), over everything else.
+        .tipOverlay()
+        .onChange(of: hasUnsavedEdit) { _, edited in
+            if edited { onTipFeatureUsed(.videoEdit) }
         }
         .confirmationDialog("Save changes?", isPresented: isAskingToLeave, titleVisibility: .visible, presenting: pendingExit) { exit in
             Button("Save changes", action: saveEdit)
@@ -231,6 +239,7 @@ struct VideoPreviewView: View {
     private func finish(_ outcome: PreviewDrag.Outcome) {
         // While the level popup is up, the video only previews: no closing or deciding underneath it.
         guard !isChoosingLevel else { return swipe.cancel() }
+        onTipFeatureUsed(.fullScreenSwipe)
         switch outcome {
         case .dismiss: requestExit(.close)
         case .decide(let direction): requestExit(.decide(direction))
@@ -321,6 +330,7 @@ struct VideoPreviewView: View {
 
     private func openLevels() {
         guard draft != nil else { return }
+        onTipFeatureUsed(.videoEdit)
         levelChoice = draft?.compression
         wasPlayingBeforeChoosing = playback.isPlaying
         setBoost(false, restoring: false)

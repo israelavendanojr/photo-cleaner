@@ -51,7 +51,8 @@ enum FeatureTip: String, CaseIterable, Codable, Sendable {
         case .bin: .binCounter
         case .filterSort: .feedPills
         case .topCategories: .topCategories
-        case .videoEdit, .livePhoto, .fullScreenSwipe: .fullScreen
+        case .videoEdit, .livePhoto: .fullScreenControls
+        case .fullScreenSwipe: .fullScreenMedia
         }
     }
 }
@@ -66,8 +67,10 @@ enum TipTarget: Hashable, Sendable {
     case binCounter
     case feedPills
     case topCategories
-    /// Inside a full-screen viewer.
-    case fullScreen
+    /// A full-screen viewer's controls: the video's trim strip, the Live Photo's flatten bar.
+    case fullScreenControls
+    /// A full-screen viewer's picture.
+    case fullScreenMedia
 }
 
 /// How a feature stands for the user's plan, as a tip words it. `.off` features get no tip at all, so there's no
@@ -91,8 +94,10 @@ enum TipAccess: Equatable, Sendable {
 
 /// The tips' words, together so they're easy to change. One or two short lines each.
 enum TipCopy {
-    static func text(for tip: FeatureTip, access: TipAccess = .unlocked) -> String {
-        let description = describe(tip)
+    /// `features` are the tip's features that are on for the plan, where a tip covers more than one (a video's
+    /// trim and compression, a Live Photo's flatten): a feature that's off isn't mentioned.
+    static func text(for tip: FeatureTip, access: TipAccess = .unlocked, features: Set<TierFeature>? = nil) -> String {
+        let description = describe(tip, features: features)
         switch access {
         case .unlocked, .locked:
             return description
@@ -101,8 +106,15 @@ enum TipCopy {
         }
     }
 
-    private static func describe(_ tip: FeatureTip) -> String {
+    private static func describe(_ tip: FeatureTip, features: Set<TierFeature>?) -> String {
+        func has(_ feature: TierFeature) -> Bool { features?.contains(feature) ?? true }
         switch tip {
+        case .videoEdit where !has(.videoCompression): return "Drag the handles to trim."
+        case .videoEdit where !has(.videoTrimmer): return "Compress to shrink it."
+        case .livePhoto where !has(.livePhotoFlatten): return "Hold to play."
+        default: break
+        }
+        return switch tip {
         case .fullScreen: "Tap the middle to open it full screen."
         case .similarShots: "Best pick on top. Tap a corner mark to save any of the others."
         case .groupedSet: "Swipe to decide the whole set, or tap to go through one by one."

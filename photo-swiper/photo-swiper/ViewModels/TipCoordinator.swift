@@ -64,10 +64,12 @@ final class TipCoordinator {
         covers.subtract(Self.feedCovers)
     }
 
-    /// Picks the tip `moment` calls for, if any. It isn't seen until the view draws it (`displayed`).
+    /// Picks the tip `moment` calls for, if any. It isn't seen until the view draws it (`displayed`). `inside` is
+    /// the cover the tip is drawn in (a full-screen viewer's tips show in the viewer), which doesn't hold it back.
     @discardableResult
-    func consider(_ moment: TipMoment, settings: TipSettings, access: (TierFeature) -> FeatureAccess) -> FeatureTip? {
-        guard isEnabled, covers.isEmpty, showing == nil,
+    func consider(_ moment: TipMoment, settings: TipSettings, access: (TierFeature) -> FeatureAccess,
+                  inside: TipCover? = nil) -> FeatureTip? {
+        guard isEnabled, covers.subtracting([inside].compactMap { $0 }).isEmpty, showing == nil,
               let pick = TipScheduler.tip(for: moment, history: history, settings: settings, access: access) else {
             return nil
         }

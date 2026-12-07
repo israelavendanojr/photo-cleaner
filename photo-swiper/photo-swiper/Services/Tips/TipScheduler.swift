@@ -77,6 +77,8 @@ enum TipScheduler {
     struct Pick: Equatable {
         let tip: FeatureTip
         let access: TipAccess
+        /// For a tip about more than one feature, the ones that are on, so its words leave out the rest.
+        var features: Set<TierFeature>?
     }
 
     /// The tip `moment` shows, or nil. One that's retired, off for the plan, or (unless it skips spacing)
@@ -119,10 +121,30 @@ enum TipScheduler {
             return [pick(.groupedSet, .screenshotBatches)].compactMap { $0 }
         case .deleted:
             return [pick(.bin, nil)].compactMap { $0 }
-        case .fullScreen, .library:
-            // Their tips arrive in JUN-168's later PRs.
+        case .fullScreen(let isVideo, let isLivePhoto):
+            var picks: [Pick?] = [pick(.fullScreenSwipe, nil)]
+            if isVideo { picks.append(combined(.videoEdit, [.videoTrimmer, .videoCompression], access)) }
+            if isLivePhoto { picks.append(livePhoto(access)) }
+            return picks.compactMap { $0 }
+        case .library:
+            // Its tip arrives in JUN-168's PR C.
             return []
         }
+    }
+
+    /// A tip about several features shows if any is on, reads unlocked if any is, and names only the ones on.
+    private static func combined(_ tip: FeatureTip, _ features: [TierFeature], _ access: (TierFeature) -> FeatureAccess) -> Pick? {
+        let on = features.filter { access($0).isVisible }
+        guard !on.isEmpty else { return nil }
+        let isUnlocked = on.contains { access($0) == .unlocked }
+        return Pick(tip: tip, access: isUnlocked ? .unlocked : .locked, features: Set(on))
+    }
+
+    /// Hold to play works on any Live Photo; flatten is mentioned only where it's on.
+    private static func livePhoto(_ access: (TierFeature) -> FeatureAccess) -> Pick {
+        let flatten = access(.livePhotoFlatten)
+        return Pick(tip: .livePhoto, access: flatten == .locked ? .locked : .unlocked,
+                    features: flatten.isVisible ? [.livePhotoFlatten] : [])
     }
 
     /// The filter and sort share one tip: it shows if either is visible, and reads unlocked if either is.

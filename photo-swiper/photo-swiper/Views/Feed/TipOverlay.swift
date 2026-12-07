@@ -7,17 +7,21 @@ enum TipAnchor: Hashable, Sendable {
     case binCounter
     case feedPills
     case topCategories
+    /// Inside a full-screen viewer.
+    case fullScreenControls
+    case fullScreenMedia
 }
 
 extension TipTarget {
-    /// The anchor the tip measures from. Nil for tips drawn inside a full-screen viewer instead.
+    /// The anchor the tip measures from.
     var anchor: TipAnchor? {
         switch self {
         case .cardCenter, .cardBottom: .deck
         case .binCounter: .binCounter
         case .feedPills: .feedPills
         case .topCategories: .topCategories
-        case .fullScreen: nil
+        case .fullScreenControls: .fullScreenControls
+        case .fullScreenMedia: .fullScreenMedia
         }
     }
 
@@ -27,7 +31,9 @@ extension TipTarget {
         case .cardCenter: (CGPoint(x: rect.midX, y: rect.midY), true)
         // A bundle's marks and "Tap to go one by one" sit in its lower part.
         case .cardBottom: (CGPoint(x: rect.midX, y: rect.maxY - rect.height * DS.Tip.cardBottomInset), true)
-        case .binCounter, .feedPills, .topCategories, .fullScreen: (CGPoint(x: rect.midX, y: rect.maxY), false)
+        case .fullScreenControls: (CGPoint(x: rect.midX, y: rect.minY), true)
+        case .fullScreenMedia: (CGPoint(x: rect.midX, y: rect.midY), true)
+        case .binCounter, .feedPills, .topCategories: (CGPoint(x: rect.midX, y: rect.maxY), false)
         }
     }
 }
@@ -54,7 +60,8 @@ extension View {
 }
 
 private struct TipOverlayModifier: ViewModifier {
-    @Environment(FeedViewModel.self) private var vm
+    /// Optional, so a view with tips still renders in an Xcode preview that has no view model.
+    @Environment(FeedViewModel.self) private var vm: FeedViewModel?
     /// A touch has started while the tip was up. The bubble hides at once, but the view model only hears when
     /// the touch ends, so the gesture doesn't switch off under the very touch it's watching.
     @State private var isTouching = false
@@ -70,9 +77,9 @@ private struct TipOverlayModifier: ViewModifier {
                     .onChanged { _ in isTouching = true }
                     .onEnded { _ in
                         isTouching = false
-                        vm.tipDismissed()
+                        vm?.tipDismissed()
                     },
-                including: vm.isTipDisplayed ? .all : .subviews
+                including: vm?.isTipDisplayed == true ? .all : .subviews
             )
     }
 }
@@ -82,7 +89,7 @@ private struct TipOverlayModifier: ViewModifier {
 private struct TipLayer: View {
     let anchors: [TipAnchor: Anchor<CGRect>]
     let isHidden: Bool
-    @Environment(FeedViewModel.self) private var vm
+    @Environment(FeedViewModel.self) private var vm: FeedViewModel?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     /// The tip on screen: the view model's, once `DS.Tip.appearDelay` has passed.
     @State private var shown: TipScheduler.Pick?
@@ -90,9 +97,9 @@ private struct TipLayer: View {
 
     var body: some View {
         GeometryReader { proxy in
-            if let pick = shown, !isHidden, let anchor = anchor(for: pick) {
+            if let vm, let pick = shown, !isHidden, let (target, anchor) = placement(for: pick) {
                 let width = min(DS.Popup.maxWidth, proxy.size.width - DS.Spacing.l * 2)
-                let (point, isAbove) = pick.tip.target.point(in: proxy[anchor])
+                let (point, isAbove) = target.point(in: proxy[anchor])
                 let left = min(max(point.x - width / 2, DS.Spacing.l), proxy.size.width - DS.Spacing.l - width)
                 TipBubble(text: vm.tipText(pick), arrow: isAbove ? .bottom : .top, arrowX: point.x - left,
                           onDismiss: vm.tipDismissed)
@@ -108,8 +115,8 @@ private struct TipLayer: View {
         .allowsHitTesting(false)
         .animation(DS.Motion.calm, value: shown)
         .animation(DS.Motion.calm, value: isHidden)
-        .task(id: vm.tip) {
-            guard let pick = vm.tip else {
+        .task(id: vm?.tip) {
+            guard let vm, let pick = vm.tip else {
                 shown = nil
                 return
             }
@@ -121,6 +128,15 @@ private struct TipLayer: View {
     }
 
     private func anchor(for pick: TipScheduler.Pick) -> Anchor<CGRect>? {
-        pick.tip.target.anchor.flatMap { anchors[$0] }
+        placement(for: pick)?.anchor
+    }
+
+    /// Where the tip goes. A viewer's controls tip points at the picture instead where there are no controls
+    /// (a Live Photo whose flatten is off still holds to play).
+    private func placement(for pick: TipScheduler.Pick) -> (target: TipTarget, anchor: Anchor<CGRect>)? {
+        let target = pick.tip.target
+        if let anchor = target.anchor.flatMap({ anchors[$0] }) { return (target, anchor) }
+        if target == .fullScreenControls, let media = anchors[.fullScreenMedia] { return (.fullScreenMedia, media) }
+        return nil
     }
 }
