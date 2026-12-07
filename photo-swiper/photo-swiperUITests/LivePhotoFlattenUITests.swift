@@ -24,10 +24,10 @@ final class LivePhotoFlattenUITests: XCTestCase {
 
         flatten.tap()
 
-        XCTAssertTrue(waitForTopCard(app, not: position), "The photo counts as kept and the feed moves on")
-        // The toast hides itself after 4 s, so Undo is tapped as soon as it's seen (see VideoTrimUITests).
+        // The toast first: it hides itself `-toastSeconds` after the tap (see VideoTrimUITests).
         let toast = app.descendants(matching: .any)["feed.trimToast"]
-        XCTAssertTrue(toast.waitForExistence(timeout: 3))
+        XCTAssertTrue(toast.waitForExistence(timeout: 5))
+        XCTAssertTrue(waitForTopCard(app, not: position), "The photo counts as kept and the feed moves on")
         XCTAssertTrue(toast.label.contains("Flatten queued"), "The toast names the flatten: \(toast.label)")
         toast.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5)).tap()
         XCTAssertTrue(waitForTopCard(app, is: position), "Undo brings it back")
@@ -175,8 +175,11 @@ final class LivePhotoFlattenUITests: XCTestCase {
     private func launch() -> XCUIApplication {
         let app = XCUIApplication()
         app.launchArguments = ["-mockLibrary", "YES", "-resetProgress", "YES", "-hasSeenSwipeHint", "YES", "-resetTunables", "YES",
+                               // The flatten toast stays up long enough for a slow runner to reach its Undo.
+                               "-toastSeconds", "30",
                                // Unlocked: these test flattening, which free users may not have (ShippedDefaults.json).
-                               "-unlocked", "YES"]
+                               "-unlocked", "YES",
+        ]
         app.launch()
         return app
     }

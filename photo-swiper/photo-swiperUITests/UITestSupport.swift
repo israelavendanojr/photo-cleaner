@@ -253,3 +253,41 @@ class BristleUITestCase: XCTestCase {
         start.press(forDuration: 0.1, thenDragTo: app.coordinate(withNormalizedOffset: target), withVelocity: .slow, thenHoldForDuration: 1)
     }
 }
+
+extension XCUIElement {
+    /// Drags the video timeline (`videoScrubber`) from near its start to `fraction` of its width, and says whether
+    /// the playhead then reads that fraction of the clip (`waitForPlayhead`). The timeline maps x linearly onto the
+    /// clip, so a paused video sits there. A busy simulator sometimes drops a synthesized drag on this strip, as on
+    /// the Live Photo frame strip (docs/ci.md), so it drags up to 3 times; a seek that's really broken fails all 3.
+    @MainActor
+    func seek(to fraction: CGFloat) -> Bool {
+        for _ in 0..<3 {
+            coordinate(withNormalizedOffset: CGVector(dx: 0.05, dy: 0.5))
+                .press(forDuration: 0.05, thenDragTo: coordinate(withNormalizedOffset: CGVector(dx: fraction, dy: 0.5)))
+            if waitForPlayhead(at: fraction, timeout: 2) { return true }
+        }
+        return false
+    }
+
+    /// Waits for the timeline's value ("0:15 of 0:30") to read within `tolerance` seconds of `fraction` of the
+    /// clip. A seek check against a known target: "the value changed" can't pass when the clip already sat there.
+    @MainActor
+    func waitForPlayhead(at fraction: Double, tolerance: Double = 1, timeout: TimeInterval = 3) -> Bool {
+        let deadline = Date().addingTimeInterval(timeout)
+        repeat {
+            if let (current, duration) = Self.playhead(value as? String), duration > 0,
+               abs(current - fraction * duration) <= tolerance {
+                return true
+            }
+            Thread.sleep(forTimeInterval: 0.1)
+        } while Date() < deadline
+        return false
+    }
+
+    /// The current time and length, in seconds, from "m:ss of m:ss".
+    private static func playhead(_ value: String?) -> (Double, Double)? {
+        let parts = value?.components(separatedBy: " of ").map { $0.split(separator: ":").compactMap { Double($0) } }
+        guard let parts, parts.count == 2, parts.allSatisfy({ $0.count == 2 }) else { return nil }
+        return (parts[0][0] * 60 + parts[0][1], parts[1][0] * 60 + parts[1][1])
+    }
+}

@@ -58,12 +58,13 @@ final class VideoTrimUITests: XCTestCase {
 
         tapCenter(save)
 
+        // The toast is looked for first: it hides itself after `-toastSeconds` (30 s here, 4 s in the app), and
+        // the clock starts at Save, not when the viewer has finished closing.
+        let toast = app.descendants(matching: .any)["feed.trimToast"]
+        XCTAssertTrue(toast.waitForExistence(timeout: 5), "A toast says the trim is queued")
         XCTAssertTrue(scrubber.waitForNonExistence(timeout: 3), "Trim closes the viewer")
         XCTAssertTrue(waitForTopCard(app, not: position), "The video counts as kept and the feed moves on")
-        // The toast hides itself after 4 s, so its Undo (at the trailing end) is tapped as soon as it's seen:
-        // on a slow runner, anything in between can outlast it.
-        let toast = app.descendants(matching: .any)["feed.trimToast"]
-        XCTAssertTrue(toast.waitForExistence(timeout: 3), "A toast says the trim is queued")
+        // Undo is at the toast's trailing end.
         toast.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5)).tap()
         XCTAssertTrue(waitForTopCard(app, is: position), "Undo brings the video back")
         XCTAssertTrue(toast.waitForNonExistence(timeout: 2), "and the toast goes")
@@ -75,8 +76,11 @@ final class VideoTrimUITests: XCTestCase {
     private func launch() -> XCUIApplication {
         let app = XCUIApplication()
         app.launchArguments = ["-mockLibrary", "YES", "-hasSeenSwipeHint", "YES", "-resetTunables", "YES", "-startAt", "video",
+                               // The trim toast stays up long enough for a slow runner to reach its Undo.
+                               "-toastSeconds", "30",
                                // Unlocked: these test the trimmer, which free users may not have (ShippedDefaults.json).
-                               "-unlocked", "YES"]
+                               "-unlocked", "YES",
+        ]
         app.launch()
         return app
     }

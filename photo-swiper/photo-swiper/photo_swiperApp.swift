@@ -39,7 +39,8 @@ private extension FeedViewModel {
     /// so UI tests always find the Admin tab. `-mockHistory YES` fills the mock cleanup history with about ten
     /// weeks of made-up deletes, for the Library dashboard; `-showLibrary YES` opens on that tab, and
     /// `-libraryScrollToBottom YES` scrolls it to the library card. `-limitedAccess YES` makes the mock library
-    /// act as if only some photos were shared.
+    /// act as if only some photos were shared. With mocks, `-toastSeconds N` keeps the trim toast and the share notice up for
+    /// N seconds instead of 4, so UI tests on a slow runner still find them.
     /// Release builds always run on the real library.
     static func launch() -> FeedViewModel {
         // Files a share left behind when the app last quit mid-share (JUN-8).
@@ -89,14 +90,14 @@ private extension FeedViewModel {
             if let raw = UserDefaults.standard.string(forKey: "startAt"), let start = MockStart(rawValue: raw) {
                 return .mock(startingAt: start, entitlements: entitlements, allowance: allowance,
                              freeTier: .shared, features: .shared, notifier: notifier, compression: .shared, topCategories: .shared,
-                             onboardingPhotos: .shared)
+                             onboardingPhotos: .shared, toastDuration: debugToastDuration)
             }
             return FeedViewModel(
                 library: MockPhotoLibrary(grantedAccess: UserDefaults.standard.bool(forKey: "limitedAccess") ? .limited : .full),
                 builder: MockFeedBuilder(), store: mockProgressStore(), entitlements: entitlements,
                 allowanceStore: SwipeAllowanceStore(initial: allowance), freeTier: .shared, features: .shared, notifier: notifier,
                 editor: MockVideoEditor(), photoEditor: MockPhotoEditor(), sharer: MockMediaSharer(), compression: .shared,
-                topCategories: .shared, onboardingPhotos: .shared
+                topCategories: .shared, onboardingPhotos: .shared, toastDuration: debugToastDuration
             )
         }
         if let left = debugSwipesLeft {
@@ -180,6 +181,12 @@ private extension FeedViewModel {
     /// `-swipesLeft N`.
     static var debugSwipesLeft: Int? {
         UserDefaults.standard.object(forKey: "swipesLeft") == nil ? nil : UserDefaults.standard.integer(forKey: "swipesLeft")
+    }
+
+    /// `-toastSeconds N`: how long the trim toast and the share notice stay up in mock runs. 4 s otherwise, as in Release.
+    static var debugToastDuration: Duration {
+        let seconds = UserDefaults.standard.integer(forKey: "toastSeconds")
+        return seconds > 0 ? .seconds(seconds) : .seconds(4)
     }
     #endif
 }

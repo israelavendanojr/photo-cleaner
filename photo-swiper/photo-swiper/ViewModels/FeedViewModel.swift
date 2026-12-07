@@ -170,6 +170,8 @@ final class FeedViewModel {
     private let defaults: UserDefaults
     /// Shortest time onboarding shows its "preparing" state, so the step change can be read.
     private let firstSessionMinimum: Duration
+    /// How long the trim toast and the share notice stay up before hiding themselves.
+    private let toastDuration: Duration
     private let now: () -> Date
     /// Schedules refill reminders. Kept for Admin Tools' test notifications; nil in tests and previews.
     private let notifier: RefillNotifier?
@@ -212,6 +214,8 @@ final class FeedViewModel {
     ///   - compression: Live compression settings. Nil fixes them at the standard levels.
     ///   - topCategories: Live Top Categories limits. Nil fixes them at the standard ones.
     ///   - onboardingPhotos: Live onboarding photo settings. Nil fixes them at the defaults.
+    ///   - toastDuration: How long the trim toast and the share notice stay up. Release always uses the 4 s
+    ///     default; debug's `-toastSeconds N` stretches it so UI tests on a slow runner still find them (JUN-160).
     init(
         library: any PhotoLibraryProviding,
         builder: any FeedBuilding,
@@ -233,8 +237,10 @@ final class FeedViewModel {
         compression: CompressionTunables? = nil,
         topCategories: TopCategoriesTunables? = nil,
         onboardingPhotos: OnboardingPhotoSettings? = nil,
+        toastDuration: Duration = .seconds(4),
         now: @escaping () -> Date = Date.init
     ) {
+        self.toastDuration = toastDuration
         onboardingPhotoSettings = onboardingPhotos ?? .fixed()
         self.editor = editor
         self.photoEditor = photoEditor
@@ -285,12 +291,13 @@ final class FeedViewModel {
         sharer: (any MediaSharing)? = nil,
         compression: CompressionTunables? = nil,
         topCategories: TopCategoriesTunables? = nil,
-        onboardingPhotos: OnboardingPhotoSettings? = nil
+        onboardingPhotos: OnboardingPhotoSettings? = nil,
+        toastDuration: Duration = .seconds(4)
     ) {
         self.init(library: library, builder: builder, store: store, entitlements: entitlements, allowanceStore: allowanceStore,
                   allowanceTunables: allowanceTunables, freeTier: freeTier, features: features, notifier: notifier, editor: editor,
                   photoEditor: photoEditor, sharer: sharer, compression: compression, topCategories: topCategories,
-                  onboardingPhotos: onboardingPhotos)
+                  onboardingPhotos: onboardingPhotos, toastDuration: toastDuration)
         libraryStats = stats
         apply(session)
         refreshTotals()
@@ -1400,8 +1407,8 @@ final class FeedViewModel {
         let notice = ShareNotice(text: text)
         shareNotice = notice
         shareNoticeTask?.cancel()
-        shareNoticeTask = Task { [weak self] in
-            try? await Task.sleep(for: .seconds(4))
+        shareNoticeTask = Task { [weak self, toastDuration] in
+            try? await Task.sleep(for: toastDuration)
             guard !Task.isCancelled, self?.shareNotice == notice else { return }
             self?.shareNotice = nil
         }
@@ -2059,8 +2066,8 @@ final class FeedViewModel {
         let toast = TrimToast(savedBytes: savedBytes, isFlatten: isFlatten)
         trimToast = toast
         trimToastTask?.cancel()
-        trimToastTask = Task { [weak self] in
-            try? await Task.sleep(for: .seconds(4))
+        trimToastTask = Task { [weak self, toastDuration] in
+            try? await Task.sleep(for: toastDuration)
             guard !Task.isCancelled, self?.trimToast == toast else { return }
             self?.trimToast = nil
         }

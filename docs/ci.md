@@ -52,11 +52,12 @@ The full suite is 79 tests and takes about 39 minutes (33 of them in the tests) 
 | `AdminUITests/testDebugPlayConfetti` | The button was tapped mid-scroll; the confetti is short-lived | Waits until hittable; 5 s for the confetti |
 | `DuplicatesUITests` (both) | `.exists` checked without a wait | Waits |
 | `SwipeRewindUITests/testRefusedButtonSwipesRewindInEveryDirection` | Read the card mid-animation | `waitForStillCard` |
-| `PreviewZoomUITests/testPinchedVideoKeepsPlayingAndPansInsteadOfDeciding` | The 8 s mock clip ended before the Play checks | Rewinds the clip, and presses Play when it had already finished |
+| `PreviewZoomUITests/testPinchedVideoKeepsPlayingAndPansInsteadOfDeciding`, `PreviewUITests/testVideoPreviewPlaysScrubsAndClosesWithoutDeciding` | The 8 s mock clip ended before the Play checks; a paused clip already at the seek target couldn't show a change | The mock clip is 30 s (JUN-160); seeks drag to the middle and check the playhead reads half the clip (`waitForPlayhead`) |
 | `ShareUITests/testSharingAVideoOpensTheShareSheetAndDecidesNothing` | The system share sheet took over 8 s to show on a busy simulator | Waits 20 s for it |
 | `LivePhotoFlattenUITests` and `VideoTrimUITests` "Save changes?" tests | On iOS 26+, the tap outside the dialog that cancels it was sometimes missed | `keepEditing` taps outside once more if the dialog is still up |
 | `FeedUITests/testFlaggedPhotoCardShowsNoFlag` | The first Keep after launch came before the button took taps | Waits for Keep to be hittable (never re-taps: a second Keep would decide twice) |
-| `VideoBoostUITests/testHoldingPlayingVideoKeepsPlaying` | On a slow CI runner, the 8 s mock clip (at 2x during the hold) ran out before the check | Rewinds right before the hold |
+| `VideoBoostUITests/testHoldingPlayingVideoKeepsPlaying` | On a slow CI runner, the 8 s mock clip (at 2x during the hold) ran out before the check | The mock clip is 30 s (JUN-160) |
+| `VideoTrimUITests/testSavingATrimKeepsTheCardAndOffersUndo`, `LivePhotoFlattenUITests/testFlatteningKeepsTheCardAndOffersUndo` | The toast hid itself 4 s after the tap, before the test reached its Undo | `-toastSeconds 30` keeps it up; the toast is checked right after the tap (JUN-160) |
 | `StoreKitEntitlementStoreTests` (unit) | StoreKitTest sessions sometimes hang locally, too | None yet; CI skips them |
 
 ## Running the same checks locally

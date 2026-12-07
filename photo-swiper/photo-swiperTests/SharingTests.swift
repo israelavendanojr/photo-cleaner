@@ -122,7 +122,8 @@ struct SharingTests {
         access: PlanAccess = .everyone,
         entitlements: TestEntitlements = TestEntitlements(isUnlocked: false),
         store: InMemoryProgressStore = InMemoryProgressStore(),
-        sharer: FakeSharer
+        sharer: FakeSharer,
+        toastDuration: Duration = .seconds(4)
     ) async -> FeedViewModel {
         let vm = FeedViewModel(
             library: FakeLibrary(),
@@ -134,6 +135,7 @@ struct SharingTests {
             freeTier: .fixed(FreeTierLimits(allowance: tunables)),
             features: .fixed([.sharing: access]),
             sharer: sharer,
+            toastDuration: toastDuration,
             now: { [clock] in clock.now }
         )
         await vm.start()
@@ -439,6 +441,20 @@ struct SharingTests {
         #expect(vm.shareNotice != nil)
         #expect(!FileManager.default.fileExists(atPath: file.deletingLastPathComponent().path))
         #expect(vm.shareButton(for: photo) == .ready, "It can be tried again")
+    }
+
+    /// UI tests stretch the notice with `-toastSeconds` (JUN-160), like the trim toast.
+    @Test func theNoticeHidesAfterTheGivenDuration() async throws {
+        let sharer = FakeSharer()
+        let vm = await started(sharer: sharer, toastDuration: .milliseconds(50))
+        vm.share(photo)
+        await sharer.waitForPrepare()
+        sharer.finish(.success(try preparedFile()))
+        await vm.waitForShare()
+
+        vm.shareCouldNotPresent()
+        #expect(vm.shareNotice != nil)
+        await eventually { vm.shareNotice == nil }
     }
 
     @Test func finishingTheSheetDeletesTheFile() async throws {
