@@ -330,13 +330,13 @@ struct PileCapTests {
             session: builder.makeSessionNow(number: 1),
             stats: LibraryStats(totalItems: 500, reviewedItems: 0, freedBytes: 0), freeTier: tier
         )
-        #expect(vm.pileLimitBytes == 1_000_000_000)
+        #expect(vm.pileLimitBytes == FreeTierLimits.standard.freeBinBytes)
 
         tier.set(.freeBinMB, 250)
         #expect(vm.pileLimitBytes == 250_000_000)
 
         devMode.setEnabled(false)
-        #expect(vm.pileLimitBytes == 1_000_000_000, "Developer mode off uses the defaults")
+        #expect(vm.pileLimitBytes == FreeTierLimits.standard.freeBinBytes, "Developer mode off uses the defaults")
     }
 
     // MARK: The unlock offer after a delete
