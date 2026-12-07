@@ -71,6 +71,8 @@ enum TipTarget: Hashable, Sendable {
     case fullScreenControls
     /// A full-screen viewer's picture.
     case fullScreenMedia
+    /// The full-screen video's Compress button, at the top.
+    case fullScreenCompress
 }
 
 /// How a feature stands for the user's plan, as a tip words it. `.off` features get no tip at all, so there's no

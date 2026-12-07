@@ -10,6 +10,7 @@ enum TipAnchor: Hashable, Sendable {
     /// Inside a full-screen viewer.
     case fullScreenControls
     case fullScreenMedia
+    case fullScreenCompress
 }
 
 extension TipTarget {
@@ -22,6 +23,7 @@ extension TipTarget {
         case .topCategories: .topCategories
         case .fullScreenControls: .fullScreenControls
         case .fullScreenMedia: .fullScreenMedia
+        case .fullScreenCompress: .fullScreenCompress
         }
     }
 
@@ -33,7 +35,7 @@ extension TipTarget {
         case .cardBottom: (CGPoint(x: rect.midX, y: rect.maxY - rect.height * DS.Tip.cardBottomInset), true)
         case .fullScreenControls: (CGPoint(x: rect.midX, y: rect.minY), true)
         case .fullScreenMedia: (CGPoint(x: rect.midX, y: rect.midY), true)
-        case .binCounter, .feedPills, .topCategories: (CGPoint(x: rect.midX, y: rect.maxY), false)
+        case .binCounter, .feedPills, .topCategories, .fullScreenCompress: (CGPoint(x: rect.midX, y: rect.maxY), false)
         }
     }
 }
@@ -81,6 +83,8 @@ private struct TipOverlayModifier: ViewModifier {
                     },
                 including: vm?.isTipDisplayed == true ? .all : .subviews
             )
+            // A tip cleared mid-touch (its feature used) switches the gesture off before it ends.
+            .onChange(of: vm?.isTipDisplayed) { isTouching = false }
     }
 }
 
@@ -134,7 +138,7 @@ private struct TipLayer: View {
     /// Where the tip goes. A viewer's controls tip points at the picture instead where there are no controls
     /// (a Live Photo whose flatten is off still holds to play).
     private func placement(for pick: TipScheduler.Pick) -> (target: TipTarget, anchor: Anchor<CGRect>)? {
-        let target = pick.tip.target
+        let target = pick.target ?? pick.tip.target
         if let anchor = target.anchor.flatMap({ anchors[$0] }) { return (target, anchor) }
         if target == .fullScreenControls, let media = anchors[.fullScreenMedia] { return (.fullScreenMedia, media) }
         return nil

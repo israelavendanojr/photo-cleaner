@@ -31,7 +31,9 @@ struct CardStackView: View {
             photoEditOptions: vm.photoEditOptions,
             allowsShare: true,
             onFullScreenChange: vm.tipFullScreen,
-            onTipFeatureUsed: vm.tipFeatureUsed
+            onTipFeatureUsed: vm.tipFeatureUsed,
+            onTipViewerReady: vm.tipViewerReady,
+            onTipCover: vm.tipCover
         )
         .background { ShareSheetPresenter(payload: vm.sharePayload, onFinish: vm.shareFinished, onCouldNotPresent: vm.shareCouldNotPresent) }
         #if DEBUG

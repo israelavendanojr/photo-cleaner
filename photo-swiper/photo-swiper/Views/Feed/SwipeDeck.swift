@@ -45,6 +45,10 @@ struct SwipeDeck: View {
     var onFullScreenChange: (LibraryItem?) -> Void = { _ in }
     /// A feature a first-time tip teaches was used in a full-screen viewer.
     var onTipFeatureUsed: (FeatureTip) -> Void = { _ in }
+    /// A full-screen viewer worked out what it offers, for its first-time tip.
+    var onTipViewerReady: (TipViewer, LibraryItem.ID) -> Void = { _, _ in }
+    /// A viewer's own paywall, dialog or popup came up or went, which holds tips back.
+    var onTipCover: (TipCover, Bool) -> Void = { _, _ in }
 
     /// How far the top card is toward committing, 0...1.
     @State private var progress = 0.0
@@ -144,7 +148,8 @@ struct SwipeDeck: View {
                     if let edit { previewDecision = (.right, item.id, edit) }
                     previewingVideo = nil
                 }
-            }, options: videoEditOptions, onTipFeatureUsed: onTipFeatureUsed)
+            }, options: videoEditOptions, onTipFeatureUsed: onTipFeatureUsed,
+            onTipViewerReady: { onTipViewerReady($0, item.id) }, onTipCover: onTipCover)
         }
         .fullScreenCover(item: $previewingPhoto, onDismiss: flyOutPreviewDecision) { item in
             PhotoPreviewView(item: item, label: previewLabel, onDecide: { direction in
@@ -155,7 +160,8 @@ struct SwipeDeck: View {
                     previewDecision = (.right, item.id, edit)
                     previewingPhoto = nil
                 }
-            }, options: photoEditOptions, onTipFeatureUsed: onTipFeatureUsed)
+            }, options: photoEditOptions, onTipFeatureUsed: onTipFeatureUsed,
+            onTipViewerReady: { onTipViewerReady($0, item.id) }, onTipCover: onTipCover)
         }
         .onChange(of: previewingVideo ?? previewingPhoto) { _, item in
             onFullScreenChange(item)

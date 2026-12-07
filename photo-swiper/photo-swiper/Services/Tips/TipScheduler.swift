@@ -6,10 +6,17 @@ enum TipMoment: Equatable, Sendable {
     case card(TipCardKind)
     /// A swipe put something in the bin.
     case deleted
-    /// A photo or video opened full screen (JUN-168 PR B).
-    case fullScreen(isVideo: Bool, isLivePhoto: Bool)
+    /// A full-screen viewer has worked out what it offers.
+    case viewer(TipViewer)
     /// The Library tab came up (JUN-168 PR C).
     case library
+}
+
+/// What a full-screen viewer actually offers, as it reports once it knows: not every video can be trimmed or
+/// compressed (slow motion, Cinematic, a clip too short), and only a Live Photo holds to play.
+enum TipViewer: Equatable, Sendable {
+    case photo(isLive: Bool, canFlatten: Bool)
+    case video(canTrim: Bool, canCompress: Bool)
 }
 
 /// What kind of card a moment is about, without the card itself.
@@ -79,6 +86,9 @@ enum TipScheduler {
         let access: TipAccess
         /// For a tip about more than one feature, the ones that are on, so its words leave out the rest.
         var features: Set<TierFeature>?
+        /// Where it points, when that depends on what's on (a video that can only be compressed points at
+        /// Compress). Nil uses the tip's own.
+        var target: TipTarget?
     }
 
     /// The tip `moment` shows, or nil. One that's retired, off for the plan, or (unless it skips spacing)
@@ -121,10 +131,17 @@ enum TipScheduler {
             return [pick(.groupedSet, .screenshotBatches)].compactMap { $0 }
         case .deleted:
             return [pick(.bin, nil)].compactMap { $0 }
-        case .fullScreen(let isVideo, let isLivePhoto):
+        case .viewer(let viewer):
             var picks: [Pick?] = [pick(.fullScreenSwipe, nil)]
-            if isVideo { picks.append(combined(.videoEdit, [.videoTrimmer, .videoCompression], access)) }
-            if isLivePhoto { picks.append(livePhoto(access)) }
+            switch viewer {
+            case .video(let canTrim, let canCompress):
+                let offered = (canTrim ? [TierFeature.videoTrimmer] : []) + (canCompress ? [.videoCompression] : [])
+                var edit = combined(.videoEdit, offered, access)
+                if canCompress, !canTrim { edit?.target = .fullScreenCompress }
+                picks.append(edit)
+            case .photo(let isLive, let canFlatten):
+                if isLive { picks.append(livePhoto(canFlatten: canFlatten, access)) }
+            }
             return picks.compactMap { $0 }
         case .library:
             return [pick(.topCategories, .topCategories)].compactMap { $0 }
@@ -139,9 +156,9 @@ enum TipScheduler {
         return Pick(tip: tip, access: isUnlocked ? .unlocked : .locked, features: Set(on))
     }
 
-    /// Hold to play works on any Live Photo; flatten is mentioned only where it's on.
-    private static func livePhoto(_ access: (TierFeature) -> FeatureAccess) -> Pick {
-        let flatten = access(.livePhotoFlatten)
+    /// Hold to play works on any Live Photo; flatten is mentioned only where the viewer offers it.
+    private static func livePhoto(canFlatten: Bool, _ access: (TierFeature) -> FeatureAccess) -> Pick {
+        let flatten = canFlatten ? access(.livePhotoFlatten) : .off
         return Pick(tip: .livePhoto, access: flatten == .locked ? .locked : .unlocked,
                     features: flatten.isVisible ? [.livePhotoFlatten] : [])
     }
