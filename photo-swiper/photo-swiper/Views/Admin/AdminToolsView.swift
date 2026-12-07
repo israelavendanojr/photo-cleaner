@@ -38,6 +38,7 @@ struct AdminToolsView: View {
                 FeatureAvailabilityPanel()
                 TopCategoriesPanel()
                 CompressionLevelsPanel()
+                TipsPanel()
                 SaveDefaultsPanel()
             }
             .padding(.horizontal, DS.Spacing.l)
