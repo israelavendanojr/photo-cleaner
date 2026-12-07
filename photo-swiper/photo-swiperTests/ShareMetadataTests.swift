@@ -155,10 +155,13 @@ struct ShareMetadataTests {
 
     // MARK: Video export
 
-    /// The mock clip re-exported with a location and a capture date, as a phone would write them.
+    /// The mock clip's first 2 s re-exported with a location and a capture date, as a phone would write them.
+    /// Only 2 s: on the simulator, writing a location item makes the export slow in proportion to the clip's
+    /// length, and the 30 s clip (JUN-160) took over 40 s.
     private func videoWithLocation() async throws -> URL {
         let clip = try #require(Bundle.main.url(forResource: "mock-video", withExtension: "mp4"))
         let session = try #require(AVAssetExportSession(asset: AVURLAsset(url: clip), presetName: AVAssetExportPresetPassthrough))
+        session.timeRange = CMTimeRange(start: .zero, duration: CMTime(seconds: 2, preferredTimescale: 600))
         session.metadata = [
             metadataItem(.quickTimeMetadataLocationISO6709, "+37.3300-122.0300/"),
             metadataItem(key: "com.apple.quicktime.location.name", keySpace: .quickTimeMetadata, "Cupertino"),

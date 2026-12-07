@@ -47,29 +47,20 @@ final class PreviewZoomUITests: XCTestCase {
         let scrubber = app.descendants(matching: .any)["videoScrubber"]
         XCTAssertTrue(scrubber.waitForExistence(timeout: 3))
         XCTAssertTrue(onScreen(app, "Pause").waitForExistence(timeout: 5), "Playback starts on open")
-        // The mock clip is short: back to the start so it's still playing after the pinch. On a slow simulator
-        // the 8 s clip can already have finished, and a scrub doesn't restart a finished clip, so press Play then.
-        scrubber.coordinate(withNormalizedOffset: CGVector(dx: 0.1, dy: 0.5))
-            .press(forDuration: 0.05, thenDragTo: scrubber.coordinate(withNormalizedOffset: CGVector(dx: 0, dy: 0.5)))
-        if !waitForPlayButton(app, "Pause", timeout: 1), let play = playButton(app, "Play") {
-            tapCenter(play)
-        }
-        XCTAssertTrue(waitForPlayButton(app, "Pause"), "Playing from the start")
         let startedAt = scrubber.value as? String
 
         app.pinch(withScale: 3, velocity: 2)
         attachScreenshot(app, "pinched")
         XCTAssertTrue(scrubber.exists, "Pinching doesn't close the preview")
-        // A slow simulated pinch can outlast the clip, so check the clock moved, not the button.
-        XCTAssertNotEqual(scrubber.value as? String, startedAt, "Pinching doesn't stop playback")
+        // The clock moving is what playing means; the button reads Pause even if the player has stalled.
+        // Waited on, since a quick pinch can end within the same whole second.
+        let moved = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value != %@", startedAt ?? ""), object: scrubber)
+        XCTAssertEqual(XCTWaiter().wait(for: [moved], timeout: 3), .completed, "Pinching doesn't stop playback")
 
         drag(app, to: CGVector(dx: 0.88, dy: 0.45))
         XCTAssertTrue(stays(for: 1) { scrubber.exists }, "While zoomed, a swipe pans instead of deciding")
 
-        // The controls stay on top and working while zoomed. The 8 s mock clip has nearly run out by now, so it
-        // goes back to the start first: otherwise Play would reach the end and read Play again before the check.
-        scrubber.coordinate(withNormalizedOffset: CGVector(dx: 0.1, dy: 0.5))
-            .press(forDuration: 0.05, thenDragTo: scrubber.coordinate(withNormalizedOffset: CGVector(dx: 0, dy: 0.5)))
+        // The controls stay on top and working while zoomed.
         let shown = playButton(app, "Play") ?? playButton(app, "Pause")
         let frame = try XCTUnwrap(shown, "The play button shows while zoomed").frame
         let playPause = app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: frame.midX, dy: frame.midY))
@@ -80,10 +71,8 @@ final class PreviewZoomUITests: XCTestCase {
         XCTAssertTrue(waitForPlayButton(app, "Pause"), "Play works while zoomed")
         playPause.tap()
         XCTAssertTrue(waitForPlayButton(app, "Play"))
-        let before = scrubber.value as? String
-        scrubber.coordinate(withNormalizedOffset: CGVector(dx: 0.05, dy: 0.5))
-            .press(forDuration: 0.05, thenDragTo: scrubber.coordinate(withNormalizedOffset: CGVector(dx: 0.75, dy: 0.5)))
-        XCTAssertNotEqual(scrubber.value as? String, before, "The timeline scrubs while zoomed")
+        scrubber.scrub(to: 0.5)
+        XCTAssertTrue(scrubber.waitForPlayhead(at: 0.5), "The timeline scrubs while zoomed: \(scrubber.value ?? "")")
 
         // As for the photo: the zoom-out animates with nothing to wait on.
         app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.45)).doubleTap()

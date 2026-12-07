@@ -25,9 +25,9 @@ struct PendingEditTests {
         }
     }
 
-    private func started(store: any ProgressStoring = InMemoryProgressStore()) async -> FeedViewModel {
+    private func started(store: any ProgressStoring = InMemoryProgressStore(), toastDuration: Duration = .seconds(4)) async -> FeedViewModel {
         let vm = FeedViewModel(library: FakeLibrary(), builder: MockFeedBuilder(), store: store, entitlements: TestEntitlements(),
-                               defaults: freshDefaults(), now: { [now] in now })
+                               defaults: freshDefaults(), toastDuration: toastDuration, now: { [now] in now })
         await vm.start()
         return vm
     }
@@ -185,6 +185,32 @@ struct PendingEditTests {
         vm.undo()
         #expect(vm.trimToast == nil)
         #expect(vm.pendingEdits.isEmpty)
+    }
+
+    /// UI tests stretch the toast with `-toastSeconds` (JUN-160), so it's still up when they reach it.
+    @Test func theTrimToastHidesAfterTheGivenDuration() async throws {
+        let vm = await started(toastDuration: .milliseconds(50))
+        _ = try moveToVideo(vm)
+        vm.decideEdit(quarter, cardID: try #require(vm.currentCard?.id))
+        #expect(vm.trimToast != nil)
+
+        let deadline = ContinuousClock.now + .seconds(10)
+        while vm.trimToast != nil, ContinuousClock.now < deadline {
+            try? await Task.sleep(for: .milliseconds(10))
+        }
+        #expect(vm.trimToast == nil, "Hidden once the duration passes")
+    }
+
+    /// Release never passes a duration, so the initializer's default is what users get.
+    @Test func theTrimToastStaysUpForFourSecondsByDefault() async throws {
+        let vm = FeedViewModel(library: FakeLibrary(), builder: MockFeedBuilder(), entitlements: TestEntitlements(),
+                               defaults: freshDefaults(), now: { [now] in now })
+        await vm.start()
+        _ = try moveToVideo(vm)
+        vm.decideEdit(quarter, cardID: try #require(vm.currentCard?.id))
+
+        try await Task.sleep(for: .milliseconds(200))
+        #expect(vm.trimToast != nil)
     }
 
     @Test func trimmingACardThatIsNoLongerOnTopDoesNothing() async throws {

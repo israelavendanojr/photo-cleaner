@@ -1,4 +1,5 @@
-// Generates the short clip every mock video plays in the preview.
+// Generates the 30 s clip every mock video plays in the preview. Long enough that it doesn't finish
+// under a UI test on a slow runner (JUN-160); the bitrate keeps it under 1 MB.
 // Usage: swift Tools/generate_mock_video.swift photo-swiper/Resources/mock-video.mp4
 // Output is deterministic; re-running overwrites the file.
 
@@ -10,7 +11,7 @@ import Foundation
 let width = 540
 let height = 960
 let fps: Int32 = 30
-let seconds = 8.0
+let seconds = 30.0
 
 guard CommandLine.arguments.count == 2 else {
     print("usage: swift generate_mock_video.swift <output.mp4>")

@@ -20,7 +20,7 @@ make                # every target
 - After opening a PR, move on; run the `ci-results` skill at the end of a session or stack to read CI and fix the PR that broke (`docs/agent-workflow.md` → The loop).
 - `docs/agent-workflow.md` covers skills, hooks (and turning them off), worktrees and when to plan. `docs/ci.md` covers CI and the raw `xcodebuild` forms. XcodeBuildMCP (`.mcp.json`) can also build, launch and screenshot.
 
-**Mock launch arguments** (Debug only; the full list is on `launch()` in `photo_swiperApp.swift`): `-mockLibrary YES`, `-startAt similar|batch|duplicates|video|pending|outOfSwipes|caughtUp|onboarding`, `-resetProgress YES`, `-resetOnboarding YES`, `-unlocked YES|NO`, `-mockProgress YES`, `-swipesLeft N`, `-refillSoon YES`, `-freeBinMB N`.
+**Mock launch arguments** (Debug only; the full list is on `launch()` in `photo_swiperApp.swift`): `-mockLibrary YES`, `-startAt similar|batch|duplicates|video|pending|outOfSwipes|caughtUp|onboarding`, `-resetProgress YES`, `-resetOnboarding YES`, `-unlocked YES|NO`, `-mockProgress YES`, `-swipesLeft N`, `-refillSoon YES`, `-freeBinMB N`, `-toastSeconds N` (how long the trim toast and share notice stay up; 4 s otherwise).
 
 ## Rules
 

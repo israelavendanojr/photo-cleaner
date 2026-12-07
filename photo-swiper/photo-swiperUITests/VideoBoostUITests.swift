@@ -16,8 +16,6 @@ final class VideoBoostUITests: XCTestCase {
         let scrubber = openVideo(app)
 
         pause(app)
-        rewind(scrubber)
-        XCTAssertTrue(onScreen(app, "Play").waitForExistence(timeout: 5), "Still paused after rewinding")
         let before = scrubber.value as? String
 
         hold(app, for: 1.2)
@@ -37,14 +35,6 @@ final class VideoBoostUITests: XCTestCase {
     func testHoldingPlayingVideoKeepsPlaying() throws {
         let app = launch()
         let scrubber = openVideo(app)
-        if onScreen(app, "Play").exists { tapCenter(onScreen(app, "Play")) }
-        XCTAssertTrue(onScreen(app, "Pause").waitForExistence(timeout: 5))
-        // The mock clip is 8 s and the hold plays it at 2x, so on a slow runner it could reach its end, and
-        // stop as it should, before the check. Back to the start just before the hold; a scrub doesn't restart
-        // a clip that had already finished, so press Play then.
-        rewind(scrubber)
-        if !onScreen(app, "Pause").waitForExistence(timeout: 1) { tapCenter(onScreen(app, "Play")) }
-        XCTAssertTrue(onScreen(app, "Pause").waitForExistence(timeout: 3), "Playing from the start")
 
         hold(app, for: 0.8)
         attachScreenshot(app, "after hold")
@@ -82,32 +72,18 @@ final class VideoBoostUITests: XCTestCase {
         app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
         let scrubber = app.descendants(matching: .any)["videoScrubber"]
         XCTAssertTrue(scrubber.waitForExistence(timeout: 3))
-        // The clip is 8 s, so on a slow machine it may already have played to the end.
-        let ready = XCTNSPredicateExpectation(
-            predicate: NSPredicate(format: "label IN %@", ["Play", "Pause"]),
-            object: app.buttons.matching(NSPredicate(format: "identifier IN %@", ["play.fill", "pause.fill"])).firstMatch
-        )
-        XCTAssertEqual(XCTWaiter().wait(for: [ready], timeout: 10), .completed, "The controls show")
+        // The mock clip is 30 s, so it's still playing when a test acts, even on a slow runner.
+        XCTAssertTrue(onScreen(app, "Pause").waitForExistence(timeout: 10), "Playback starts on open")
         return scrubber
     }
 
-    /// The mock clip is short: back to the start so there's room to play.
-    @MainActor
-    private func rewind(_ scrubber: XCUIElement) {
-        scrubber.coordinate(withNormalizedOffset: CGVector(dx: 0.1, dy: 0.5))
-            .press(forDuration: 0.05, thenDragTo: scrubber.coordinate(withNormalizedOffset: CGVector(dx: 0, dy: 0.5)))
-    }
-
-    /// Leaves the video paused. The 8 s clip may be playing or already finished (showing Play), and on a
-    /// slow CI runner it can finish between reading "Pause" and tapping it, so this taps the one play/pause
-    /// button by its position-stable query and checks the result, at most twice.
+    /// Pauses the playing video. A busy simulator sometimes drops a tap (see docs/ci.md), so if Play hasn't
+    /// shown it taps once more, through the play/pause button's position-stable query.
     @MainActor
     private func pause(_ app: XCUIApplication) {
         let toggle = app.buttons.matching(NSPredicate(format: "identifier IN %@", ["play.fill", "pause.fill"])).firstMatch
-        for _ in 0..<2 {
-            if onScreen(app, "Play").waitForExistence(timeout: 1) { break }
-            toggle.tap()
-        }
+        toggle.tap()
+        if !onScreen(app, "Play").waitForExistence(timeout: 2) { toggle.tap() }
         XCTAssertTrue(onScreen(app, "Play").waitForExistence(timeout: 5), "Paused")
     }
 
@@ -132,11 +108,6 @@ final class VideoBoostUITests: XCTestCase {
     @MainActor
     private func emptyPile(_ app: XCUIApplication) -> XCUIElement {
         app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@", "0 MB to clear")).firstMatch
-    }
-
-    @MainActor
-    private func tapCenter(_ element: XCUIElement) {
-        element.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
     }
 
     @MainActor
