@@ -142,6 +142,16 @@ struct TipsTests {
         #expect(vm.tip == nil, "Once")
     }
 
+    @Test func aSimilarShotsCardArrivingShowsItsTip() {
+        let vm = FeedViewModel.mock(startingAt: .similar)
+        // The mock keeps its tips in the test host's standard defaults, which other tests swipe through.
+        vm.tips.resetAll()
+        #expect(vm.phase == .feed)
+        #expect(vm.currentCard.map(TipCardKind.init) == .similar)
+        vm.tipCardArrived()
+        #expect(vm.tip?.tip == .similarShots)
+    }
+
     @Test func openingTheBinRetiresItsTip() async {
         let vm = FeedViewModel(library: FakeLibrary(), builder: MockFeedBuilder(), entitlements: TestEntitlements(),
                                defaults: freshDefaults())
