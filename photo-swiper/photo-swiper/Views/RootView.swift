@@ -40,6 +40,8 @@ struct RootView: View {
         .onChange(of: vm.phase) { old, new in
             // Only the feed that replaces onboarding deals in.
             if old != .onboarding, new != .onboarding { dealsInDeck = false }
+            // The feed's own sheets and menus went with it, without saying so.
+            if new != .feed { vm.tipLeftFeed() }
         }
         .onChange(of: scenePhase) { _, phase in
             // Refills earned while away land on return.
@@ -100,6 +102,7 @@ struct RootView: View {
         .onChange(of: vm.lockedPrompt != nil) { _, isUp in vm.tipCover(.paywall, isUp: isUp) }
         .onChange(of: isUpsellPresented) { _, isUp in vm.tipCover(.upsell, isUp: isUp) }
         .onChange(of: vm.isWallPresented) { _, isUp in vm.tipCover(.wall, isUp: isUp) }
+        .onChange(of: vm.isProgressLoadNoticePresented, initial: true) { _, isUp in vm.tipCover(.alert, isUp: isUp) }
         .onChange(of: tab, initial: true) { _, tab in vm.tipCover(.otherTab, isUp: tab != .feed) }
         .task(id: vm.isReviewPromptDue) {
             guard vm.isReviewPromptDue else { return }

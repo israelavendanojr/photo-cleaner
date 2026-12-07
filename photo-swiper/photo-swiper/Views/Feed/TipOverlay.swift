@@ -26,7 +26,7 @@ extension TipTarget {
         switch self {
         case .cardCenter: (CGPoint(x: rect.midX, y: rect.midY), true)
         // A bundle's marks and "Tap to go one by one" sit in its lower part.
-        case .cardBottom: (CGPoint(x: rect.midX, y: rect.maxY - rect.height * 0.22), true)
+        case .cardBottom: (CGPoint(x: rect.midX, y: rect.maxY - rect.height * DS.Tip.cardBottomInset), true)
         case .binCounter, .feedPills, .topCategories, .fullScreen: (CGPoint(x: rect.midX, y: rect.maxY), false)
         }
     }
@@ -55,23 +55,33 @@ extension View {
 
 private struct TipOverlayModifier: ViewModifier {
     @Environment(FeedViewModel.self) private var vm
+    /// A touch has started while the tip was up. The bubble hides at once, but the view model only hears when
+    /// the touch ends, so the gesture doesn't switch off under the very touch it's watching.
+    @State private var isTouching = false
 
     func body(content: Content) -> some View {
         content
             .overlayPreferenceValue(TipAnchorKey.self) { anchors in
-                TipLayer(anchors: anchors)
+                TipLayer(anchors: anchors, isHidden: isTouching)
             }
-            // Only while a tip is up, alongside everything else's own gestures rather than instead of them.
+            // Only while a tip is on screen, alongside everything else's own gestures rather than instead of them.
             .simultaneousGesture(
-                DragGesture(minimumDistance: 0).onChanged { _ in vm.tipDismissed() },
-                including: vm.tip == nil ? .subviews : .all
+                DragGesture(minimumDistance: 0)
+                    .onChanged { _ in isTouching = true }
+                    .onEnded { _ in
+                        isTouching = false
+                        vm.tipDismissed()
+                    },
+                including: vm.isTipDisplayed ? .all : .subviews
             )
     }
 }
 
-/// Lays the bubble beside its anchor, kept inside the screen's margins, once its moment has settled.
+/// Lays the bubble beside its anchor, kept inside the screen's margins, once its moment has settled. Only then
+/// is the tip seen (`tipDisplayed`); one with nothing to point at is never drawn, so never used up.
 private struct TipLayer: View {
     let anchors: [TipAnchor: Anchor<CGRect>]
+    let isHidden: Bool
     @Environment(FeedViewModel.self) private var vm
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     /// The tip on screen: the view model's, once `DS.Tip.appearDelay` has passed.
@@ -80,7 +90,7 @@ private struct TipLayer: View {
 
     var body: some View {
         GeometryReader { proxy in
-            if let pick = shown, let anchor = pick.tip.target.anchor.flatMap({ anchors[$0] }) {
+            if let pick = shown, !isHidden, let anchor = anchor(for: pick) {
                 let width = min(DS.Popup.maxWidth, proxy.size.width - DS.Spacing.l * 2)
                 let (point, isAbove) = pick.tip.target.point(in: proxy[anchor])
                 let left = min(max(point.x - width / 2, DS.Spacing.l), proxy.size.width - DS.Spacing.l - width)
@@ -89,20 +99,28 @@ private struct TipLayer: View {
                     .frame(width: width)
                     .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { bubbleHeight = $0 }
                     .offset(x: left, y: isAbove ? point.y - bubbleHeight : point.y)
-                    .transition(reduceMotion ? .opacity : .opacity.combined(with: .scale(scale: 0.96)))
+                    // Above its point, it can only be placed once it's been measured.
+                    .opacity(isAbove && bubbleHeight == 0 ? 0 : 1)
+                    .transition(reduceMotion ? .opacity : .opacity.combined(with: .scale(scale: DS.Tip.entranceScale)))
                     .id(pick.tip)
             }
         }
         .allowsHitTesting(false)
         .animation(DS.Motion.calm, value: shown)
+        .animation(DS.Motion.calm, value: isHidden)
         .task(id: vm.tip) {
             guard let pick = vm.tip else {
                 shown = nil
                 return
             }
             try? await Task.sleep(for: DS.Tip.appearDelay)
-            guard !Task.isCancelled, vm.tip == pick else { return }
+            guard !Task.isCancelled, vm.tip == pick, anchor(for: pick) != nil else { return }
             shown = pick
+            vm.tipDisplayed(pick)
         }
+    }
+
+    private func anchor(for pick: TipScheduler.Pick) -> Anchor<CGRect>? {
+        pick.tip.target.anchor.flatMap { anchors[$0] }
     }
 }

@@ -29,7 +29,8 @@ extension FeedViewModel {
         onboardingPhotos: OnboardingPhotoSettings? = nil,
         toastDuration: Duration = .seconds(4),
         tipTunables: TipTunables? = nil,
-        tipsEnabled: Bool = true
+        tipsEnabled: Bool = true,
+        defaults: UserDefaults = .standard
     ) -> FeedViewModel {
         let entitlements = entitlements ?? EntitlementServices.make(mock: true)
         if start == .onboarding {
@@ -75,7 +76,8 @@ extension FeedViewModel {
             onboardingPhotos: onboardingPhotos,
             toastDuration: toastDuration,
             tipTunables: tipTunables,
-            tipsEnabled: tipsEnabled
+            tipsEnabled: tipsEnabled,
+            defaults: defaults
         )
         switch start {
         case .first:

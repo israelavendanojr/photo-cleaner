@@ -27,7 +27,9 @@ enum TipCardKind: Equatable, Sendable {
     }
 }
 
-/// What tips remember. Saved on the phone by `TipCoordinator`.
+/// What tips remember. Saved on the phone by `TipCoordinator` as JSON. Read leniently: a missing field takes its
+/// default and a tip this build doesn't know (from a newer build a tester went back from) is skipped, so a new
+/// field or tip never resets everything. Keep new fields defaulted.
 struct TipHistory: Codable, Equatable, Sendable {
     /// Shown or used: either way, never shown again.
     var retired: Set<FeatureTip> = []
@@ -37,6 +39,26 @@ struct TipHistory: Codable, Equatable, Sendable {
     var swipeCount = 0
     /// `swipeCount` when the last tip showed. Nil before the first.
     var lastTipAt: Int?
+
+    init(retired: Set<FeatureTip> = [], used: Set<FeatureTip> = [], swipeCount: Int = 0, lastTipAt: Int? = nil) {
+        self.retired = retired
+        self.used = used
+        self.swipeCount = swipeCount
+        self.lastTipAt = lastTipAt
+    }
+
+    private enum CodingKeys: String, CodingKey { case retired, used, swipeCount, lastTipAt }
+
+    init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        func tips(_ key: CodingKeys) throws -> Set<FeatureTip> {
+            Set(try container.decodeIfPresent([String].self, forKey: key)?.compactMap(FeatureTip.init(rawValue:)) ?? [])
+        }
+        retired = try tips(.retired)
+        used = try tips(.used)
+        swipeCount = try container.decodeIfPresent(Int.self, forKey: .swipeCount) ?? 0
+        lastTipAt = try container.decodeIfPresent(Int.self, forKey: .lastTipAt)
+    }
 }
 
 /// The tunable parts (Admin Tools, `TipTunables`).

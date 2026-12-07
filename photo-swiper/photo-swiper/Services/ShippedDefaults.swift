@@ -2,7 +2,7 @@ import Foundation
 
 /// The defaults this build ships with (JUN-128): the five sets of values Admin Tools can tune, read from
 /// `ShippedDefaults.json` in the app bundle. `FreeTierLimits.standard`, `[TierFeature: PlanAccess].standard`,
-/// `TopCategoriesLimits.standard` and `CompressionLevels.standard` all come from here, so each build ships
+/// `TopCategoriesLimits.standard`, `CompressionLevels.standard` and `TipSettings.standard` all come from here, so each build ships
 /// the values it was built with and git history records every change to them.
 ///
 /// The file is written by Admin Tools' "Save as defaults" and brought in with `make import-defaults`,

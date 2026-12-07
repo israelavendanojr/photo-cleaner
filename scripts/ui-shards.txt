@@ -27,4 +27,5 @@
 4 DuplicatesUITests
 4 FeedControlsUITests
 4 OnboardingUITests
+4 TipsUITests
 4 SwipeRewindUITests
