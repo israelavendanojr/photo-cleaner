@@ -74,7 +74,9 @@ final class VideoTrimUITests: XCTestCase {
     @MainActor
     private func launch() -> XCUIApplication {
         let app = XCUIApplication()
-        app.launchArguments = ["-mockLibrary", "YES", "-hasSeenSwipeHint", "YES", "-resetTunables", "YES", "-startAt", "video"]
+        app.launchArguments = ["-mockLibrary", "YES", "-hasSeenSwipeHint", "YES", "-resetTunables", "YES", "-startAt", "video",
+                               // Unlocked: these test the trimmer, which free users may not have (ShippedDefaults.json).
+                               "-unlocked", "YES"]
         app.launch()
         return app
     }

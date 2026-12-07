@@ -174,7 +174,9 @@ final class LivePhotoFlattenUITests: XCTestCase {
     @MainActor
     private func launch() -> XCUIApplication {
         let app = XCUIApplication()
-        app.launchArguments = ["-mockLibrary", "YES", "-resetProgress", "YES", "-hasSeenSwipeHint", "YES", "-resetTunables", "YES"]
+        app.launchArguments = ["-mockLibrary", "YES", "-resetProgress", "YES", "-hasSeenSwipeHint", "YES", "-resetTunables", "YES",
+                               // Unlocked: these test flattening, which free users may not have (ShippedDefaults.json).
+                               "-unlocked", "YES"]
         app.launch()
         return app
     }

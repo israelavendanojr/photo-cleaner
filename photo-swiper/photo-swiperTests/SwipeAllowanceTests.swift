@@ -4,7 +4,8 @@ import Testing
 
 /// The free swipe allowance on its own: spending, refills, clamps, and clocks that misbehave.
 struct SwipeAllowanceTests {
-    private let t = SwipeAllowance.Tunables.standard
+    /// Fixed values (20, refilling 10 every 6 hours), so these tests don't move when the shipped defaults do.
+    private let t = SwipeAllowance.Tunables()
     private let start = Date(timeIntervalSince1970: 1_800_000_000)
 
     private func hours(_ h: Double) -> Date { start.addingTimeInterval(h * 3600) }
@@ -374,7 +375,7 @@ struct LoweredSwipeCapTests {
         let saved = SwipeAllowance(balance: 45, tunables: SwipeAllowance.Tunables(cap: 50), now: start)
         let gate = SwipeGate(
             entitlements: TestEntitlements(isUnlocked: false), allowanceStore: SwipeAllowanceStore(initial: saved),
-            freeTier: .fixed(.standard), now: { start.addingTimeInterval(7 * 3600) }
+            freeTier: .fixed(FreeTierLimits()), now: { start.addingTimeInterval(7 * 3600) }
         )
         _ = gate.creditRefills()
         #expect(gate.swipesLeft == 45)
@@ -386,13 +387,13 @@ struct LoweredSwipeCapTests {
         // Over the cap no refill timer runs, so the wall clock doesn't matter here.
         let now = Date.now
         var saved = SwipeAllowance(tunables: SwipeAllowance.Tunables(cap: 21), now: now)
-        saved.adjust(from: SwipeAllowance.Tunables(cap: 21), to: .standard, at: now)
+        saved.adjust(from: SwipeAllowance.Tunables(cap: 21), to: SwipeAllowance.Tunables(), at: now)
         let builder = MockFeedBuilder()
         let vm = FeedViewModel(
             library: FakeLibrary(), builder: builder, entitlements: TestEntitlements(isUnlocked: false),
             session: builder.makeSessionNow(number: 1),
             stats: LibraryStats(totalItems: 500, reviewedItems: 0, freedBytes: 0),
-            allowanceStore: SwipeAllowanceStore(initial: saved), freeTier: .fixed(.standard)
+            allowanceStore: SwipeAllowanceStore(initial: saved), freeTier: .fixed(FreeTierLimits())
         )
         #expect(vm.swipesLeft == 21)
         vm.decideCurrent(.right)

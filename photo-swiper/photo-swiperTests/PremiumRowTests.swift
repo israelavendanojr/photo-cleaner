@@ -9,8 +9,9 @@ struct PremiumRowTests {
 
     // MARK: Which features are listed
 
-    @Test func theShippedDefaultsLockFiltersSortAndTopCategories() {
-        #expect(FeatureAvailabilityTunables.fixed().lockedOnFree == [.feedFilters, .feedSort, .topCategories])
+    @Test func theShippedDefaultsLockVideoEditsFlattenFiltersSortAndTopCategories() {
+        #expect(FeatureAvailabilityTunables.fixed().lockedOnFree
+            == [.videoTrimmer, .videoCompression, .livePhotoFlatten, .feedFilters, .feedSort, .topCategories])
     }
 
     /// Only locked-on-free and unlocked-when-paid counts: off on free isn't something the unlock adds,
@@ -36,7 +37,7 @@ struct PremiumRowTests {
         let features = FeatureAvailabilityTunables(defaults: defaults, devMode: DevMode(environment: .debug, defaults: defaults))
         features.set(.sharing, on: .free, .locked)
         features.set(.feedSort, on: .free, .unlocked)
-        #expect(features.lockedOnFree == [.feedFilters, .topCategories, .sharing])
+        #expect(features.lockedOnFree == [.videoTrimmer, .videoCompression, .livePhotoFlatten, .feedFilters, .topCategories, .sharing])
     }
 
     // MARK: The row's words

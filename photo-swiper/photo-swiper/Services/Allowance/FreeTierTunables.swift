@@ -15,11 +15,15 @@ struct FreeTierLimits: Equatable, Sendable {
     /// The shipped defaults, from `ShippedDefaults.json`.
     static var standard: FreeTierLimits { ShippedDefaults.bundled.freeTier }
 
-    /// The launch values: the standard ones, except debug builds' `-refillSoon YES` refills every minute.
+    /// The launch values: the standard ones, except in debug builds, where `-refillSoon YES` refills every
+    /// minute and `-freeBinMB N` sets the free bin's size.
     static var launch: FreeTierLimits {
         var limits = FreeTierLimits.standard
         #if DEBUG
         if UserDefaults.standard.bool(forKey: "refillSoon") { limits.allowance = .refillSoon }
+        // `-freeBinMB N`: UI tests that fill the pile pin its size, so they don't depend on what ships.
+        let binMB = UserDefaults.standard.integer(forKey: "freeBinMB")
+        if binMB > 0 { limits.freeBinBytes = Int64(FreeTierTunable.freeBinMB.range.clamped(binMB)) * 1_000_000 }
         #endif
         return limits
     }

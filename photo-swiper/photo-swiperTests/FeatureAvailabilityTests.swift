@@ -22,12 +22,12 @@ struct FeatureAvailabilityTests {
         #expect(!FeatureAccess.off.isVisible)
     }
 
-    @Test func theFilterAndSortPillsAndTopCategoriesAreLockedForFreeAndTheRestWorkForEveryone() {
+    @Test func videoEditsFlattenTheFilterAndSortPillsAndTopCategoriesAreLockedForFreeAndTheRestWorkForEveryone() {
         let features = tunables(defaults: freshDefaults())
-        for feature in [TierFeature.feedFilters, .feedSort, .topCategories] {
+        for feature in [TierFeature.videoTrimmer, .videoCompression, .livePhotoFlatten, .feedFilters, .feedSort, .topCategories] {
             #expect(features.planAccess(feature) == PlanAccess(free: .locked, paid: .unlocked))
         }
-        for feature in [TierFeature.similarShots, .duplicates, .screenshotBatches, .videoTrimmer, .videoCompression, .sharing] {
+        for feature in [TierFeature.similarShots, .duplicates, .screenshotBatches, .sharing] {
             #expect(features.planAccess(feature) == .everyone)
         }
         #expect(features.visible(isUnlocked: false) == Set(TierFeature.allCases), "Locked still shows")

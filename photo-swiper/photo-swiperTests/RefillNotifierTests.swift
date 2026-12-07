@@ -5,7 +5,8 @@ import Testing
 /// Refill reminders: quiet hours, the daily cap, copy, and cancelling.
 @MainActor
 struct RefillNotifierTests {
-    private let t = SwipeAllowance.Tunables.standard
+    /// Fixed values, so these tests don't move when the shipped defaults do.
+    private let t = SwipeAllowance.Tunables()
     private let calendar: Calendar = {
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = TimeZone(identifier: "America/Los_Angeles")!

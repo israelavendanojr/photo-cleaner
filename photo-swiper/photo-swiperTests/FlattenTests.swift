@@ -366,6 +366,7 @@ struct FlattenTests {
         let photos = FakePhotoEditor()
         let vm = FeedViewModel(library: library, builder: FixedDeckBuilder([live, plain]), store: store,
                                entitlements: TestEntitlements(isUnlocked: false), defaults: freshDefaults(),
+                               features: .fixed(Dictionary(uniqueKeysWithValues: TierFeature.allCases.map { ($0, PlanAccess.everyone) })),
                                photoEditor: photos, now: { [now] in now })
         await vm.start()
         await vm.waitForPage()

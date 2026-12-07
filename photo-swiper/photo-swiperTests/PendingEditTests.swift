@@ -208,7 +208,9 @@ struct PendingEditTests {
         let vm = FeedViewModel(library: FakeLibrary(), builder: MockFeedBuilder(), store: InMemoryProgressStore(),
                                entitlements: TestEntitlements(isUnlocked: false), defaults: freshDefaults(),
                                allowanceStore: SwipeAllowanceStore(initial: SwipeAllowance(balance: probe.index, tunables: tunables, now: now)),
-                               freeTier: .fixed(FreeTierLimits(allowance: tunables, freeBinBytes: 1_000_000_000)), now: { [now] in now })
+                               freeTier: .fixed(FreeTierLimits(allowance: tunables, freeBinBytes: 1_000_000_000)),
+                               features: .fixed(Dictionary(uniqueKeysWithValues: TierFeature.allCases.map { ($0, PlanAccess.everyone) })),
+                               now: { [now] in now })
         await vm.start()
         let item = try moveToVideo(vm)
         #expect(vm.swipesLeft == 0)

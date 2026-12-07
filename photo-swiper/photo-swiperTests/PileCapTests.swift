@@ -78,9 +78,9 @@ struct PileCapTests {
 
     // MARK: The limit
 
-    @Test func theDefaultFreeBinIsOneGigabyte() {
-        #expect(FreeTierLimits.standard.freeBinBytes == 1_000_000_000)
-        #expect(Format.limit(FreeTierLimits.standard.freeBinBytes) == "1 GB")
+    @Test func theDefaultFreeBinIsTenGigabytes() {
+        #expect(FreeTierLimits.standard.freeBinBytes == 10_000_000_000)
+        #expect(Format.limit(FreeTierLimits.standard.freeBinBytes) == "10 GB")
         #expect(Format.limit(1_500_000_000) == "1.5 GB")
         #expect(Format.limit(500_000_000) == "500 MB")
     }
