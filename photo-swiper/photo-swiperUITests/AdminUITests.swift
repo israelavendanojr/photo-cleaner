@@ -12,7 +12,7 @@ final class AdminUITests: BristleUITestCase {
         scrollTo(left, in: app)
         XCTAssertEqual(left.label, "Swipes left, 0")
         app.buttons["settings.debug.resetSwipes"].tap()
-        XCTAssertEqual(left.label, "Swipes left, 20", "Back to the cap")
+        XCTAssertEqual(left.label, "Swipes left, 100", "Back to the shipped cap")
         app.buttons["settings.debug.zeroSwipes"].tap()
         XCTAssertEqual(left.label, "Swipes left, 0")
     }
