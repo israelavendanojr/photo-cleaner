@@ -45,6 +45,10 @@ struct FeedView: View {
         }
         .animation(DS.Motion.calm, value: vm.trimToast)
         .animation(DS.Motion.calm, value: vm.shareNotice)
+        // First-time tips (JUN-168), never over a menu or the pile-full alert.
+        .tipOverlay()
+        .onChange(of: openMenu != nil) { _, isUp in vm.tipCover(.menu, isUp: isUp) }
+        .onChange(of: vm.isPileFullNoticePresented) { _, isUp in vm.tipCover(.pileFullAlert, isUp: isUp) }
         // Free users clear the pile to go on; the unlock is offered after the delete instead.
         .alert("Your pile is full", isPresented: Binding(get: { vm.isPileFullNoticePresented }, set: { if !$0 { vm.dismissPileFullNotice() } })) {
             Button("Review pile", action: onOpenPile)

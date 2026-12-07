@@ -41,6 +41,8 @@ struct SwipeDeck: View {
     var photoEditOptions = PhotoEditOptions()
     /// Single photo and video cards show a Share button (the main feed only, JUN-8).
     var allowsShare = false
+    /// A full-screen viewer opened (true) or closed (false), for first-time tips (JUN-168).
+    var onFullScreenChange: (Bool) -> Void = { _ in }
 
     /// How far the top card is toward committing, 0...1.
     @State private var progress = 0.0
@@ -114,6 +116,8 @@ struct SwipeDeck: View {
             }
             .onGeometryChange(for: CGSize.self, of: \.size) { cardSize = $0 }
             .padding(.horizontal, DS.Spacing.cardInset)
+            // What the full-screen and bundle tips point at.
+            .tipAnchor(.deck)
             .frame(maxHeight: .infinity)
 
             ActionBar { request = $0 }
@@ -150,6 +154,9 @@ struct SwipeDeck: View {
                     previewingPhoto = nil
                 }
             }, options: photoEditOptions)
+        }
+        .onChange(of: previewingVideo != nil || previewingPhoto != nil) { _, isOpen in
+            onFullScreenChange(isOpen)
         }
         .onChange(of: returning) { _, returning in
             // Undo can bring back a card that is still flying; it's the top card again.

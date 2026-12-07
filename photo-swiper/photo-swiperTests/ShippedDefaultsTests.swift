@@ -52,6 +52,7 @@ struct ShippedDefaultsTests {
         try check("freeTier", FreeTierTunable.self)
         try check("topCategories", TopCategoriesTunable.self)
         try check("compression", CompressionTunable.self)
+        try check("tips", TipTunable.self)
     }
 
     @Test func everyFeatureIsPresentForBothPlans() throws {
@@ -70,6 +71,7 @@ struct ShippedDefaultsTests {
         #expect([TierFeature: PlanAccess].standard == shipped.features)
         #expect(TopCategoriesLimits.standard == shipped.topCategories)
         #expect(CompressionLevels.standard == shipped.compression)
+        #expect(TipSettings.standard == shipped.tips)
     }
 
     @Test func refillSoonOnlyChangesTheInterval() {

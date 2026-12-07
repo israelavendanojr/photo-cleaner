@@ -247,6 +247,22 @@ final class AdminController {
         vm.topCategories.resetToDefaults()
     }
 
+    // MARK: Tips
+
+    /// Changes tips' spacing (JUN-168). The next tip follows it.
+    func setTipValue(_ tunable: TipTunable, _ value: Int) {
+        vm.tipTunables.set(tunable, value)
+    }
+
+    func resetTipsToDefaults() {
+        vm.tipTunables.resetToDefaults()
+    }
+
+    /// Every tip can show again, as after "Replay tutorial".
+    func showEveryTipAgain() {
+        vm.tips.resetAll()
+    }
+
     // MARK: Feature availability
 
     /// Changes what one plan gets of a feature. The next page follows it; `adminRebuildDeck()` applies it now.
@@ -260,12 +276,13 @@ final class AdminController {
 
     // MARK: Save as defaults
 
-    /// Every value of the four tunable sets as tuned on this phone, in `ShippedDefaults.json`'s format
+    /// Every value of the five tunable sets as tuned on this phone, in `ShippedDefaults.json`'s format
     /// (JUN-128). Shared or copied off the phone and brought in with `make import-defaults`. Launch
     /// arguments, swipes left, mock cards, the unlock override and the simulated 100% aren't in it.
     func shippedDefaultsExport() -> Data {
         ShippedDefaults.tuned(freeTier: vm.freeTier, features: vm.features,
-                              topCategories: vm.topCategories, compression: vm.compression).encoded()
+                              topCategories: vm.topCategories, compression: vm.compression,
+                              tips: vm.tipTunables).encoded()
     }
 
     /// Deals a fresh deck on the current rules, keeping every decision.

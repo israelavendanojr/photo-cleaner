@@ -19,7 +19,7 @@ struct CardStackView: View {
             label: vm.swipeLabel,
             onDecide: decide,
             request: $request,
-            onOpenReview: { reviewing = $0 },
+            onOpenReview: openReview,
             showsHint: !hasSeenSwipeHint,
             playsSwipeDemo: !vm.hasFinishedPractice,
             dealsIn: dealsIn,
@@ -29,18 +29,38 @@ struct CardStackView: View {
             onEdit: edit,
             videoEditOptions: vm.videoEditOptions,
             photoEditOptions: vm.photoEditOptions,
-            allowsShare: true
+            allowsShare: true,
+            onFullScreenChange: fullScreenChanged
         )
         .background { ShareSheetPresenter(payload: vm.sharePayload, onFinish: vm.shareFinished, onCouldNotPresent: vm.shareCouldNotPresent) }
         #if DEBUG
         .overlay(alignment: .top) { CurrentCardMarker() }
         #endif
+        // A new card on top may be the first of its kind, with a tip (JUN-168).
+        .onChange(of: vm.currentCard?.id, initial: true) { vm.tipCardArrived() }
+        .onChange(of: reviewing != nil) { _, isUp in vm.tipCover(.review, isUp: isUp) }
         .fullScreenCover(item: $reviewing, onDismiss: flyOutReviewedCard) { set in
             ItemReviewView(set: set, draft: vm.draft(for: set.id), draftEdits: vm.draftEdits(for: set.id)) { outcome, edits in
                 finishedReview = FinishedReview(cardID: set.id, outcome: outcome, edits: edits)
                 reviewing = nil
             }
         }
+    }
+
+    /// Going one by one is what the similar shots' and grouped sets' tips teach, so it retires them.
+    private func openReview(_ set: ReviewSet) {
+        switch vm.currentCard {
+        case .similar: vm.tipFeatureUsed(.similarShots)
+        case .duplicates, .batch: vm.tipFeatureUsed(.groupedSet)
+        default: break
+        }
+        reviewing = set
+    }
+
+    /// Opening full screen is what the full-screen tip teaches. Nothing shows over the viewer.
+    private func fullScreenChanged(_ isOpen: Bool) {
+        if isOpen { vm.tipFeatureUsed(.fullScreen) }
+        vm.tipCover(.preview, isUp: isOpen)
     }
 
     /// Once the review cover is gone, the card leaves like a normal swipe.

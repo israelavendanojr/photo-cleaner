@@ -31,6 +31,8 @@ enum TipCardKind: Equatable, Sendable {
 struct TipHistory: Codable, Equatable, Sendable {
     /// Shown or used: either way, never shown again.
     var retired: Set<FeatureTip> = []
+    /// The features whose tips were retired by using them, for counting first uses.
+    var used: Set<FeatureTip> = []
     /// Swipes in the real deck since the tips began counting.
     var swipeCount = 0
     /// `swipeCount` when the last tip showed. Nil before the first.

@@ -4,7 +4,16 @@ import Observation
 /// Something on screen that a tip mustn't show over: a paywall, a menu, a sheet, a full-screen viewer,
 /// another tab. While any is up, no tip shows, and one that's showing goes.
 enum TipCover: Hashable, Sendable {
-    case paywall, menu, sheet, review, preview, otherTab, alert
+    /// A locked feature's paywall, the swipe wall, and the unlock offered after a delete.
+    case paywall, wall, upsell
+    /// The pile's sheet, and the pile-full alert.
+    case pile, pileFullAlert
+    /// The filter or sort menu.
+    case menu
+    /// A bundle's one-by-one review, and the full-screen viewers.
+    case review, preview
+    /// The Library or Admin tab is up instead of the feed.
+    case otherTab
 }
 
 /// First-time feature tips (JUN-168): which one is showing, and what's been shown, used and swiped since.
@@ -63,13 +72,15 @@ final class TipCoordinator {
         save()
     }
 
-    /// The feature was used, so its tip retires whether or not it was ever shown. True if it was on screen.
+    /// The feature was used, so its tip retires whether or not it was ever shown, and goes if it's showing.
+    /// True the first time, for counting first uses.
     @discardableResult
     func featureUsed(_ tip: FeatureTip) -> Bool {
-        let wasShowing = showing?.tip == tip
-        if wasShowing { showing = nil }
-        if history.retired.insert(tip).inserted { save() }
-        return wasShowing
+        if showing?.tip == tip { showing = nil }
+        history.retired.insert(tip)
+        let isFirst = history.used.insert(tip).inserted
+        if isFirst { save() }
+        return isFirst
     }
 
     /// A tap or drag anywhere. Returns the tip that went, if one was showing.
