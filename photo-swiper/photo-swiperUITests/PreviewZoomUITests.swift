@@ -47,14 +47,14 @@ final class PreviewZoomUITests: XCTestCase {
         let scrubber = app.descendants(matching: .any)["videoScrubber"]
         XCTAssertTrue(scrubber.waitForExistence(timeout: 3))
         XCTAssertTrue(onScreen(app, "Pause").waitForExistence(timeout: 5), "Playback starts on open")
-        let startedAt = scrubber.value as? String
 
         app.pinch(withScale: 3, velocity: 2)
         attachScreenshot(app, "pinched")
         XCTAssertTrue(scrubber.exists, "Pinching doesn't close the preview")
-        // The clock moving is what playing means; the button reads Pause even if the player has stalled.
-        // Waited on, since a quick pinch can end within the same whole second.
-        let moved = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value != %@", startedAt ?? ""), object: scrubber)
+        // The clock moving after the pinch is what still playing means; the button reads Pause even if the
+        // player has stalled. Read once the pinch is over, so time that passed during it doesn't count.
+        let afterPinch = scrubber.value as? String
+        let moved = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value != %@", afterPinch ?? ""), object: scrubber)
         XCTAssertEqual(XCTWaiter().wait(for: [moved], timeout: 3), .completed, "Pinching doesn't stop playback")
 
         drag(app, to: CGVector(dx: 0.88, dy: 0.45))
