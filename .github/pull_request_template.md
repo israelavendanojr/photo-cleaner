@@ -6,7 +6,9 @@ Linear: JUN-
 
 ## How tested
 
-<!-- Paste the `make verify` summary lines. Add `make test-ui` when views or FeedViewModel changed. -->
+<!-- Paste the `make verify` summary lines. Add `make test-ui-affected` when the change clearly alters a flow a UI test covers. -->
+
+UI tests: <!-- ran (which) / not run, and why -->
 
 ## Risk
 

@@ -6,13 +6,15 @@ argument-hint: "[PR numbers or branch names; default: your open PRs]"
 
 # Read CI results and fix the PR that broke
 
-CI is described in `docs/ci.md`: a `test` job (build and unit tests), `ui-build`, four `ui-shard (n)` jobs (the full UI suite, one retry per failed test) and a `lint` job that only warns. Every PR gets CI whatever its base, so each PR in a stack has its own checks.
+CI is described in `docs/ci.md`: a `test` job (build and unit tests), `ui-plan` (picks the UI tests), `ui-build`, up to four `ui-shard (n)` jobs (one retry per failed test) and a `lint` job that only warns. Every PR gets CI whatever its base, so each PR in a stack has its own checks.
+
+A PR runs only the UI tests its change affects, often none. **Skipped `ui-build` and `ui-shard` jobs are normal**: `ui-plan` picked `none`. Its job summary (on the run's page, or `gh run view <id> --job <ui-plan job-id> --log`, under "Plan the UI tests") says the mode (`full`, `affected` or `none`), why, and which tests each shard runs. The full suite runs nightly on main, and on a PR only when the owner adds the `run-ui-tests` label; don't add it yourself.
 
 ## 1. Find the PRs and their checks
 
 - Given PR numbers or branches, use those. Otherwise list your open PRs: `gh pr list --author @me --state open --json number,headRefName,baseRefName,title`.
 - Work out the stack from `baseRefName`: a PR whose base is another PR's head branch sits above it. Handle the stack bottom first.
-- For each PR: `gh pr checks <n>`. Pending checks: say so and come back later (a full run takes about 25 minutes); don't wait in a loop. Green: nothing to do. `lint` never fails a PR; mention its warnings only if asked.
+- For each PR: `gh pr checks <n>`. Pending checks: say so and come back later (a run with the full UI suite takes about 25 minutes; one with few or no UI tests is quicker); don't wait in a loop. Green: nothing to do. `lint` never fails a PR; mention its warnings only if asked.
 
 ## 2. Read the failure, cheapest first
 

@@ -1,13 +1,16 @@
 # CI and local checks
 
-CI (`.github/workflows/ci.yml`) runs on every pull request, whatever its base branch, so each PR in a stack gets its own checks, and on every push to `main`. A newer push to the same branch cancels the older run.
+CI (`.github/workflows/ci.yml`) runs on every pull request, whatever its base branch, so each PR in a stack gets its own checks, on every push to `main`, nightly on `main`, and from a manual run. A newer push to the same branch cancels the older run.
 
 | Job | What it does | Fails the PR? |
 |---|---|---|
 | `test` | Builds the app and test targets, then runs the unit tests (`photo-swiperTests`), skipping the three below | Yes |
+| `ui-plan` | Picks which UI tests run (`scripts/ui-plan.sh`, see below) and writes the mode, the reason and each shard's tests to its job summary | Yes, if it errors |
 | `ui-build` | Checks that every UI test is in a shard (`scripts/check-ui-shards.sh`), builds for testing once, and uploads the build products and `.xctestrun` | Yes |
-| `ui-shard (1)` … `(4)` | Each downloads the build, boots its simulator, and runs one shard of the UI suite (`make test-ui-run SHARD=n RETRY=1`) | Yes, but not a required check yet (see below) |
-| `lint` | Runs SwiftFormat (lint mode) and SwiftLint on the Swift files the PR changes | No, warnings only |
+| `ui-shard (1)` … `(4)` | Each downloads the build, boots its simulator, and runs its tests (`make test-ui-run SHARD=n RETRY=1` for the full suite, `ONLY=…` for affected tests) | Yes, but not a required check yet (see below) |
+| `lint` | Runs SwiftFormat (lint mode) and SwiftLint on the Swift files the PR changes. PRs and pushes only | No, warnings only |
+
+`ui-build` and the shards show as skipped when `ui-plan` picks no UI tests. That's normal.
 
 CI skips three unit tests that only work on a real Mac, so run them locally:
 
@@ -17,13 +20,25 @@ CI skips three unit tests that only work on a real Mac, so run them locally:
 
 ## UI tests in CI
 
-The UI suite runs serially, as the scheme requires, split across four shards that run at once on separate runners. `scripts/ui-shards.txt` assigns each test class (or a single test, as `Class/testMethod`) to a shard. The shards are balanced by run time, and the list is checked in, so a shard always runs the same tests. A UI test that isn't in the list fails `ui-build`, so add new tests to the shard with the least time.
+Not every run needs the whole suite. `ui-plan` picks one of three modes:
+
+| Mode | When | What runs |
+|---|---|---|
+| `full` | Nightly on `main` (10:17 UTC), a PR with the `run-ui-tests` label, or a manual run with `full` | The four shards of `scripts/ui-shards.txt` |
+| `affected` | A PR, by default: the classes `scripts/ui-test-affected.sh` maps the diff to, against the PR's base. Or a manual run with `only` (`Class[/testMethod],…`) | Up to 4 on one shard; more spread across at most 4 shards |
+| `none` | Nothing affected (docs, scripts, CI, unit tests only), or a push to `main` | Nothing; the UI jobs are skipped |
+
+- **The label.** Adding `run-ui-tests` to a PR starts a full run, and later pushes stay full while it's there. Only the owner adds it. Any other label starts nothing.
+- **A manual run.** Actions → CI → Run workflow, or `gh workflow run ci.yml --ref <branch> -f full=true` (or `-f only=PaywallUITests`).
+- **The plan.** `ui-plan`'s job summary says the mode, why, and each shard's tests. Locally, `EVENT=pull_request BASE_REF=main scripts/ui-plan.sh` prints the same.
+
+The full UI suite runs serially, as the scheme requires, split across four shards that run at once on separate runners. `scripts/ui-shards.txt` assigns each test class (or a single test, as `Class/testMethod`) to a shard. The shards are balanced by run time, and the list is checked in, so a shard always runs the same tests. A UI test that isn't in the list fails `ui-build`, so add new tests to the shard with the least time.
 
 - **A time limit.** Each UI test gets at most 5 minutes (`UI_LIMIT` in the `Makefile`), locally too. A simulator whose test services have wedged ("Timed out while fetching snapshot from testmanagerd") would otherwise hang each test for up to an hour. Locally, `xcrun simctl shutdown all`, then boot it again, fixes that state.
 - **One retry.** A failed test runs once more (`-retry-tests-on-failure -test-iterations 2`). One that passes on its retry doesn't fail the shard, but the summary lists it as **flaky**: give it a ticket rather than ignoring it.
 - **Results.** Each shard writes a job summary (`scripts/ui-test-summary.sh`, from `xcrun xcresulttool`) with every failed test, its file:line and message, then the flaky ones. A failed shard also uploads its `.xcresult` as the artifact `ui-shard-N-xcresult` for a week.
 - **Required check.** Not yet. Once the shards have been green on `main` for a week, the owner makes them required in branch protection.
-- **macOS runners.** The free plan allows five macOS jobs at once: `test` and the four shards. `lint` and `ui-build` queue around them.
+- **macOS runners.** The free plan allows five macOS jobs at once: `test` and the four shards. `lint` and `ui-build` queue around them. `ui-plan` runs on Linux.
 
 To rerun a shard, or one test, locally:
 
@@ -69,8 +84,8 @@ make verify         # lint + build + unit tests as CI runs them. Run it before s
 make build          # incremental build of the app and test targets; errors only (full log: build/logs/build.log)
 make test-unit      # unit tests with CI's three skips
 make test-all-unit  # every unit test, nothing skipped (do this on your Mac before merging)
-make test-ui-affected  # only the UI tests the diff against BASE needs (scripts/ui-test-map.txt), and why
-make test-ui        # the full UI suite, serially; ONLY=… or SHARD=n to narrow. Run alone, with nothing else building
+make test-ui-affected  # only the UI tests the diff against BASE needs (scripts/ui-test-map.txt), and why. Optional
+make test-ui        # the full UI suite, serially; ONLY=… or SHARD=n to narrow. Run alone, only when the owner asks
 make test-ui-run    # the same without building first (CI's shards use it on a downloaded build)
 make test-scaling   # the 50k-item benchmarks; timings land in build/logs/test-scaling.log
 make import-defaults FILE=$HOME/Downloads/ShippedDefaults.json   # Admin Tools' "Save as defaults" export → the shipped defaults
