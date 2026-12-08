@@ -1,6 +1,7 @@
 import SwiftUI
 
 /// Onboarding's first question, "What's taking up space?": pick any, or "Not sure" on its own (JUN-159).
+/// "All of the above" picks the four specific answers at once (JUN-166), and is checked whenever they all are.
 /// The answers name what the photo access page will look for; they never change the deck.
 struct SpaceQuestionView: View {
     @Environment(FeedViewModel.self) private var vm
@@ -11,13 +12,15 @@ struct SpaceQuestionView: View {
             QuestionTitle(text: OnboardingCopy.spaceQuestion, hint: OnboardingCopy.spaceHint)
                 .onboardingEntrance(order: 0)
             VStack(spacing: DS.Spacing.xs) {
-                ForEach(SpaceAnswer.allCases) { answer in
-                    ChoiceRow(title: answer.title, isSelected: vm.onboardingSpaceAnswers.contains(answer)) {
-                        Haptics.answerPicked()
-                        withAnimation(DS.Motion.calm) { vm.toggleSpaceAnswer(answer) }
-                    }
-                    .accessibilityIdentifier("onboarding.space.\(answer.rawValue)")
+                ForEach(SpaceAnswer.specificAnswers) { answer in
+                    answerRow(answer)
                 }
+                ChoiceRow(title: SpaceAnswer.allTitle, isSelected: SpaceAnswer.isAll(vm.onboardingSpaceAnswers)) {
+                    Haptics.answerPicked()
+                    withAnimation(DS.Motion.calm) { vm.toggleAllSpaceAnswers() }
+                }
+                .accessibilityIdentifier("onboarding.space.all")
+                answerRow(.notSure)
             }
             .padding(.top, DS.Spacing.l)
             .onboardingEntrance(order: 1)
@@ -31,6 +34,14 @@ struct SpaceQuestionView: View {
             .disabled(vm.onboardingSpaceAnswers.isEmpty)
             .accessibilityIdentifier("onboarding.space.continue")
         }
+    }
+
+    private func answerRow(_ answer: SpaceAnswer) -> some View {
+        ChoiceRow(title: answer.title, isSelected: vm.onboardingSpaceAnswers.contains(answer)) {
+            Haptics.answerPicked()
+            withAnimation(DS.Motion.calm) { vm.toggleSpaceAnswer(answer) }
+        }
+        .accessibilityIdentifier("onboarding.space.\(answer.rawValue)")
     }
 }
 

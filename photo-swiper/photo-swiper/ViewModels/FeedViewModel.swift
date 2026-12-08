@@ -676,6 +676,11 @@ final class FeedViewModel {
         onboarding.toggleSpaceAnswer(answer)
     }
 
+    /// "All of the above": picks the four specific answers, or clears them when all four are picked.
+    func toggleAllSpaceAnswers() {
+        onboarding.toggleAllSpaceAnswers()
+    }
+
     /// Answers "What brings you here?". Kept on the phone; the deck doesn't change.
     func answerReason(_ answer: ReasonAnswer, detail: String? = nil) {
         onboarding.answerReason(answer, detail: detail)

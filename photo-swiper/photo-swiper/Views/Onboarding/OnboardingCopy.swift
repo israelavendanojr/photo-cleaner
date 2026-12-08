@@ -30,8 +30,12 @@ enum OnboardingCopy {
     }
 
     /// The photo access caption, naming what was picked: "To find your screenshots and videos, Bristle
-    /// needs to see your whole library." With nothing picked, or "Not sure", the general reason.
+    /// needs to see your whole library." With nothing picked, or "Not sure", the general reason. With all
+    /// four picked, a list of four would run long, so it echoes the question instead (JUN-166).
     static func accessCaption(for picks: Set<SpaceAnswer>) -> String {
+        if SpaceAnswer.isAll(picks) {
+            return "To find everything that's taking up space, \(AppInfo.name) needs to see your whole library."
+        }
         let names = SpaceAnswer.allCases.filter { picks.contains($0) }.compactMap(shortName)
         guard !names.isEmpty else {
             return "To find similar shots and blurry ones, \(AppInfo.name) needs to see your whole library."

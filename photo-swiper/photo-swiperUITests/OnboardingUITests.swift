@@ -16,6 +16,26 @@ final class OnboardingUITests: BristleUITestCase {
         let spaceContinue = app.buttons["onboarding.space.continue"]
         XCTAssertFalse(spaceContinue.isEnabled, "Nothing picked yet")
         XCTAssertTrue(waitForHittable(screenshots))
+        // All of the above picks the four specific answers, unchecks when one is unpicked, and clears
+        // them when tapped with all four picked (JUN-166).
+        let all = app.buttons["onboarding.space.all"]
+        let blurry = app.buttons["onboarding.space.blurry"]
+        all.tap()
+        XCTAssertTrue(all.isSelected)
+        for answer in ["screenshots", "videos", "duplicates", "blurry"] {
+            XCTAssertTrue(app.buttons["onboarding.space.\(answer)"].isSelected, "\(answer) picked by All of the above")
+        }
+        XCTAssertFalse(app.buttons["onboarding.space.notSure"].isSelected)
+        XCTAssertTrue(spaceContinue.isEnabled)
+        blurry.tap()
+        XCTAssertFalse(all.isSelected, "Unpicking one of the four unchecks it")
+        all.tap()
+        XCTAssertTrue(blurry.isSelected, "With some picked, it picks the rest")
+        attachScreenshot(app, "space question, all of the above")
+        all.tap()
+        XCTAssertFalse(all.isSelected)
+        XCTAssertFalse(screenshots.isSelected, "With all four picked, it clears them")
+        XCTAssertFalse(spaceContinue.isEnabled)
         screenshots.tap()
         app.buttons["onboarding.space.videos"].tap()
         XCTAssertTrue(screenshots.isSelected)
