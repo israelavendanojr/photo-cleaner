@@ -260,6 +260,13 @@ private struct FindingRow: View {
         .environment(FeedViewModel.mock(startingAt: .onboarding))
 }
 
+#Preview("Space, XXL") {
+    SpaceQuestionView(onContinue: {})
+        .paperBackground()
+        .environment(FeedViewModel.mock(startingAt: .onboarding))
+        .dynamicTypeSize(.xxLarge)
+}
+
 #Preview("Reason, XXL") {
     ReasonQuestionView(onContinue: {})
         .paperBackground()
