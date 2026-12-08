@@ -1,8 +1,9 @@
 import Foundation
 
-/// The defaults this build ships with (JUN-128): the five sets of values Admin Tools can tune, read from
+/// The defaults this build ships with (JUN-128): the six sets of values Admin Tools can tune, read from
 /// `ShippedDefaults.json` in the app bundle. `FreeTierLimits.standard`, `[TierFeature: PlanAccess].standard`,
-/// `TopCategoriesLimits.standard`, `CompressionLevels.standard` and `TipSettings.standard` all come from here, so each build ships
+/// `TopCategoriesLimits.standard`, `CompressionLevels.standard`, `TipSettings.standard` and `TrialLimits.standard`
+/// all come from here, so each build ships
 /// the values it was built with and git history records every change to them.
 ///
 /// The file is written by Admin Tools' "Save as defaults" and brought in with `make import-defaults`,
@@ -18,6 +19,8 @@ struct ShippedDefaults: Equatable, Sendable {
     var compression: CompressionLevels
     /// First-time tips' spacing (JUN-168).
     var tips: TipSettings
+    /// Free tries a day of locked features (JUN-167).
+    var trials: TrialLimits
 
     static let fileName = "ShippedDefaults"
     /// The file's format. A file with another version is rejected.
@@ -36,7 +39,8 @@ struct ShippedDefaults: Equatable, Sendable {
         static let topCategories = "topCategories"
         static let compression = "compression"
         static let tips = "tips"
-        static let all: Set<String> = [version, freeTier, features, topCategories, compression, tips]
+        static let trials = "trials"
+        static let all: Set<String> = [version, freeTier, features, topCategories, compression, tips, trials]
     }
 
     /// The bundled file. Stops the app if it's missing or broken (see the type's comment).
@@ -84,11 +88,15 @@ struct ShippedDefaults: Equatable, Sendable {
         for (tunable, value) in values(TipTunable.self, in: root, at: Key.tips, into: &problems) {
             tunable.apply(value, to: &tips)
         }
+        var trials = TrialLimits()
+        for (tunable, value) in values(TrialTunable.self, in: root, at: Key.trials, into: &problems) {
+            tunable.apply(value, to: &trials)
+        }
         let features = featureAccess(in: root, into: &problems)
 
         guard problems.isEmpty else { throw Problems(messages: problems) }
         return ShippedDefaults(freeTier: freeTier, features: features, topCategories: topCategories, compression: compression,
-                               tips: tips)
+                               tips: tips, trials: trials)
     }
 
     // MARK: Checks

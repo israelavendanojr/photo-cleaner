@@ -73,6 +73,8 @@ enum DefaultsKey {
     static let debugShowOnboarding = "debugShowOnboarding"
     /// The free swipe allowance (`SwipeAllowance`), as JSON.
     static let swipeAllowance = "swipeAllowance"
+    /// Free tries of locked features used today (`TrialUses`, JUN-167), as JSON.
+    static let trialUses = "trialUses"
     /// The user asked to be told when swipes are back. Settings can turn it off.
     static let refillRemindersOptIn = "refillRemindersOptIn"
     /// Fire dates of recently scheduled refill reminders, for the two-a-day cap.

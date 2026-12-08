@@ -258,6 +258,17 @@ final class AdminController {
         vm.tipTunables.resetToDefaults()
     }
 
+    // MARK: Free trials
+
+    /// Changes one locked feature's free tries a day (JUN-167). The viewers follow it at once.
+    func setTrialValue(_ tunable: TrialTunable, _ value: Int) {
+        vm.trialTunables.set(tunable, value)
+    }
+
+    func resetTrialsToDefaults() {
+        vm.trialTunables.resetToDefaults()
+    }
+
     /// Every tip can show again, as after "Replay tutorial".
     func showEveryTipAgain() {
         vm.tips.resetAll()
@@ -276,13 +287,13 @@ final class AdminController {
 
     // MARK: Save as defaults
 
-    /// Every value of the five tunable sets as tuned on this phone, in `ShippedDefaults.json`'s format
+    /// Every value of the six tunable sets as tuned on this phone, in `ShippedDefaults.json`'s format
     /// (JUN-128). Shared or copied off the phone and brought in with `make import-defaults`. Launch
     /// arguments, swipes left, mock cards, the unlock override and the simulated 100% aren't in it.
     func shippedDefaultsExport() -> Data {
         ShippedDefaults.tuned(freeTier: vm.freeTier, features: vm.features,
                               topCategories: vm.topCategories, compression: vm.compression,
-                              tips: vm.tipTunables).encoded()
+                              tips: vm.tipTunables, trials: vm.trialTunables).encoded()
     }
 
     /// Deals a fresh deck on the current rules, keeping every decision.

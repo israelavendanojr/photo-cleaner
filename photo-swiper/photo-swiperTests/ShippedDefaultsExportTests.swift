@@ -2,7 +2,7 @@ import Foundation
 import Testing
 @testable import photo_swiper
 
-/// JUN-128: Admin Tools' "Save as defaults" exports every value of the four tunable sets, changed or
+/// JUN-128: Admin Tools' "Save as defaults" exports every value of the six tunable sets, changed or
 /// not, as tuned (never as launch arguments such as `-refillSoon` set them), in the format
 /// `ShippedDefaults.json` is read in.
 @MainActor
@@ -15,6 +15,7 @@ struct ShippedDefaultsExportTests {
         defaults.features[.duplicates] = PlanAccess(free: .locked, paid: .unlocked)
         defaults.topCategories.freeRows = 2
         defaults.compression.audioBitrate = 96_000
+        defaults.trials.livePhotoFlatten = 4
         #expect(try ShippedDefaults.decode(defaults.encoded()) == defaults)
     }
 
@@ -35,7 +36,8 @@ struct ShippedDefaultsExportTests {
             features: FeatureAvailabilityTunables(defaults: freshDefaults(), devMode: devModeOn()),
             topCategories: TopCategoriesTunables(defaults: freshDefaults(), devMode: devModeOn()),
             compression: CompressionTunables(defaults: freshDefaults(), devMode: devModeOn()),
-            tips: TipTunables(defaults: freshDefaults(), devMode: devModeOn())
+            tips: TipTunables(defaults: freshDefaults(), devMode: devModeOn()),
+            trials: TrialTunables(defaults: freshDefaults(), devMode: devModeOn())
         )
         var expected = ShippedDefaults.bundled
         expected.freeTier.allowance.cap = 40
@@ -67,11 +69,14 @@ struct ShippedDefaultsExportTests {
         compression.set(.maxKbps, 1_500)
         let tips = TipTunables(defaults: defaults, devMode: devMode)
         tips.set(.spacing, 9)
+        let trials = TrialTunables(defaults: defaults, devMode: devMode)
+        trials.set(.videoTrimmer, 0)
 
         let exported = ShippedDefaults.tuned(freeTier: FreeTierTunables(defaults: defaults, devMode: devMode),
                                              features: features, topCategories: topCategories, compression: compression,
-                                             tips: tips)
+                                             tips: tips, trials: trials)
         #expect(exported.tips.spacing == 9)
+        #expect(exported.trials.videoTrimmer == 0)
         #expect(exported.features[.sharing]?.free == .off)
         #expect(exported.topCategories.count == 5)
         #expect(CompressionTunable.maxKbps.value(in: exported.compression) == 1_500)

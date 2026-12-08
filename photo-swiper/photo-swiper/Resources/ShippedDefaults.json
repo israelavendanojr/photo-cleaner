@@ -69,5 +69,10 @@
     "count": 3,
     "freeRows": 1
   },
+  "trials": {
+    "livePhotoFlatten": 1,
+    "videoCompression": 1,
+    "videoTrimmer": 1
+  },
   "version": 1
 }

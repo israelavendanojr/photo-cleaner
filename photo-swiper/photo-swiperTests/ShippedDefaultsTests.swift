@@ -53,6 +53,7 @@ struct ShippedDefaultsTests {
         try check("topCategories", TopCategoriesTunable.self)
         try check("compression", CompressionTunable.self)
         try check("tips", TipTunable.self)
+        try check("trials", TrialTunable.self)
     }
 
     @Test func everyFeatureIsPresentForBothPlans() throws {
@@ -77,6 +78,7 @@ struct ShippedDefaultsTests {
         #expect(TopCategoriesLimits.standard == shipped.topCategories)
         #expect(CompressionLevels.standard == shipped.compression)
         #expect(TipSettings.standard == shipped.tips)
+        #expect(TrialLimits.standard == shipped.trials)
     }
 
     @Test func refillSoonOnlyChangesTheInterval() {
@@ -128,6 +130,16 @@ struct ShippedDefaultsTests {
         tier["swipeCap"] = 0
         json["freeTier"] = tier
         #expect(try problems(json).contains { $0.contains("swipeCap") })
+
+        json = try bundledJSON()
+        var trials = try #require(json["trials"] as? [String: Int])
+        trials["videoTrimmer"] = 21
+        json["trials"] = trials
+        #expect(try problems(json).contains { $0.contains("trials.videoTrimmer") })
+
+        json = try bundledJSON()
+        json["trials"] = nil
+        #expect(try problems(json).contains { $0.contains("trials") }, "An older file without trials is refused, not defaulted")
     }
 
     @Test func aValueOfTheWrongTypeIsRejected() throws {

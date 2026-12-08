@@ -1,6 +1,6 @@
 import Foundation
 
-/// Admin Tools' "Save as defaults" (JUN-128): every value of the five tunable sets, written in the
+/// Admin Tools' "Save as defaults" (JUN-128): every value of the six tunable sets, written in the
 /// format `ShippedDefaults.json` is read in, to share or copy off the phone. `make import-defaults`
 /// checks it and writes it to the bundled file. Nothing here touches the network.
 extension ShippedDefaults {
@@ -9,10 +9,10 @@ extension ShippedDefaults {
     @MainActor
     static func tuned(freeTier: FreeTierTunables, features: FeatureAvailabilityTunables,
                       topCategories: TopCategoriesTunables, compression: CompressionTunables,
-                      tips: TipTunables) -> ShippedDefaults {
+                      tips: TipTunables, trials: TrialTunables) -> ShippedDefaults {
         ShippedDefaults(freeTier: freeTier.tunedLimits, features: features.tunedAccess,
                         topCategories: topCategories.tunedLimits, compression: compression.tunedLevels,
-                        tips: tips.tunedSettings)
+                        tips: tips.tunedSettings, trials: trials.tunedLimits)
     }
 
     /// The file's bytes: pretty-printed with sorted keys and a final newline, so a change to one value
@@ -32,6 +32,7 @@ extension ShippedDefaults {
             Key.topCategories: ints(TopCategoriesTunable.self) { $0.value(in: topCategories) },
             Key.compression: ints(CompressionTunable.self) { $0.value(in: compression) },
             Key.tips: ints(TipTunable.self) { $0.value(in: tips) },
+            Key.trials: ints(TrialTunable.self) { $0.value(in: trials) },
         ]
         // Only strings and numbers go in, so serializing can't fail.
         let data = (try? JSONSerialization.data(withJSONObject: root, options: [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes])) ?? Data()
