@@ -13,11 +13,11 @@ How to give an agent (Claude Code, or anything that reads `CLAUDE.md`) work here
 
 **Direct edits** are fine for copy, styling, the DesignSystem (load `ios-ui`, and follow `DESIGN.md`), a single pure function with its tests, and docs.
 
-## The loop: targeted locally, full in CI
+## The loop: targeted locally, affected in CI, full nightly
 
-1. **Locally,** run `make verify` and `make test-ui-affected`: only the UI tests for what changed, usually a few minutes.
+1. **Locally,** run `make verify`. Run `make test-ui-affected` too, but only when the change clearly alters a flow a UI test covers (a view, a `FeedViewModel` intent the UI drives, or the onboarding, paywall or pile screens): only the UI tests for what changed, usually a few minutes. Skip it for services, models, pure logic, docs, scripts and CI. The PR says whether UI tests ran, and why.
 2. **Open the PR and move on,** including to the next PR in a stack (`gh pr create --base <parent branch>`). Don't wait for CI.
-3. **CI** runs build, unit tests and the full UI suite in four shards on every PR, stacked ones included (`docs/ci.md`), about 25 minutes.
+3. **CI** runs build and unit tests on every PR, stacked ones included, plus the UI tests the change affects, often none (`docs/ci.md`). The full UI suite runs nightly on main, or on a PR when the owner adds the `run-ui-tests` label. Never ask for it yourself.
 4. **Come back** at the end of the session or stack and run `ci-results`. It fixes a real failure on the PR that broke it and merges the fix into each PR above. Force pushes are denied, so stacks never rebase. Flakes get a ticket after asking, not a code change.
 
 A new UI test class goes in `scripts/ui-shards.txt` (CI fails without it) and `scripts/ui-test-map.txt` (`make lint` warns without it), and subclasses `BristleUITestCase`.
@@ -44,7 +44,7 @@ The list is in `CLAUDE.md` → Needs human review. The PR template has the check
 | Use | When |
 |---|---|
 | `make verify` | Before saying any task is done. CI runs the same targets |
-| `make test-ui-affected` | When views, `FeedViewModel` or anything else the UI shows changed: runs only the classes `scripts/ui-test-map.txt` maps the diff to (`BASE=` the parent branch in a stack), and says why. Run it alone. `make test-ui ONLY=Class[/testMethod]` runs named tests. The full `make test-ui` is CI's job |
+| `make test-ui-affected` | Optional. Only when the change clearly alters a flow a UI test covers (a view, a `FeedViewModel` intent the UI drives, onboarding, paywall or pile): runs only the classes `scripts/ui-test-map.txt` maps the diff to (`BASE=` the parent branch in a stack), and says why. Run it alone. `make test-ui ONLY=Class[/testMethod]` runs named tests. The full `make test-ui` only when the owner asks |
 | Skill `ci-results` | After opening PRs, and before saying a PR or stack is done: reads each PR's CI, fixes a real failure on the PR that broke it, merges the fix up the stack |
 | Skill `new-feature` | Start of a feature or fix |
 | Skill `ios-ui` | Before any SwiftUI view work. Reads `DESIGN.md`, uses its tokens, checks accessibility and device sizes |

@@ -1,18 +1,38 @@
-# Build, unit tests and the full UI suite on every pull request, whatever its base (so stacked PRs get
-# checks too), and on every push to main. The UI suite builds once, then runs in four shards
-# (scripts/ui-shards.txt), each retrying a failed test once; the job summary lists failures with file:line
-# and tests that only passed on their retry (flaky). docs/ci.md explains the jobs and how to rerun a shard.
-# Lint and format only warn for now.
+# Build and unit tests on every pull request, whatever its base (so stacked PRs get checks too), and on every
+# push to main. UI tests run only where they're needed: a PR runs the UI tests its change affects
+# (scripts/ui-test-affected.sh, from scripts/ui-test-map.txt), or none. The full suite runs nightly on main,
+# on a PR labelled run-ui-tests, and from a manual run (Actions → CI → Run workflow, with `full`, or `only`
+# for named tests). The ui-plan job decides (scripts/ui-plan.sh) and writes why to its job summary; the UI
+# jobs show as skipped when it picks none. The UI tests build once, then run in up to four shards, each
+# retrying a failed test once; the job summary lists failures with file:line and tests that only passed on
+# their retry (flaky). docs/ci.md explains the jobs and how to rerun a shard. Lint and format only warn.
+#
+# Adding any other label to a PR does nothing: every job checks for it.
 name: CI
 
 on:
   pull_request:
+    types: [opened, synchronize, reopened, labeled]
   push:
     branches: [main]
+  schedule:
+    # The full UI suite on main, nightly.
+    - cron: "17 10 * * *"
+  workflow_dispatch:
+    inputs:
+      full:
+        description: Run the full UI suite
+        type: boolean
+        default: false
+      only:
+        description: "Or only these UI tests: Class[/testMethod],…"
+        type: string
+        default: ""
 
 concurrency:
-  # One run per branch: a new push cancels the older run.
-  group: ci-${{ github.head_ref || github.ref }}
+  # One run per branch and event: a new push cancels the older run. A label other than run-ui-tests gets
+  # its own group, so adding one doesn't cancel the run in progress.
+  group: ci-${{ github.event_name }}-${{ github.head_ref || github.ref }}${{ github.event.action == 'labeled' && github.event.label.name != 'run-ui-tests' && format('-{0}', github.run_id) || '' }}
   cancel-in-progress: true
 
 env:
@@ -20,6 +40,7 @@ env:
 
 jobs:
   test:
+    if: github.event.action != 'labeled' || github.event.label.name == 'run-ui-tests'
     runs-on: macos-15
     timeout-minutes: 45
     steps:
@@ -55,9 +76,37 @@ jobs:
         # they only work on a real Mac. The list is SKIP_CI in the Makefile; docs/ci.md says why.
         run: make test-unit
 
+  ui-plan:
+    # Picks full, affected or none, and the shards to run (scripts/ui-plan.sh). The job summary says which
+    # tests and why.
+    if: github.event.action != 'labeled' || github.event.label.name == 'run-ui-tests'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      mode: ${{ steps.plan.outputs.mode }}
+      only: ${{ steps.plan.outputs.only }}
+      shards: ${{ steps.plan.outputs.shards }}
+      reason: ${{ steps.plan.outputs.reason }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Plan the UI tests
+        id: plan
+        env:
+          EVENT: ${{ github.event_name }}
+          FULL: ${{ inputs.full }}
+          ONLY: ${{ inputs.only }}
+          LABELLED: ${{ contains(github.event.pull_request.labels.*.name, 'run-ui-tests') }}
+          BASE_REF: ${{ github.base_ref }}
+        run: scripts/ui-plan.sh
+
   ui-build:
     # Builds the app and UI tests once, for the shards. Its own DerivedData cache, so it never races the
-    # test job's.
+    # test job's. Skipped when ui-plan picks no UI tests.
+    needs: ui-plan
+    if: needs.ui-plan.outputs.mode != 'none'
     runs-on: macos-15
     timeout-minutes: 30
     steps:
@@ -96,14 +145,16 @@ jobs:
           if-no-files-found: error
 
   ui-shard:
-    needs: ui-build
+    needs: [ui-plan, ui-build]
+    if: needs.ui-plan.outputs.mode != 'none'
     runs-on: macos-15
     timeout-minutes: 40
     strategy:
-      # Every shard reports, even when another fails.
+      # Every shard reports, even when another fails. Full: shards 1-4 of scripts/ui-shards.txt.
+      # Affected: each entry names its tests in `only`.
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4]
+        include: ${{ fromJSON(needs.ui-plan.outputs.shards) }}
     name: ui-shard (${{ matrix.shard }})
     steps:
       - uses: actions/checkout@v4
@@ -128,7 +179,18 @@ jobs:
           echo "$DEST"
 
       - name: UI tests, shard ${{ matrix.shard }}
-        run: make test-ui-run SHARD=${{ matrix.shard }} RETRY=1 RESULT="$RUNNER_TEMP/ui-${{ matrix.shard }}.xcresult"
+        # ONLY or SHARD, never both (scripts/ui-test-args.sh refuses). Not named SHARD or ONLY here: make
+        # would read them from the environment.
+        env:
+          SHARD_NUMBER: ${{ matrix.shard }}
+          SHARD_TESTS: ${{ matrix.only }}
+        run: |
+          result="$RUNNER_TEMP/ui-$SHARD_NUMBER.xcresult"
+          if [[ -n "$SHARD_TESTS" ]]; then
+            make test-ui-run ONLY="$SHARD_TESTS" RETRY=1 RESULT="$result"
+          else
+            make test-ui-run SHARD="$SHARD_NUMBER" RETRY=1 RESULT="$result"
+          fi
 
       - name: Summary
         # The job summary and this log get the Markdown; the annotations put each failure on the run's page
@@ -148,7 +210,9 @@ jobs:
           retention-days: 7
 
   lint:
-    # Warnings only for this first pass: the job never fails the PR.
+    # Warnings only for this first pass: the job never fails the PR. Only on PRs and pushes: the nightly and
+    # manual runs have no base to diff against.
+    if: (github.event_name == 'pull_request' || github.event_name == 'push') && (github.event.action != 'labeled' || github.event.label.name == 'run-ui-tests')
     runs-on: macos-15
     continue-on-error: true
     steps:

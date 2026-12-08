@@ -5,7 +5,8 @@
 # Globs are relative to the repo root; `*` matches within a folder, `**` across folders. A changed file
 # runs the classes of every line it matches. A changed app file (photo-swiper/photo-swiper/) that matches
 # nothing runs @smoke. A changed UI test file runs its own classes. Anything else (docs, unit tests,
-# scripts) runs no UI tests. CI always runs the whole suite.
+# scripts) runs no UI tests. CI runs the same classes on a PR (scripts/ui-plan.sh); the full suite runs
+# nightly, on a PR labelled run-ui-tests, or from a manual run.
 #
 # scripts/check-ui-test-map.sh warns when a UI test class isn't named here.
 

@@ -8,9 +8,9 @@ Bristle is a private, on-device SwiftUI photo-cleaner for iOS 18+ (SwiftData, Ph
 make verify         # lint + build + unit tests, as CI runs them. Run it before saying a task is done.
 make build          # incremental build (app + tests); errors only, full log in build/logs/build.log
 make test-unit      # unit tests with CI's skips
-make test-ui-affected  # only the UI tests your diff needs (scripts/ui-test-map.txt), and why. Run when the UI could change
+make test-ui-affected  # only the UI tests your diff needs (scripts/ui-test-map.txt), and why. Optional: see Rules
 make test-ui ONLY=PaywallUITests[/testName],…   # named UI test classes or tests
-make test-ui        # the full UI suite, serially (~40 min); CI runs it on every PR, so locally only when asked
+make test-ui        # the full UI suite, serially (~40 min). Only when the owner asks
 make format         # SwiftFormat on the files you changed
 make                # every target
 ```
@@ -42,6 +42,7 @@ Code:
 - **UI:** load the `ios-ui` skill for any view work. Use the `DS` tokens and components in `DESIGN.md`, never literal colors, sizes or animations. The `ui-review` skill checks a diff against it. Update `DESIGN.md` when a token or component changes.
 - **Ranking and grouping stay pure** (`Services/Ranking`, `Services/Analysis`): no PhotoKit, ties broken by ID, tested with made-up features.
 - **Tests:** Swift Testing (`@Test`, `#expect`) for unit tests, against mocks and fakes; XCTest only for UI tests. See `.claude/rules/unit-tests.md`.
+- **UI tests are optional.** `make verify` is always required. Run `make test-ui-affected` only when the change clearly alters a flow a UI test covers: a view, a `FeedViewModel` intent the UI drives, or the onboarding, paywall or pile screens. Skip it for services, models, pure logic, docs, scripts and CI. The PR says whether UI tests ran, and why. Never run the full suite unless the owner asks or adds the `run-ui-tests` label. CI runs the affected UI tests on each PR, and the full suite nightly (`docs/ci.md`).
 - **Lint and format only the files you touch** (`make lint`, `make format`). Don't reformat files you aren't otherwise changing.
 - Doc comments explain *why*, in plain sentences. Update them when behavior changes.
 
