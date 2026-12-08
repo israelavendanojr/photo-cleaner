@@ -9,10 +9,19 @@ struct AppearanceTests {
 
     // MARK: Resolution
 
-    @Test(arguments: [nil, AppearanceChoice.system, .light, .dark], FeatureAccess.allCases)
-    func theSavedChoiceAppliesOnlyWhenUnlocked(saved: AppearanceChoice?, access: FeatureAccess) {
-        let expected: AppearanceChoice = access == .unlocked ? saved ?? .dark : .dark
-        #expect(AppearanceChoice.resolved(saved, access: access) == expected)
+    /// Every saved value against every access level, written out rather than recomputed.
+    private static let table: [(saved: AppearanceChoice?, access: FeatureAccess, shows: AppearanceChoice)] = [
+        (nil, .off, .dark), (nil, .locked, .dark), (nil, .unlocked, .dark),
+        (.system, .off, .dark), (.system, .locked, .dark), (.system, .unlocked, .system),
+        (.light, .off, .dark), (.light, .locked, .dark), (.light, .unlocked, .light),
+        (.dark, .off, .dark), (.dark, .locked, .dark), (.dark, .unlocked, .dark),
+    ]
+
+    @Test func theSavedChoiceAppliesOnlyWhenUnlocked() {
+        for row in Self.table {
+            #expect(AppearanceChoice.resolved(row.saved, access: row.access) == row.shows,
+                    "\(String(describing: row.saved)) when \(row.access)")
+        }
     }
 
     @Test func nothingSavedIsDark() {
