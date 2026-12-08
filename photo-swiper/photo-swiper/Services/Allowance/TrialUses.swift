@@ -7,6 +7,8 @@ import Foundation
 /// them. A new local day starts the count again at midnight. The count only ever moves forward a day: a clock set
 /// back, or a flight to an earlier time zone, never starts a fresh day or gives uses back. How many uses a day
 /// each feature gets is `TrialLimits`; whether a use is needed at all is the caller's (only while locked).
+/// As with `SwipeAllowance`, a clock once set far ahead keeps that day's count until real time catches up: there's
+/// no telling a clock put right from one set back on purpose.
 struct TrialUses: Codable, Equatable, Sendable {
     /// The local day the count is for, "yyyy-MM-dd", so days compare in order as strings.
     private(set) var day: String
@@ -22,9 +24,13 @@ struct TrialUses: Codable, Equatable, Sendable {
         lastSeen = now
     }
 
-    /// `date`'s local day in `calendar`'s time zone, "2026-12-07".
+    /// `date`'s local day in `calendar`'s time zone, "2026-12-07". Always counted in the Gregorian calendar, whatever
+    /// the user's (Buddhist, Japanese, Chinese…), so days stay in order across a change of calendar: only the time
+    /// zone comes from `calendar`.
     static func day(of date: Date, in calendar: Calendar) -> String {
-        let parts = calendar.dateComponents([.year, .month, .day], from: date)
+        var gregorian = Calendar(identifier: .gregorian)
+        gregorian.timeZone = calendar.timeZone
+        let parts = gregorian.dateComponents([.year, .month, .day], from: date)
         return String(format: "%04d-%02d-%02d", parts.year ?? 0, parts.month ?? 0, parts.day ?? 0)
     }
 

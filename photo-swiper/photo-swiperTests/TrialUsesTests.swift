@@ -84,6 +84,18 @@ struct TrialUsesTests {
         #expect(!spent2, "An earlier day never starts a new count")
     }
 
+    @Test(arguments: [Calendar.Identifier.buddhist, .japanese, .chinese])
+    func aChangeOfCalendarStillStartsTheNextDay(_ identifier: Calendar.Identifier) {
+        var other = Calendar(identifier: identifier)
+        other.timeZone = newYork.timeZone
+        var uses = TrialUses(now: date(9, in: newYork), calendar: other)
+        let spent1 = uses.spend(.videoTrimmer, perDay: 1, at: date(9, in: newYork), calendar: other)
+        #expect(spent1)
+        #expect(uses.day == "2026-12-07", "Days are kept in Gregorian")
+        uses.settle(at: date(day: 8, 9, in: newYork), calendar: newYork)
+        #expect(uses.remaining(.videoTrimmer, perDay: 1) == 1, "The next day starts again after switching back")
+    }
+
     @Test func anUndoTheSameDayGivesTheUseBack() {
         var uses = TrialUses(now: date(9, in: newYork), calendar: newYork)
         let spent1 = uses.spend(.videoTrimmer, perDay: 1, at: date(9, in: newYork), calendar: newYork)
