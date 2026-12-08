@@ -20,6 +20,8 @@ struct SettingsView: View {
 
     @State private var safariLink: SafariLink?
     @State private var isUnlockPresented = false
+    /// "Replay tutorial": the practice deck, full screen over Settings (JUN-168).
+    @State private var isReplayingTutorial = false
     @State private var isManagingSubscription = false
     /// "Email address copied", shown briefly when mail can't open.
     @State private var copiedNotice = false
@@ -41,6 +43,16 @@ struct SettingsView: View {
                         .tint(DS.Palette.ink)
                         .settingsRowPadding()
                         .accessibilityIdentifier("settings.skipFavorites")
+                        Button {
+                            vm.replayTutorial()
+                            isReplayingTutorial = true
+                        } label: {
+                            SettingsLabel(icon: "hand.draw", title: "Replay tutorial",
+                                          detail: "Practice the swipes again, and see each tip once more.")
+                                .settingsRowPadding()
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityIdentifier("settings.replayTutorial")
                         if vm.canRemind {
                             reminders
                             if vm.areRemindersDenied {
@@ -133,6 +145,9 @@ struct SettingsView: View {
         }
         .tint(DS.Palette.ink)
         .safariSheet($safariLink)
+        .fullScreenCover(isPresented: $isReplayingTutorial) {
+            TutorialReplayView { isReplayingTutorial = false }
+        }
         .sheet(isPresented: $isUnlockPresented) {
             UnlockSheet()
                 .presentationDragIndicator(.visible)

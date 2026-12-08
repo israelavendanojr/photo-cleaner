@@ -16,6 +16,8 @@ enum TipCover: Hashable, Sendable {
     case otherTab
     /// An alert over everything, such as saved progress that couldn't be opened.
     case alert
+    /// Settings, over the Library tab.
+    case settings
 }
 
 /// First-time feature tips (JUN-168): which one is showing, and what's been shown, used and swiped since.
@@ -30,8 +32,8 @@ final class TipCoordinator {
     /// `showing` has been drawn. Until then it's only picked: a touch, a cover or a swipe drops it without
     /// retiring it, so a tip is never used up unseen.
     private(set) var isDisplayed = false
-    /// The cover `showing` was picked to show inside (a full-screen viewer). It goes with that cover, and that
-    /// cover coming up doesn't drop it.
+    /// The cover `showing` was picked to show inside (a full-screen viewer, the Library tab). It goes with that
+    /// cover, and that cover coming up doesn't drop it.
     private var showingInside: TipCover?
     private(set) var history: TipHistory
     /// False turns tips off altogether: debug's `-tips NO`, which UI tests pass so tips never land on them.
@@ -40,8 +42,9 @@ final class TipCoordinator {
     @ObservationIgnored private let defaults: UserDefaults
 
     static let historyKey = "tips.history"
-    /// Covers that live inside the feed's own views, which go when the feed does.
-    private static let feedCovers: Set<TipCover> = [.review, .preview, .menu, .pileFullAlert]
+    /// Covers that live inside the tabs' own views (the feed's, and Settings over the Library), which go when the
+    /// tabs do.
+    private static let feedCovers: Set<TipCover> = [.review, .preview, .menu, .pileFullAlert, .settings]
 
     init(defaults: UserDefaults, isEnabled: Bool) {
         self.defaults = defaults
@@ -67,6 +70,11 @@ final class TipCoordinator {
     func leftFeed() {
         clear()
         covers.subtract(Self.feedCovers)
+    }
+
+    /// The place a tip was shown inside has gone (the Library tab, left for another), so its tip goes too.
+    func leftInside(_ cover: TipCover) {
+        if showingInside == cover { clear() }
     }
 
     /// Picks the tip `moment` calls for, if any. It isn't seen until the view draws it (`displayed`). `inside` is

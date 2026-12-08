@@ -23,6 +23,8 @@ struct LibraryList: View {
         if access.isVisible {
             VStack(alignment: .leading, spacing: DS.Spacing.s) {
                 header
+                    // Its first-time tip points here, under the title, once there are rows to tap (JUN-168).
+                    .tipAnchor(.topCategories, isActive: !isLoading && !rows.isEmpty)
                 if rows.isEmpty {
                     Text(snapshot.scanPercent == nil
                         ? "Nothing obvious left to clear."
@@ -87,6 +89,7 @@ struct LibraryList: View {
         let opensFeed = vm.topCategories.limits.opensFeed(rowAt: index, access: access)
         return Button {
             Haptics.advance()
+            vm.tipFeatureUsed(.topCategories)
             if opensFeed {
                 vm.focusFeed(on: row.focus)
             } else {

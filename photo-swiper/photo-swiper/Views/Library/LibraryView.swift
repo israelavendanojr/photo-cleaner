@@ -40,6 +40,8 @@ struct LibraryView: View {
                 AccessibilityNotification.Announcement("Dashboard updated").post()
             }
             .paperBackground()
+            // The Top Categories tip (JUN-168), the first time the tab comes up.
+            .tipOverlay()
             .toolbar(.hidden, for: .navigationBar)
             .navigationDestination(for: Destination.self) { _ in
                 PendingPileView()
@@ -54,6 +56,8 @@ struct LibraryView: View {
                     .accessibilityIdentifier("library.confetti")
             }
         }
+        .onChange(of: isActive, initial: true) { _, isActive in vm.tipLibraryShown(isActive) }
+        .onChange(of: isSettingsPresented) { _, isUp in vm.tipCover(.settings, isUp: isUp) }
         .sheet(isPresented: $isSettingsPresented) {
             SettingsView()
                 .presentationDragIndicator(.visible)

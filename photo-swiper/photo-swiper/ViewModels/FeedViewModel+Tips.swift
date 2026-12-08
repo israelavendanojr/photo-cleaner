@@ -53,6 +53,21 @@ extension FeedViewModel {
         Logger.app(category: "tips").debug("Showing the \(pick.tip.rawValue, privacy: .public) tip")
     }
 
+    /// The Library tab came up (true) or went. Top Categories has a tip there, drawn inside the tab. The tab's
+    /// cover goes up first, whichever view hears of the change first, so a feed tip makes way rather than block it.
+    func tipLibraryShown(_ isShown: Bool) {
+        guard isShown else { return tips.leftInside(.otherTab) }
+        tipCover(.otherTab, isUp: true)
+        considerTip(.library, inside: .otherTab)
+    }
+
+    /// Settings' "Replay tutorial": every tip can show again. The practice deck itself is the view's, and
+    /// records nothing.
+    func replayTutorial() {
+        tips.resetAll()
+        // Analytics spot: tutorial replayed.
+    }
+
     /// The feed went (caught up, or onboarding replayed). Its own covers went with it.
     func tipLeftFeed() {
         tips.leftFeed()

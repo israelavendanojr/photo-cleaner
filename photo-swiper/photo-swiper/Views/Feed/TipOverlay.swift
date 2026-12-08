@@ -49,9 +49,9 @@ private struct TipAnchorKey: PreferenceKey {
 }
 
 extension View {
-    /// Marks this view as what tips about `anchor` point at.
-    func tipAnchor(_ anchor: TipAnchor) -> some View {
-        anchorPreference(key: TipAnchorKey.self, value: .bounds) { [anchor: $0] }
+    /// Marks this view as what tips about `anchor` point at, while `isActive`.
+    func tipAnchor(_ anchor: TipAnchor, isActive: Bool = true) -> some View {
+        anchorPreference(key: TipAnchorKey.self, value: .bounds) { isActive ? [anchor: $0] : [:] }
     }
 
     /// Draws the view model's current tip over this view, pointing at its anchor inside it. The tip never takes
@@ -88,6 +88,12 @@ private struct TipOverlayModifier: ViewModifier {
     }
 }
 
+/// What `TipLayer`'s timer waits on.
+private struct TipReadiness: Equatable {
+    let pick: TipScheduler.Pick?
+    let isOnScreen: Bool
+}
+
 /// Lays the bubble beside its anchor, kept inside the screen's margins, once its moment has settled. Only then
 /// is the tip seen (`tipDisplayed`); one with nothing to point at is never drawn, so never used up.
 private struct TipLayer: View {
@@ -101,38 +107,47 @@ private struct TipLayer: View {
 
     var body: some View {
         GeometryReader { proxy in
-            if let vm, let pick = shown, !isHidden, let (target, anchor) = placement(for: pick) {
-                let width = min(DS.Popup.maxWidth, proxy.size.width - DS.Spacing.l * 2)
-                let (point, isAbove) = target.point(in: proxy[anchor])
-                let left = min(max(point.x - width / 2, DS.Spacing.l), proxy.size.width - DS.Spacing.l - width)
-                TipBubble(text: vm.tipText(pick), arrow: isAbove ? .bottom : .top, arrowX: point.x - left,
-                          onDismiss: vm.tipDismissed)
-                    .frame(width: width)
-                    .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { bubbleHeight = $0 }
-                    .offset(x: left, y: isAbove ? point.y - bubbleHeight : point.y)
-                    // Above its point, it can only be placed once it's been measured.
-                    .opacity(isAbove && bubbleHeight == 0 ? 0 : 1)
-                    .transition(reduceMotion ? .opacity : .opacity.combined(with: .scale(scale: DS.Tip.entranceScale)))
-                    .id(pick.tip)
+            ZStack(alignment: .topLeading) {
+                Color.clear
+                if let vm, let pick = shown, !isHidden, let (target, anchor) = placement(for: pick) {
+                    let width = min(DS.Popup.maxWidth, proxy.size.width - DS.Spacing.l * 2)
+                    let (point, isAbove) = target.point(in: proxy[anchor])
+                    let left = min(max(point.x - width / 2, DS.Spacing.l), proxy.size.width - DS.Spacing.l - width)
+                    TipBubble(text: vm.tipText(pick), arrow: isAbove ? .bottom : .top, arrowX: point.x - left,
+                              onDismiss: vm.tipDismissed)
+                        .frame(width: width)
+                        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { bubbleHeight = $0 }
+                        .offset(x: left, y: isAbove ? point.y - bubbleHeight : point.y)
+                        // Above its point, it can only be placed once it's been measured.
+                        .opacity(isAbove && bubbleHeight == 0 ? 0 : 1)
+                        .transition(reduceMotion ? .opacity : .opacity.combined(with: .scale(scale: DS.Tip.entranceScale)))
+                        .id(pick.tip)
+                }
+            }
+            // Asked again whenever the tip, or whether what it points at is on screen, changes: rows that load
+            // late, or a target scrolled into view.
+            .task(id: TipReadiness(pick: vm?.tip, isOnScreen: isOnScreen(vm?.tip, in: proxy))) {
+                guard let vm, let pick = vm.tip else {
+                    shown = nil
+                    return
+                }
+                guard shown != pick, isOnScreen(pick, in: proxy) else { return }
+                try? await Task.sleep(for: DS.Tip.appearDelay)
+                guard !Task.isCancelled, vm.tip == pick else { return }
+                shown = pick
+                vm.tipDisplayed(pick)
             }
         }
         .allowsHitTesting(false)
         .animation(DS.Motion.calm, value: shown)
         .animation(DS.Motion.calm, value: isHidden)
-        .task(id: vm?.tip) {
-            guard let vm, let pick = vm.tip else {
-                shown = nil
-                return
-            }
-            try? await Task.sleep(for: DS.Tip.appearDelay)
-            guard !Task.isCancelled, vm.tip == pick, anchor(for: pick) != nil else { return }
-            shown = pick
-            vm.tipDisplayed(pick)
-        }
     }
 
-    private func anchor(for pick: TipScheduler.Pick) -> Anchor<CGRect>? {
-        placement(for: pick)?.anchor
+    /// The point `pick` aims at is inside this layer, so the tip would be seen. A target scrolled below the fold,
+    /// or not there at all, isn't: drawing the tip there would use it up unseen.
+    private func isOnScreen(_ pick: TipScheduler.Pick?, in proxy: GeometryProxy) -> Bool {
+        guard let pick, let (target, anchor) = placement(for: pick) else { return false }
+        return proxy.frame(in: .local).contains(target.point(in: proxy[anchor]).point)
     }
 
     /// Where the tip goes. A viewer's controls tip points at the picture instead where there are no controls

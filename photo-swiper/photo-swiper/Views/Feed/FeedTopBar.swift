@@ -20,11 +20,14 @@ struct FeedTopBar: View {
                 if vm.featureAccess(.feedFilters).isVisible || vm.feedFocus != nil {
                     FeedFilterPill(isMenuOpen: isOpen(.filter))
                         .layoutPriority(-1)
+                        .tipAnchor(.feedPills)
                 }
                 if vm.featureAccess(.feedSort).isVisible {
                     // Below the filter: where both names don't fit, the sort gives way to its icon first.
                     FeedSortPill(isMenuOpen: isOpen(.sort))
                         .layoutPriority(-2)
+                        // The filter pill takes the filter and sort tip where it's shown.
+                        .tipAnchor(.feedPills, isActive: !(vm.featureAccess(.feedFilters).isVisible || vm.feedFocus != nil))
                 }
                 Spacer(minLength: 0)
                 Button(action: onOpenPile) {
