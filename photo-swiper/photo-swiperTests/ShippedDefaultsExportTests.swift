@@ -34,7 +34,8 @@ struct ShippedDefaultsExportTests {
             freeTier: tier,
             features: FeatureAvailabilityTunables(defaults: freshDefaults(), devMode: devModeOn()),
             topCategories: TopCategoriesTunables(defaults: freshDefaults(), devMode: devModeOn()),
-            compression: CompressionTunables(defaults: freshDefaults(), devMode: devModeOn())
+            compression: CompressionTunables(defaults: freshDefaults(), devMode: devModeOn()),
+            tips: TipTunables(defaults: freshDefaults(), devMode: devModeOn())
         )
         var expected = ShippedDefaults.bundled
         expected.freeTier.allowance.cap = 40
@@ -64,9 +65,13 @@ struct ShippedDefaultsExportTests {
         topCategories.set(.count, 5)
         let compression = CompressionTunables(defaults: defaults, devMode: devMode)
         compression.set(.maxKbps, 1_500)
+        let tips = TipTunables(defaults: defaults, devMode: devMode)
+        tips.set(.spacing, 9)
 
         let exported = ShippedDefaults.tuned(freeTier: FreeTierTunables(defaults: defaults, devMode: devMode),
-                                             features: features, topCategories: topCategories, compression: compression)
+                                             features: features, topCategories: topCategories, compression: compression,
+                                             tips: tips)
+        #expect(exported.tips.spacing == 9)
         #expect(exported.features[.sharing]?.free == .off)
         #expect(exported.topCategories.count == 5)
         #expect(CompressionTunable.maxKbps.value(in: exported.compression) == 1_500)

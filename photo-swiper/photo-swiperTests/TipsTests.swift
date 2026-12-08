@@ -1,0 +1,292 @@
+import Foundation
+import Testing
+@testable import photo_swiper
+
+/// First-time feature tips (JUN-168): which tip a moment shows, retiring, spacing, access-dependent wording,
+/// covers, and that onboarding never shows one.
+@MainActor
+struct TipsTests {
+    private static func access(_ map: [TierFeature: FeatureAccess] = [:]) -> (TierFeature) -> FeatureAccess {
+        { map[$0] ?? .unlocked }
+    }
+
+    private func pick(_ moment: TipMoment, _ history: TipHistory = TipHistory(), settings: TipSettings = TipSettings(),
+                      access: [TierFeature: FeatureAccess] = [:]) -> TipScheduler.Pick? {
+        TipScheduler.tip(for: moment, history: history, settings: settings, access: Self.access(access))
+    }
+
+    // MARK: Which tip
+
+    @Test func eachP0CardTypeHasItsTipTheFirstTime() {
+        #expect(pick(.card(.similar))?.tip == .similarShots)
+        #expect(pick(.card(.duplicates))?.tip == .groupedSet)
+        #expect(pick(.card(.batch))?.tip == .groupedSet)
+        #expect(pick(.deleted)?.tip == .bin)
+    }
+
+    @Test func theFullScreenTipWaitsForTheNthCard() {
+        let settings = TipSettings(spacing: 5, fullScreenCard: 3)
+        #expect(pick(.card(.photo), TipHistory(swipeCount: 0), settings: settings) == nil)
+        #expect(pick(.card(.photo), TipHistory(swipeCount: 1), settings: settings) == nil)
+        #expect(pick(.card(.photo), TipHistory(swipeCount: 2), settings: settings)?.tip == .fullScreen, "The third card")
+        #expect(pick(.card(.video), TipHistory(swipeCount: 7), settings: settings)?.tip == .fullScreen, "Or any card after")
+    }
+
+    // MARK: Retiring
+
+    @Test func aRetiredTipNeverShows() {
+        let history = TipHistory(retired: [.similarShots, .bin])
+        #expect(pick(.card(.similar), history) == nil)
+        #expect(pick(.deleted, history) == nil)
+    }
+
+    @Test func usingAFeatureRetiresItsTipEvenUnseen() {
+        let tips = TipCoordinator(defaults: freshDefaults(), isEnabled: true)
+        tips.featureUsed(.groupedSet)
+        #expect(tips.consider(.card(.duplicates), settings: TipSettings(), access: Self.access()) == nil)
+    }
+
+    @Test func aShownTipIsRetiredAndSaved() {
+        let defaults = freshDefaults()
+        let tips = TipCoordinator(defaults: defaults, isEnabled: true)
+        #expect(tips.consider(.deleted, settings: TipSettings(), access: Self.access()) == .bin)
+        #expect(tips.showing.map(tips.displayed) == true)
+        #expect(tips.dismiss() == .bin)
+        #expect(tips.consider(.deleted, settings: TipSettings(), access: Self.access()) == nil)
+
+        let relaunched = TipCoordinator(defaults: defaults, isEnabled: true)
+        #expect(relaunched.history.retired.contains(.bin), "Remembered across launches")
+    }
+
+    // MARK: Spacing
+
+    @Test func tipsAreSpacedBySwipes() {
+        let settings = TipSettings(spacing: 5, fullScreenCard: 1)
+        #expect(pick(.card(.photo), TipHistory(swipeCount: 8, lastTipAt: 4), settings: settings) == nil, "4 swipes since")
+        #expect(pick(.card(.photo), TipHistory(swipeCount: 9, lastTipAt: 4), settings: settings)?.tip == .fullScreen)
+    }
+
+    @Test func p0CardTypesAndTheBinSkipSpacing() {
+        let history = TipHistory(swipeCount: 5, lastTipAt: 5)
+        #expect(pick(.card(.similar), history)?.tip == .similarShots)
+        #expect(pick(.card(.batch), history)?.tip == .groupedSet)
+        #expect(pick(.deleted, history)?.tip == .bin)
+    }
+
+    @Test func oneTipAtATime() {
+        let tips = TipCoordinator(defaults: freshDefaults(), isEnabled: true)
+        #expect(tips.consider(.card(.similar), settings: TipSettings(), access: Self.access()) == .similarShots)
+        #expect(tips.consider(.deleted, settings: TipSettings(), access: Self.access()) == nil, "Not over another tip")
+    }
+
+    @Test func aSwipeDismissesAndCounts() {
+        let tips = TipCoordinator(defaults: freshDefaults(), isEnabled: true)
+        tips.consider(.card(.similar), settings: TipSettings(), access: Self.access())
+        tips.swiped()
+        #expect(tips.showing == nil)
+        #expect(tips.history.swipeCount == 1)
+    }
+
+    // MARK: Access
+
+    @Test func anOffFeatureGetsNoTip() {
+        #expect(pick(.card(.similar), access: [.similarShots: .off]) == nil)
+        #expect(pick(.card(.duplicates), access: [.duplicates: .off]) == nil)
+        #expect(pick(.card(.batch), access: [.screenshotBatches: .off]) == nil)
+        #expect(pick(.card(.duplicates), access: [.screenshotBatches: .off])?.tip == .groupedSet, "Only the card's own feature counts")
+    }
+
+    @Test func aLockedFeatureStillGetsATipThatOnlyDescribesIt() {
+        let locked = pick(.card(.similar), access: [.similarShots: .locked])
+        #expect(locked?.access == .locked)
+        let text = TipCopy.text(for: .similarShots, access: .locked)
+        #expect(text == TipCopy.text(for: .similarShots, access: .unlocked))
+        #expect(!text.localizedCaseInsensitiveContains("unlock") && !text.localizedCaseInsensitiveContains("upgrade"), "Tips never sell")
+    }
+
+    @Test func freeUsesLeftMentionsTheFreeTry() {
+        #expect(TipCopy.text(for: .videoEdit, access: .freeUsesLeft(1)).hasSuffix("Try it free, 1 left today."))
+    }
+
+    @Test(arguments: FeatureTip.allCases)
+    func everyTipIsShort(_ tip: FeatureTip) {
+        #expect(TipCopy.text(for: tip).count <= 80, "One or two short lines")
+    }
+
+    // MARK: Covers, onboarding and turning off
+
+    @Test func nothingShowsUnderACoverAndACoverHidesTheTip() {
+        let tips = TipCoordinator(defaults: freshDefaults(), isEnabled: true)
+        tips.cover(.paywall, isUp: true)
+        #expect(tips.consider(.deleted, settings: TipSettings(), access: Self.access()) == nil)
+        tips.cover(.paywall, isUp: false)
+        #expect(tips.consider(.deleted, settings: TipSettings(), access: Self.access()) == .bin)
+        tips.cover(.menu, isUp: true)
+        #expect(tips.showing == nil)
+    }
+
+    @Test func tipsOffShowNothing() {
+        let tips = TipCoordinator(defaults: freshDefaults(), isEnabled: false)
+        #expect(tips.consider(.deleted, settings: TipSettings(), access: Self.access()) == nil)
+    }
+
+    @Test func theFirstDeleteInTheFeedShowsTheBinTip() async throws {
+        let vm = FeedViewModel(library: FakeLibrary(), builder: MockFeedBuilder(), entitlements: TestEntitlements(),
+                               defaults: freshDefaults())
+        await vm.start()
+        #expect(vm.phase == .feed)
+        vm.decideCurrent(.left)
+        let pick = try #require(vm.tip)
+        #expect(pick.tip == .bin)
+        vm.tipDisplayed(pick)
+        vm.tipDismissed()
+        #expect(vm.tip == nil)
+        vm.decideCurrent(.left)
+        #expect(vm.tip == nil, "Once")
+    }
+
+    @Test func aSimilarShotsCardArrivingShowsItsTip() {
+        let vm = FeedViewModel.mock(startingAt: .similar, defaults: freshDefaults())
+        #expect(vm.phase == .feed)
+        #expect(vm.currentCard.map(TipCardKind.init) == .similar)
+        vm.tipCardArrived()
+        #expect(vm.tip?.tip == .similarShots)
+    }
+
+    @Test func openingTheBinRetiresItsTip() async {
+        let vm = FeedViewModel(library: FakeLibrary(), builder: MockFeedBuilder(), entitlements: TestEntitlements(),
+                               defaults: freshDefaults())
+        await vm.start()
+        vm.tipFeatureUsed(.bin)
+        vm.decideCurrent(.left)
+        #expect(vm.tip == nil)
+    }
+
+    @Test func onboardingNeverShowsATip() async {
+        let library = FakeLibrary()
+        library.needsPrompt = true
+        let vm = FeedViewModel(library: library, builder: MockFeedBuilder(), entitlements: TestEntitlements(),
+                               defaults: freshDefaults())
+        await vm.start()
+        #expect(vm.phase == .onboarding)
+        vm.considerTip(.deleted)
+        vm.considerTip(.card(.similar))
+        #expect(vm.tip == nil)
+    }
+
+    @Test func replayResetsEveryTip() {
+        let defaults = freshDefaults()
+        let tips = TipCoordinator(defaults: defaults, isEnabled: true)
+        tips.consider(.deleted, settings: TipSettings(), access: Self.access())
+        if let pick = tips.showing { tips.displayed(pick) }
+        tips.featureUsed(.similarShots)
+        tips.resetAll()
+        #expect(tips.history == TipHistory())
+        #expect(TipCoordinator(defaults: defaults, isEnabled: true).history == TipHistory())
+    }
+
+    // MARK: Seen only once drawn
+
+    @Test func aTipDroppedBeforeItsDrawnIsntUsedUp() {
+        let tips = TipCoordinator(defaults: freshDefaults(), isEnabled: true)
+        let settings = TipSettings()
+        // A touch, a swipe and a cover, each before the bubble lands.
+        tips.consider(.deleted, settings: settings, access: Self.access())
+        #expect(tips.dismiss() == nil, "Nothing was on screen to dismiss")
+        tips.consider(.deleted, settings: settings, access: Self.access())
+        tips.swiped()
+        tips.consider(.deleted, settings: settings, access: Self.access())
+        tips.cover(.wall, isUp: true)
+        tips.cover(.wall, isUp: false)
+        #expect(tips.history.retired.isEmpty)
+        #expect(tips.consider(.deleted, settings: settings, access: Self.access()) == .bin, "Still to come")
+    }
+
+    @Test func shownIsLoggedOnlyWhenDrawn() async throws {
+        let events = RecordingTipEvents()
+        let vm = FeedViewModel(library: FakeLibrary(), builder: MockFeedBuilder(), entitlements: TestEntitlements(),
+                               defaults: freshDefaults(), events: events)
+        await vm.start()
+        vm.decideCurrent(.left)
+        #expect(events.events.isEmpty, "Picked, not yet drawn")
+        vm.tipDisplayed(try #require(vm.tip))
+        #expect(events.events == [.tip(.shown, .bin)])
+        vm.tipDismissed()
+        #expect(events.events == [.tip(.shown, .bin), .tip(.dismissed, .bin)])
+    }
+
+    @Test func leavingTheFeedClearsItsOwnCovers() async {
+        let tips = TipCoordinator(defaults: freshDefaults(), isEnabled: true)
+        tips.cover(.review, isUp: true)
+        tips.cover(.preview, isUp: true)
+        tips.leftFeed()
+        #expect(tips.consider(.deleted, settings: TipSettings(), access: Self.access()) == .bin,
+                "A review torn down with the feed doesn't keep tips off")
+    }
+
+    @Test func leavingTheFeedKeepsRootCovers() {
+        let tips = TipCoordinator(defaults: freshDefaults(), isEnabled: true)
+        tips.cover(.otherTab, isUp: true)
+        tips.leftFeed()
+        #expect(tips.consider(.deleted, settings: TipSettings(), access: Self.access()) == nil)
+    }
+
+    @Test func togglingAMarkRetiresTheSimilarShotsTip() throws {
+        let vm = FeedViewModel.mock(startingAt: .similar, defaults: freshDefaults())
+        guard case .similar(let group) = try #require(vm.currentCard) else {
+            Issue.record("Expected a similar-shots card")
+            return
+        }
+        vm.toggleMark(try #require(group.items.last).id, in: group)
+        vm.tipCardArrived()
+        #expect(vm.tip == nil)
+        #expect(vm.tips.history.retired.contains(.similarShots))
+    }
+
+    // MARK: Saved history
+
+    @Test func historyFromAnotherBuildStillReads() throws {
+        let json = #"{"retired":["bin","someTipFromTheFuture"],"swipeCount":7}"#
+        let history = try JSONDecoder().decode(TipHistory.self, from: Data(json.utf8))
+        #expect(history.retired == [.bin], "An unknown tip is skipped, not a reason to forget the rest")
+        #expect(history.used.isEmpty)
+        #expect(history.swipeCount == 7)
+        #expect(history.lastTipAt == nil)
+    }
+
+    // MARK: Tunables
+
+    private func devMode(on: Bool = true) -> DevMode {
+        let devMode = DevMode(environment: .debug, defaults: freshDefaults())
+        devMode.setEnabled(on)
+        return devMode
+    }
+
+    @Test func tunablesClampSaveAndReset() {
+        let defaults = freshDefaults()
+        let tunables = TipTunables(baseline: TipSettings(spacing: 5, fullScreenCard: 3), defaults: defaults, devMode: devMode())
+        tunables.set(.spacing, 99)
+        #expect(tunables.settings.spacing == TipTunable.spacing.range.upperBound)
+        tunables.set(.fullScreenCard, 6)
+        #expect(TipTunables(baseline: tunables.baseline, defaults: defaults, devMode: devMode()).settings.fullScreenCard == 6)
+        tunables.set(.fullScreenCard, 3)
+        #expect(defaults.object(forKey: TipTunable.fullScreenCard.defaultsKey) == nil, "The default clears the override")
+        tunables.resetToDefaults()
+        #expect(!tunables.isCustomized)
+        #expect(tunables.settings == tunables.baseline)
+    }
+
+    @Test func tunablesAreIgnoredWithDeveloperModeOff() {
+        let defaults = freshDefaults()
+        let tunables = TipTunables(baseline: TipSettings(spacing: 5, fullScreenCard: 3), defaults: defaults, devMode: devMode(on: false))
+        tunables.set(.spacing, 12)
+        #expect(tunables.settings.spacing == 5)
+        #expect(tunables.tunedSettings.spacing == 12, "Still exported")
+    }
+}
+
+/// Records product events. Unchecked: only touched from the main-actor test that owns it.
+private final class RecordingTipEvents: ProductEventLogging, @unchecked Sendable {
+    private(set) var events: [ProductEvent] = []
+    func log(_ event: ProductEvent) { events.append(event) }
+}

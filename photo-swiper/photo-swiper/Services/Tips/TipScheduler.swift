@@ -1,0 +1,138 @@
+import Foundation
+
+/// Something happened that a tip could be about.
+enum TipMoment: Equatable, Sendable {
+    /// A card came to the top of the feed.
+    case card(TipCardKind)
+    /// A swipe put something in the bin.
+    case deleted
+    /// A photo or video opened full screen (JUN-168 PR B).
+    case fullScreen(isVideo: Bool, isLivePhoto: Bool)
+    /// The Library tab came up (JUN-168 PR C).
+    case library
+}
+
+/// What kind of card a moment is about, without the card itself.
+enum TipCardKind: Equatable, Sendable {
+    case photo, video, similar, duplicates, batch
+
+    init(_ card: FeedCard) {
+        switch card {
+        case .photo: self = .photo
+        case .video: self = .video
+        case .similar: self = .similar
+        case .duplicates: self = .duplicates
+        case .batch: self = .batch
+        }
+    }
+}
+
+/// What tips remember. Saved on the phone by `TipCoordinator` as JSON. Read leniently: a missing field takes its
+/// default and a tip this build doesn't know (from a newer build a tester went back from) is skipped, so a new
+/// field or tip never resets everything. Keep new fields defaulted.
+struct TipHistory: Codable, Equatable, Sendable {
+    /// Shown or used: either way, never shown again.
+    var retired: Set<FeatureTip> = []
+    /// The features whose tips were retired by using them, for counting first uses.
+    var used: Set<FeatureTip> = []
+    /// Swipes in the real deck since the tips began counting.
+    var swipeCount = 0
+    /// `swipeCount` when the last tip showed. Nil before the first.
+    var lastTipAt: Int?
+
+    init(retired: Set<FeatureTip> = [], used: Set<FeatureTip> = [], swipeCount: Int = 0, lastTipAt: Int? = nil) {
+        self.retired = retired
+        self.used = used
+        self.swipeCount = swipeCount
+        self.lastTipAt = lastTipAt
+    }
+
+    private enum CodingKeys: String, CodingKey { case retired, used, swipeCount, lastTipAt }
+
+    init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        func tips(_ key: CodingKeys) throws -> Set<FeatureTip> {
+            Set(try container.decodeIfPresent([String].self, forKey: key)?.compactMap(FeatureTip.init(rawValue:)) ?? [])
+        }
+        retired = try tips(.retired)
+        used = try tips(.used)
+        swipeCount = try container.decodeIfPresent(Int.self, forKey: .swipeCount) ?? 0
+        lastTipAt = try container.decodeIfPresent(Int.self, forKey: .lastTipAt)
+    }
+}
+
+/// The tunable parts (Admin Tools, `TipTunables`).
+struct TipSettings: Equatable, Sendable {
+    /// At most one tip every `spacing` swipes, except the tips that `skipsSpacing`.
+    var spacing = 5
+    /// The full-screen tip waits for this card of the deck (1 is the first).
+    var fullScreenCard = 3
+    /// The filter and sort tip waits for this many swipes.
+    static let filterSortSwipe = 20
+}
+
+/// Decides which tip, if any, a moment shows (JUN-168). Pure: what was shown and used, the swipe count and each
+/// feature's access go in, a tip comes out. `TipCoordinator` owns the state and when to ask.
+enum TipScheduler {
+    struct Pick: Equatable {
+        let tip: FeatureTip
+        let access: TipAccess
+    }
+
+    /// The tip `moment` shows, or nil. One that's retired, off for the plan, or (unless it skips spacing)
+    /// too soon after the last tip, doesn't show. When several could, the highest priority wins.
+    static func tip(
+        for moment: TipMoment,
+        history: TipHistory,
+        settings: TipSettings,
+        access: (TierFeature) -> FeatureAccess
+    ) -> Pick? {
+        let spaced = history.lastTipAt.map { history.swipeCount - $0 >= settings.spacing } ?? true
+        return candidates(for: moment, history: history, settings: settings, access: access)
+            .filter { !history.retired.contains($0.tip) && ($0.tip.skipsSpacing || spaced) }
+            .min { ($0.tip.priority, order($0.tip)) < ($1.tip.priority, order($1.tip)) }
+    }
+
+    /// Every tip the moment is about, with how its feature stands. Off features are left out.
+    private static func candidates(
+        for moment: TipMoment,
+        history: TipHistory,
+        settings: TipSettings,
+        access: (TierFeature) -> FeatureAccess
+    ) -> [Pick] {
+        func pick(_ tip: FeatureTip, _ feature: TierFeature?) -> Pick? {
+            guard let feature else { return Pick(tip: tip, access: .unlocked) }
+            return TipAccess(access(feature)).map { Pick(tip: tip, access: $0) }
+        }
+        switch moment {
+        case .card(.photo), .card(.video):
+            var picks: [Pick?] = []
+            // The Nth card of the deck is N - 1 swipes in.
+            if history.swipeCount >= settings.fullScreenCard - 1 { picks.append(pick(.fullScreen, nil)) }
+            if history.swipeCount >= TipSettings.filterSortSwipe { picks.append(filterSort(access)) }
+            return picks.compactMap { $0 }
+        case .card(.similar):
+            return [pick(.similarShots, .similarShots)].compactMap { $0 }
+        case .card(.duplicates):
+            return [pick(.groupedSet, .duplicates)].compactMap { $0 }
+        case .card(.batch):
+            return [pick(.groupedSet, .screenshotBatches)].compactMap { $0 }
+        case .deleted:
+            return [pick(.bin, nil)].compactMap { $0 }
+        case .fullScreen, .library:
+            // Their tips arrive in JUN-168's later PRs.
+            return []
+        }
+    }
+
+    /// The filter and sort share one tip: it shows if either is visible, and reads unlocked if either is.
+    private static func filterSort(_ access: (TierFeature) -> FeatureAccess) -> Pick? {
+        let both = [access(.feedFilters), access(.feedSort)].compactMap(TipAccess.init)
+        guard !both.isEmpty else { return nil }
+        return Pick(tip: .filterSort, access: both.contains(.unlocked) ? .unlocked : .locked)
+    }
+
+    private static func order(_ tip: FeatureTip) -> Int {
+        FeatureTip.allCases.firstIndex(of: tip) ?? 0
+    }
+}

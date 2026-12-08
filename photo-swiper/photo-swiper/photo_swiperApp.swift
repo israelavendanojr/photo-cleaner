@@ -40,7 +40,8 @@ private extension FeedViewModel {
     /// weeks of made-up deletes, for the Library dashboard; `-showLibrary YES` opens on that tab, and
     /// `-libraryScrollToBottom YES` scrolls it to the library card. `-limitedAccess YES` makes the mock library
     /// act as if only some photos were shared. With mocks, `-toastSeconds N` keeps the trim toast and the share notice up for
-    /// N seconds instead of 4, so UI tests on a slow runner still find them.
+    /// N seconds instead of 4, so UI tests on a slow runner still find them. `-tips NO` turns first-time tips off, and
+    /// `-resetTips YES` forgets which ones were seen.
     /// Release builds always run on the real library.
     static func launch() -> FeedViewModel {
         // Files a share left behind when the app last quit mid-share (JUN-8).
@@ -64,6 +65,10 @@ private extension FeedViewModel {
             UserDefaults.standard.removeObject(forKey: DefaultsKey.hasFinishedPractice)
             UserDefaults.standard.set(true, forKey: DefaultsKey.debugShowOnboarding)
         }
+        // `-resetTips YES` forgets which first-time tips were seen or used (JUN-168).
+        if UserDefaults.standard.bool(forKey: "resetTips") {
+            UserDefaults.standard.removeObject(forKey: TipCoordinator.historyKey)
+        }
         // `-resetUpsell YES` forgets when the delete offer last showed, so it's due again.
         if UserDefaults.standard.bool(forKey: "resetUpsell") {
             UserDefaults.standard.removeObject(forKey: DefaultsKey.deleteUpsellShownAt)
@@ -79,6 +84,7 @@ private extension FeedViewModel {
             FreeTierTunables.shared.resetToDefaults()
             FeatureAvailabilityTunables.shared.resetToDefaults()
             TopCategoriesTunables.shared.resetToDefaults()
+            TipTunables.shared.resetToDefaults()
             OnboardingPhotoSettings.shared.resetToDefaults()
         }
         if LibraryServices.usesMock {
@@ -91,14 +97,16 @@ private extension FeedViewModel {
             if let raw = UserDefaults.standard.string(forKey: "startAt"), let start = MockStart(rawValue: raw) {
                 return .mock(startingAt: start, entitlements: entitlements, allowance: allowance,
                              freeTier: .shared, features: .shared, notifier: notifier, compression: .shared, topCategories: .shared,
-                             onboardingPhotos: .shared, toastDuration: debugToastDuration)
+                             onboardingPhotos: .shared, toastDuration: debugToastDuration,
+                             tipTunables: .shared, tipsEnabled: debugTipsEnabled)
             }
             return FeedViewModel(
                 library: MockPhotoLibrary(grantedAccess: UserDefaults.standard.bool(forKey: "limitedAccess") ? .limited : .full),
                 builder: MockFeedBuilder(), store: mockProgressStore(), entitlements: entitlements,
                 allowanceStore: SwipeAllowanceStore(initial: allowance), freeTier: .shared, features: .shared, notifier: notifier,
                 editor: MockVideoEditor(), photoEditor: MockPhotoEditor(), sharer: MockMediaSharer(), compression: .shared,
-                topCategories: .shared, onboardingPhotos: .shared, toastDuration: debugToastDuration
+                topCategories: .shared, onboardingPhotos: .shared, toastDuration: debugToastDuration,
+                tipTunables: .shared, tipsEnabled: debugTipsEnabled
             )
         }
         if let left = debugSwipesLeft {
@@ -123,7 +131,7 @@ private extension FeedViewModel {
                 library: library, builder: PhotoKitFeedBuilder(), store: InMemoryProgressStore(), entitlements: entitlements,
                 allowanceStore: SwipeAllowanceStore(defaults: .standard), freeTier: .shared, features: .shared,
                 progressLoadFailed: true, editor: PhotoKitVideoEditor(), photoEditor: PhotoKitPhotoEditor(), sharer: PhotoKitMediaSharer(),
-                compression: .shared, topCategories: .shared, onboardingPhotos: .shared
+                compression: .shared, topCategories: .shared, onboardingPhotos: .shared, tipTunables: .shared
             )
         }
         let store = SwiftDataProgressStore(container: container)
@@ -151,7 +159,7 @@ private extension FeedViewModel {
             editor: PhotoKitVideoEditor(),
             photoEditor: PhotoKitPhotoEditor(),
             sharer: PhotoKitMediaSharer(),
-            compression: .shared, topCategories: .shared, onboardingPhotos: .shared
+            compression: .shared, topCategories: .shared, onboardingPhotos: .shared, tipTunables: .shared
         )
     }
 
@@ -185,6 +193,12 @@ private extension FeedViewModel {
     }
 
     /// `-toastSeconds N`: how long the trim toast and the share notice stay up in mock runs. 4 s otherwise, as in Release.
+    /// `-tips NO` turns first-time tips off (JUN-168), which UI tests do so a tip never lands on what they tap.
+    /// On unless asked.
+    static var debugTipsEnabled: Bool {
+        UserDefaults.standard.object(forKey: "tips") == nil || UserDefaults.standard.bool(forKey: "tips")
+    }
+
     static var debugToastDuration: Duration {
         let seconds = UserDefaults.standard.integer(forKey: "toastSeconds")
         return seconds > 0 ? .seconds(seconds) : .seconds(4)

@@ -27,7 +27,10 @@ extension FeedViewModel {
         compression: CompressionTunables? = nil,
         topCategories: TopCategoriesTunables? = nil,
         onboardingPhotos: OnboardingPhotoSettings? = nil,
-        toastDuration: Duration = .seconds(4)
+        toastDuration: Duration = .seconds(4),
+        tipTunables: TipTunables? = nil,
+        tipsEnabled: Bool = true,
+        defaults: UserDefaults = .standard
     ) -> FeedViewModel {
         let entitlements = entitlements ?? EntitlementServices.make(mock: true)
         if start == .onboarding {
@@ -47,7 +50,9 @@ extension FeedViewModel {
                 features: features,
                 notifier: notifier ?? RefillNotifier(center: PreviewNotificationCenter(), defaults: defaults),
                 onboardingPhotos: onboardingPhotos,
-                toastDuration: toastDuration
+                toastDuration: toastDuration,
+                tipTunables: tipTunables,
+                tipsEnabled: tipsEnabled
             )
         }
         let builder = MockFeedBuilder()
@@ -69,7 +74,10 @@ extension FeedViewModel {
             compression: compression,
             topCategories: topCategories,
             onboardingPhotos: onboardingPhotos,
-            toastDuration: toastDuration
+            toastDuration: toastDuration,
+            tipTunables: tipTunables,
+            tipsEnabled: tipsEnabled,
+            defaults: defaults
         )
         switch start {
         case .first:

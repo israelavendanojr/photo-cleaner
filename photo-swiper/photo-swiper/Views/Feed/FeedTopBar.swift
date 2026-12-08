@@ -36,6 +36,7 @@ struct FeedTopBar: View {
                 .buttonStyle(PressScaleStyle())
                 .accessibilityAddTraits(.isButton)
                 .accessibilityHint("Shows what's waiting to be cleared")
+                .tipAnchor(.binCounter)
             }
             if let limit = vm.pileLimitBytes {
                 FreePileMeter(counted: vm.pileCountedBytes, limit: limit, waiting: vm.pendingItems.count)

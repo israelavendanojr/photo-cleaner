@@ -197,7 +197,11 @@ final class FeedViewModel {
     /// First-launch onboarding, which can hold the screen while the first deck is dealt.
     let onboarding: OnboardingFlow
     /// Where product events go. Drops them until analytics exist (`ProductEvents.swift`).
-    @ObservationIgnored private let events: any ProductEventLogging
+    @ObservationIgnored let events: any ProductEventLogging
+    /// First-time feature tips (JUN-168): what's showing and what's been seen. See `FeedViewModel+Tips.swift`.
+    let tips: TipCoordinator
+    /// Tips' spacing, tunable in Admin Tools.
+    let tipTunables: TipTunables
     /// The Library tab's numbers, cached between launches.
     let dashboard: DashboardController
     /// The Admin tab's tools (Developer mode).
@@ -216,6 +220,8 @@ final class FeedViewModel {
     ///   - compression: Live compression settings. Nil fixes them at the standard levels.
     ///   - topCategories: Live Top Categories limits. Nil fixes them at the standard ones.
     ///   - onboardingPhotos: Live onboarding photo settings. Nil fixes them at the defaults.
+    ///   - tipTunables: Live tip spacing. Nil fixes it at the shipped defaults.
+    ///   - tipsEnabled: False turns first-time tips off. Only debug's `-tips NO` passes it, for UI tests.
     ///   - events: Where product events go (`ProductEvent`). Nothing records them yet.
     ///   - toastDuration: How long the trim toast and the share notice stay up. Release always uses the 4 s
     ///     default; debug's `-toastSeconds N` stretches it so UI tests on a slow runner still find them (JUN-160).
@@ -242,10 +248,14 @@ final class FeedViewModel {
         onboardingPhotos: OnboardingPhotoSettings? = nil,
         toastDuration: Duration = .seconds(4),
         events: any ProductEventLogging = NoProductEvents(),
+        tipTunables: TipTunables? = nil,
+        tipsEnabled: Bool = true,
         now: @escaping () -> Date = Date.init
     ) {
         self.toastDuration = toastDuration
         self.events = events
+        self.tipTunables = tipTunables ?? .fixed()
+        tips = TipCoordinator(defaults: defaults, isEnabled: tipsEnabled)
         onboardingPhotoSettings = onboardingPhotos ?? .fixed()
         self.editor = editor
         self.photoEditor = photoEditor
@@ -297,12 +307,17 @@ final class FeedViewModel {
         compression: CompressionTunables? = nil,
         topCategories: TopCategoriesTunables? = nil,
         onboardingPhotos: OnboardingPhotoSettings? = nil,
-        toastDuration: Duration = .seconds(4)
+        toastDuration: Duration = .seconds(4),
+        tipTunables: TipTunables? = nil,
+        tipsEnabled: Bool = true,
+        defaults: UserDefaults = .standard
     ) {
-        self.init(library: library, builder: builder, store: store, entitlements: entitlements, allowanceStore: allowanceStore,
+        self.init(library: library, builder: builder, store: store, entitlements: entitlements, defaults: defaults,
+                  allowanceStore: allowanceStore,
                   allowanceTunables: allowanceTunables, freeTier: freeTier, features: features, notifier: notifier, editor: editor,
                   photoEditor: photoEditor, sharer: sharer, compression: compression, topCategories: topCategories,
-                  onboardingPhotos: onboardingPhotos, toastDuration: toastDuration)
+                  onboardingPhotos: onboardingPhotos, toastDuration: toastDuration, tipTunables: tipTunables,
+                  tipsEnabled: tipsEnabled)
         libraryStats = stats
         apply(session)
         refreshTotals()
@@ -874,6 +889,7 @@ final class FeedViewModel {
 
     /// Also changes a partial review's decision for the shot, so the card and the review agree.
     func toggleMark(_ itemID: LibraryItem.ID, in group: SimilarGroup) {
+        tipFeatureUsed(.similarShots)
         var marked = markedForClearing(in: group)
         if marked.contains(itemID) { marked.remove(itemID) } else { marked.insert(itemID) }
         marks[group.id] = marked
@@ -1679,6 +1695,11 @@ final class FeedViewModel {
 
         let cleared = card.items.filter { outcome[$0.id] == .delete }.reduce(0) { $0 + $1.bytes }
         if cleared > 0 { showChip(bytes: cleared) }
+        if !isMock {
+            tips.swiped()
+            // Right after the first delete, the bin's tip points at the counter.
+            if cleared > 0 { considerTip(.deleted) }
+        }
 
         index += 1
         // The decisions and the deck's new position, in one save, before returning.

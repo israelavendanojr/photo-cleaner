@@ -69,6 +69,10 @@ photo-swiper/photo-swiper/Views/Settings/**                     SettingsUITests
 photo-swiper/photo-swiper/Views/Admin/**                        AdminUITests
 photo-swiper/photo-swiper/ViewModels/AdminController.swift      AdminUITests
 photo-swiper/photo-swiper/Views/Onboarding/**                   OnboardingUITests
+photo-swiper/photo-swiper/Views/Feed/TipOverlay.swift          TipsUITests
+photo-swiper/photo-swiper/DesignSystem/Components/TipBubble.swift TipsUITests
+photo-swiper/photo-swiper/ViewModels/*Tip*.swift               TipsUITests
+photo-swiper/photo-swiper/Services/Tips/**                      TipsUITests
 photo-swiper/photo-swiper/ViewModels/OnboardingFlow.swift       OnboardingUITests
 photo-swiper/photo-swiper/Assets.xcassets/Illustration/**    OnboardingUITests PaywallUITests
 photo-swiper/photo-swiper/Views/LibraryAccessView.swift         OnboardingUITests

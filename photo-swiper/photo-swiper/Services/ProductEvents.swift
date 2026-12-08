@@ -6,6 +6,17 @@ import Foundation
 enum ProductEvent: Equatable, Sendable {
     /// Onboarding's practice deck (JUN-164).
     case practice(PracticeEvent)
+    /// First-time feature tips (JUN-168).
+    case tip(TipEvent, FeatureTip)
+}
+
+/// What happened to a tip.
+enum TipEvent: Equatable, Sendable {
+    case shown
+    /// Tapped or swiped away, or covered.
+    case dismissed
+    /// The feature was used, whether or not its tip ever showed.
+    case featureUsed
 }
 
 /// How far someone got through onboarding's practice.

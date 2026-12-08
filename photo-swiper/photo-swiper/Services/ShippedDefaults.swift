@@ -1,8 +1,8 @@
 import Foundation
 
-/// The defaults this build ships with (JUN-128): the four sets of values Admin Tools can tune, read from
+/// The defaults this build ships with (JUN-128): the five sets of values Admin Tools can tune, read from
 /// `ShippedDefaults.json` in the app bundle. `FreeTierLimits.standard`, `[TierFeature: PlanAccess].standard`,
-/// `TopCategoriesLimits.standard` and `CompressionLevels.standard` all come from here, so each build ships
+/// `TopCategoriesLimits.standard`, `CompressionLevels.standard` and `TipSettings.standard` all come from here, so each build ships
 /// the values it was built with and git history records every change to them.
 ///
 /// The file is written by Admin Tools' "Save as defaults" and brought in with `make import-defaults`,
@@ -16,6 +16,8 @@ struct ShippedDefaults: Equatable, Sendable {
     var features: [TierFeature: PlanAccess]
     var topCategories: TopCategoriesLimits
     var compression: CompressionLevels
+    /// First-time tips' spacing (JUN-168).
+    var tips: TipSettings
 
     static let fileName = "ShippedDefaults"
     /// The file's format. A file with another version is rejected.
@@ -33,7 +35,8 @@ struct ShippedDefaults: Equatable, Sendable {
         static let features = "featureAvailability"
         static let topCategories = "topCategories"
         static let compression = "compression"
-        static let all: Set<String> = [version, freeTier, features, topCategories, compression]
+        static let tips = "tips"
+        static let all: Set<String> = [version, freeTier, features, topCategories, compression, tips]
     }
 
     /// The bundled file. Stops the app if it's missing or broken (see the type's comment).
@@ -77,10 +80,15 @@ struct ShippedDefaults: Equatable, Sendable {
         for (tunable, value) in values(CompressionTunable.self, in: root, at: Key.compression, into: &problems) {
             tunable.apply(value, to: &compression)
         }
+        var tips = TipSettings()
+        for (tunable, value) in values(TipTunable.self, in: root, at: Key.tips, into: &problems) {
+            tunable.apply(value, to: &tips)
+        }
         let features = featureAccess(in: root, into: &problems)
 
         guard problems.isEmpty else { throw Problems(messages: problems) }
-        return ShippedDefaults(freeTier: freeTier, features: features, topCategories: topCategories, compression: compression)
+        return ShippedDefaults(freeTier: freeTier, features: features, topCategories: topCategories, compression: compression,
+                               tips: tips)
     }
 
     // MARK: Checks

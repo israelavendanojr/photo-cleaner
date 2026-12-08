@@ -218,6 +218,18 @@ enum DS {
     enum Popup {
         static let maxWidth: CGFloat = 340
     }
+
+    /// First-time tips (`TipBubble`, JUN-168).
+    enum Tip {
+        static let pointerWidth: CGFloat = 16
+        static let pointerHeight: CGFloat = 8
+        /// How long a tip waits after its moment, so it lands once the card has settled rather than mid-move.
+        static let appearDelay = Duration.milliseconds(600)
+        /// How far up a bundle card, as a share of its height, its tip points: at the marks and "Tap to go one by one".
+        static let cardBottomInset: CGFloat = 0.22
+        /// A tip scales up from this as it fades in (a fade alone under Reduce Motion).
+        static let entranceScale: CGFloat = 0.96
+    }
 }
 
 // MARK: - Typography
