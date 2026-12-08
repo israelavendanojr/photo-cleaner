@@ -52,8 +52,18 @@ final class OnboardingFlow {
 
     /// Picks or unpicks one answer to "What's taking up space?" and saves the picks.
     func toggleSpaceAnswer(_ answer: SpaceAnswer) {
-        spaceAnswers = SpaceAnswer.toggling(answer, in: spaceAnswers)
-        defaults.set(SpaceAnswer.allCases.filter { spaceAnswers.contains($0) }.map(\.rawValue),
+        saveSpaceAnswers(SpaceAnswer.toggling(answer, in: spaceAnswers))
+    }
+
+    /// "All of the above" was tapped: picks all four specific answers, or clears them if they're all
+    /// picked. Saved as those answers, so nothing new is written.
+    func toggleAllSpaceAnswers() {
+        saveSpaceAnswers(SpaceAnswer.togglingAll(in: spaceAnswers))
+    }
+
+    private func saveSpaceAnswers(_ picks: Set<SpaceAnswer>) {
+        spaceAnswers = picks
+        defaults.set(SpaceAnswer.allCases.filter { picks.contains($0) }.map(\.rawValue),
                      forKey: DefaultsKey.onboardingSpaceAnswers)
     }
 

@@ -32,6 +32,62 @@ struct OnboardingQuestionsTests {
         #expect(picks == [.duplicates])
     }
 
+    // MARK: All of the above (JUN-166): a shortcut for the four, not an answer of its own
+
+    private static let four: Set<SpaceAnswer> = [.screenshots, .videos, .duplicates, .blurry]
+
+    @Test func allOfTheAbovePicksAllFour() {
+        #expect(SpaceAnswer.togglingAll(in: []) == Self.four)
+        #expect(SpaceAnswer.togglingAll(in: [.videos, .blurry]) == Self.four, "Some picked: picks the rest")
+    }
+
+    @Test func allOfTheAboveClearsNotSure() {
+        #expect(SpaceAnswer.togglingAll(in: [.notSure]) == Self.four)
+    }
+
+    @Test func allOfTheAboveWithAllFourPickedClearsThem() {
+        #expect(SpaceAnswer.togglingAll(in: Self.four).isEmpty)
+    }
+
+    @Test func allOfTheAboveIsCheckedExactlyWhenAllFourArePicked() {
+        #expect(SpaceAnswer.isAll(Self.four))
+        #expect(!SpaceAnswer.isAll([]))
+        #expect(!SpaceAnswer.isAll([.notSure]))
+        #expect(!SpaceAnswer.isAll([.screenshots, .videos, .duplicates]))
+        // Picking the last of the four one by one checks it too.
+        var picks: Set<SpaceAnswer> = [.screenshots, .videos, .duplicates]
+        picks = SpaceAnswer.toggling(.blurry, in: picks)
+        #expect(SpaceAnswer.isAll(picks))
+    }
+
+    @Test(arguments: [SpaceAnswer.screenshots, .videos, .duplicates, .blurry])
+    func unpickingAnyOfTheFourUnchecksAllOfTheAbove(answer: SpaceAnswer) {
+        let picks = SpaceAnswer.toggling(answer, in: SpaceAnswer.togglingAll(in: []))
+        #expect(picks == Self.four.subtracting([answer]))
+        #expect(!SpaceAnswer.isAll(picks))
+    }
+
+    @Test func notSureStillClearsAllFour() {
+        let picks = SpaceAnswer.toggling(.notSure, in: SpaceAnswer.togglingAll(in: []))
+        #expect(picks == [.notSure])
+        #expect(!SpaceAnswer.isAll(picks))
+    }
+
+    /// Saved as the four answers' own raw values, so nothing new is written and old installs read the same.
+    @Test func allOfTheAboveSavesTheFourAnswers() {
+        let vm = model()
+        vm.toggleSpaceAnswer(.notSure)
+        vm.toggleAllSpaceAnswers()
+        #expect(vm.onboardingSpaceAnswers == Self.four)
+        #expect(defaults.stringArray(forKey: DefaultsKey.onboardingSpaceAnswers)
+            == ["screenshots", "videos", "duplicates", "blurry"])
+        #expect(model().onboardingSpaceAnswers == Self.four)
+
+        vm.toggleAllSpaceAnswers()
+        #expect(vm.onboardingSpaceAnswers.isEmpty)
+        #expect(model().onboardingSpaceAnswers.isEmpty)
+    }
+
     @Test func theAnswersAreSavedOnThePhone() {
         let vm = model()
         vm.toggleSpaceAnswer(.videos)
@@ -71,8 +127,11 @@ struct OnboardingQuestionsTests {
         ([.notSure], "To find similar shots and blurry ones, Bristle needs to see your whole library."),
         ([.screenshots], "To find your screenshots, Bristle needs to see your whole library."),
         ([.videos, .screenshots], "To find your screenshots and videos, Bristle needs to see your whole library."),
+        ([.duplicates, .videos, .screenshots],
+         "To find your screenshots, videos and duplicates, Bristle needs to see your whole library."),
+        // All four would be a long list; it reads as the question did (JUN-166).
         ([.blurry, .duplicates, .videos, .screenshots],
-         "To find your screenshots, videos, duplicates and blurry shots, Bristle needs to see your whole library."),
+         "To find everything that's taking up space, Bristle needs to see your whole library."),
     ]
 
     @Test(arguments: captions)
@@ -96,7 +155,7 @@ struct OnboardingQuestionsTests {
 
     /// No copy promises the deck will start with what was picked.
     @Test func noCopyPromisesAFocusedDeck() {
-        let all = SpaceAnswer.allCases.map(\.title) + ReasonAnswer.allCases.map(\.title)
+        let all = SpaceAnswer.allCases.map(\.title) + [SpaceAnswer.allTitle] + ReasonAnswer.allCases.map(\.title)
             + ReasonAnswer.allCases.map { OnboardingCopy.libraryHeadline(for: $0) }
             + [OnboardingCopy.accessCaption(for: Set(SpaceAnswer.allCases.filter { $0 != .notSure }))]
         for line in all {
