@@ -64,11 +64,12 @@ struct LockedFeatureTests {
         trials: TrialLimits = .none,
         trialStore: InMemoryTrialUsesStore = InMemoryTrialUsesStore(),
         calendar: Calendar = Self.newYork,
-        editor: FakeVideoEditor? = nil
+        editor: FakeVideoEditor? = nil,
+        library: FakeLibrary = FakeLibrary()
     ) async -> FeedViewModel {
         let features = FeatureAvailabilityTunables.fixed(Dictionary(uniqueKeysWithValues: locked.map { ($0, Self.lockedForFree) }))
         let vm = FeedViewModel(
-            library: FakeLibrary(),
+            library: library,
             builder: LockedDeckBuilder(cards),
             store: store,
             entitlements: entitlements,
@@ -411,7 +412,7 @@ struct LockedFeatureTests {
         #expect(!vm.photoEditOptions(drafted: 0).flattenLocked)
         #expect(vm.photoEditOptions(drafted: 1).flattenLocked, "One drafted uses the one try left")
 
-        // Two flattens drafted (say, the try was given back by an undo meanwhile): one goes through.
+        // Two flattens drafted (the viewer stops this unless the limit drops mid-review): one goes through.
         vm.decideIndividually(["S1": .keep, "S2": .keep, "S3": .delete], edits: ["S1": flatten, "S2": flatten], cardID: set.id)
         #expect(vm.pendingEdit(for: "S1") == flatten, "Item order: the first takes the try")
         #expect(vm.pendingEdit(for: "S2") == nil)
@@ -434,5 +435,73 @@ struct LockedFeatureTests {
         #expect(editor.calls.map(\.id) == ["V1"], "The tried trim is still made")
         #expect(editor.calls.first?.edit == trim)
         #expect(vm.pendingEdits.isEmpty)
+    }
+
+    @Test func undoAfterTheBinMadeTheCopyKeepsTheTrySpent() async throws {
+        let library = FakeLibrary()
+        library.onDelete = { _ in throw DeletionError.cancelled }
+        let first = FeedCard.video(video("V1"))
+        let vm = await started([first, photo], trials: oneEach, editor: FakeVideoEditor(), library: library)
+        vm.decideEdit(trim, cardID: first.id)
+        // The copy is made, then the system's delete prompt is cancelled, so the swipe can still be undone.
+        await vm.deleteNow([])
+        #expect(vm.canUndo)
+        vm.undo()
+        #expect(vm.trials.remaining(.videoTrimmer) == 0, "The trimmed copy exists, so the try stays used")
+    }
+
+    @Test func aTriedCompressionAloneSpendsOnlyCompression() async throws {
+        let first = FeedCard.video(video("V1"))
+        let second = FeedCard.video(video("V2"))
+        let vm = await started([first, second, photo], trials: oneEach)
+        let compress = PendingEdit(originalDuration: 100, compression: .balanced, compressedBytes: 80_000_000)
+        #expect(vm.canCommitEdit(compress, cardID: first.id))
+        vm.decideEdit(compress, cardID: first.id)
+        #expect(vm.pendingEdit(for: "V1") == compress)
+        #expect(vm.trials.remaining(.videoCompression) == 0)
+        #expect(vm.trials.remaining(.videoTrimmer) == 1)
+
+        #expect(!vm.canCommitEdit(compress, cardID: second.id))
+        vm.refuseEdit(compress, cardID: second.id)
+        #expect(vm.lockedPrompt == LockedPrompt(feature: .videoCompression, cardID: nil))
+    }
+
+    @Test func anEditUsingAFeatureThatsOffIsRefusedWithoutAPaywall() async throws {
+        let first = FeedCard.video(video("V1"))
+        let features = FeatureAvailabilityTunables.fixed([.videoTrimmer: PlanAccess(free: .off, paid: .unlocked)])
+        let vm = FeedViewModel(library: FakeLibrary(), builder: LockedDeckBuilder([first, photo]), entitlements: TestEntitlements(isUnlocked: false),
+                               defaults: freshDefaults(), features: features, trialTunables: .fixed(oneEach))
+        await vm.start()
+        await vm.waitForPage()
+        #expect(!vm.videoEditOptions.canTrim)
+        #expect(!vm.canCommitEdit(trim, cardID: first.id))
+        vm.decideEdit(trim, cardID: first.id)
+        #expect(vm.decisions.isEmpty)
+        #expect(vm.lockedPrompt == nil, "Off is hidden, never sold")
+        #expect(vm.trials.remaining(.videoTrimmer) == 1)
+    }
+
+    @Test func spentTriesAreRememberedByTheNextLaunch() async throws {
+        let store = InMemoryTrialUsesStore()
+        let first = FeedCard.video(video("V1"))
+        let vm = await started([first, photo], trials: oneEach, trialStore: store)
+        vm.decideEdit(trim, cardID: first.id)
+        let relaunched = await started([FeedCard.video(video("V2")), photo], trials: oneEach, trialStore: store)
+        #expect(relaunched.videoEditOptions.trimLocked)
+        #expect(relaunched.trials.remaining(.videoTrimmer) == 0)
+    }
+
+    @Test func aSwipeCarryingAReviewsFlattenSpendsATryAndUndoGivesItBack() async throws {
+        var s1 = item("S1")
+        s1.isLivePhoto = true
+        let set = FeedCard.similar(SimilarGroup(id: "S", items: [s1, item("S2")], bestID: "S1", reason: "Sharpest of the set"))
+        let vm = await started([set, photo], locked: [.livePhotoFlatten], trials: oneEach)
+        vm.saveDraft(["S1": .keep], edits: ["S1": flatten], for: set.id)
+        vm.decideCurrent(.right)
+        #expect(vm.pendingEdit(for: "S1") == flatten)
+        #expect(vm.trials.remaining(.livePhotoFlatten) == 0)
+        #expect(vm.lockedPrompt == nil)
+        vm.undo()
+        #expect(vm.trials.remaining(.livePhotoFlatten) == 1)
     }
 }

@@ -47,7 +47,9 @@ struct FlattenDraftTests {
                                entitlements: TestEntitlements(isUnlocked: false), defaults: freshDefaults(),
                                allowanceStore: SwipeAllowanceStore(initial: SwipeAllowance(balance: balance, tunables: tunables, now: now)),
                                freeTier: .fixed(FreeTierLimits(allowance: tunables)), features: features,
-                               photoEditor: FakePhotoEditor(), now: { [now] in now })
+                               photoEditor: FakePhotoEditor(),
+                               // No free tries (JUN-167), so a locked flatten asks at once.
+                               trialTunables: .fixed(.none), now: { [now] in now })
         await vm.start()
         await vm.waitForPage()
         return vm

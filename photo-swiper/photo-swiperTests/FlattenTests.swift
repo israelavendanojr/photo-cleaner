@@ -100,7 +100,9 @@ struct FlattenTests {
         }))
         let vm = FeedViewModel(library: library, builder: FixedDeckBuilder(cards), store: store,
                                entitlements: TestEntitlements(isUnlocked: false), defaults: freshDefaults(), features: features,
-                               editor: videos, photoEditor: withPhotoEditor ? photos : nil, now: { [now] in now })
+                               editor: videos, photoEditor: withPhotoEditor ? photos : nil,
+                               // No free tries (JUN-167), so a locked flatten asks at once.
+                               trialTunables: .fixed(.none), now: { [now] in now })
         await vm.start()
         await vm.waitForPage()
         return Setup(vm: vm, store: store, photos: photos, videos: videos, deletes: { requests })

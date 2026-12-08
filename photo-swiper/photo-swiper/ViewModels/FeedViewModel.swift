@@ -877,8 +877,9 @@ final class FeedViewModel {
     /// is kept as a draft and the wall or the pile notice opens.
     /// A locked bundle keeps the review as a draft and decides nothing.
     /// `edits` are flattens made in the review (JUN-79). Each applies only to an item of that card kept in
-    /// `outcome`, and not while flattening is locked beyond today's free tries (JUN-167); any other is dropped, and
-    /// one dropped for the lock opens the paywall once the card is decided. When the review is kept as a draft
+    /// `outcome`, and not while flattening is locked beyond today's free tries (JUN-167); any other is dropped (its
+    /// photo stays kept), and one dropped for the lock opens the paywall once the card is decided. The review's
+    /// viewer offers no more flattens than there are tries, so that only happens if the limit drops mid-review. When the review is kept as a draft
     /// instead (out of swipes, a full pile, locked), its flattens wait with it in memory (`saveDraft`).
     func decideIndividually(_ outcome: [LibraryItem.ID: Decision], edits: [LibraryItem.ID: PendingEdit] = [:],
                             cardID: FeedCard.ID) {
@@ -974,7 +975,12 @@ final class FeedViewModel {
         drafts = last.drafts
         draftEdits = last.draftEdits
         if last.charged { gate.refund(before: last.swipesBefore) }
-        if let spend = last.trialSpend { trials.refund(spend) }
+        // A free try comes back with its edit, unless clearing the bin already made the edited copy (JUN-167):
+        // then the try was used, whatever the undo does to the decision.
+        if let spend = last.trialSpend,
+           !store.decisions(for: Set(last.stored.keys)).values.contains(where: { $0.edit?.copyID != nil }) {
+            trials.refund(spend)
+        }
         returningCard = ReturningCard(cardID: last.cardID, direction: last.direction)
         dismissChip()
         dismissTrimToast()
