@@ -21,6 +21,7 @@ struct CardStackView: View {
             request: $request,
             onOpenReview: { reviewing = $0 },
             showsHint: !hasSeenSwipeHint,
+            playsSwipeDemo: !vm.hasFinishedPractice,
             dealsIn: dealsIn,
             canSwipe: canDecide,
             onRefused: refused,

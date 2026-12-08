@@ -49,13 +49,16 @@ struct OnboardingGatingTests {
 
     /// Advances past every step after photo access, the way tapping on through them would.
     private func finishOnboarding(_ vm: FeedViewModel) async {
-        for _ in 0..<4 where vm.phase == .onboarding { await vm.advanceOnboarding() }
+        for _ in 0..<5 where vm.phase == .onboarding { await vm.advanceOnboarding() }
     }
 
-    /// On from photo access to "Your library", always the first step after it (JUN-159).
-    private func toLibrary(_ vm: FeedViewModel) async {
+    /// On from photo access to "Your library", always the first step after it (JUN-159), then to practice,
+    /// always the second (JUN-164).
+    private func toPractice(_ vm: FeedViewModel) async {
         await vm.advanceOnboarding()
         #expect(vm.onboardingStep == .library)
+        await vm.advanceOnboarding()
+        #expect(vm.onboardingStep == .practice)
     }
 
     @Test func aFreshInstallStopsAtOnboardingWithoutPrompting() async {
@@ -138,7 +141,7 @@ struct OnboardingGatingTests {
         #expect(vm.session != nil)
         #expect(!vm.isPreparingFirstSession)
 
-        await toLibrary(vm)
+        await toPractice(vm)
 
         await vm.advanceOnboarding()
         #expect(vm.phase == .feed)
@@ -189,7 +192,7 @@ struct OnboardingGatingTests {
         #expect(vm.session != nil, "The first deck is built underneath")
         #expect(!vm.canUndo)
 
-        await toLibrary(vm)
+        await toPractice(vm)
 
         await vm.advanceOnboarding()
         #expect(vm.onboardingStep == .notifications)
@@ -207,7 +210,7 @@ struct OnboardingGatingTests {
         library.access = .limited
         let vm = await launched(entitlements: TestEntitlements(isUnlocked: false), center: FakeNotificationCenter())
         await vm.start()
-        await toLibrary(vm)
+        await toPractice(vm)
         await vm.advanceOnboarding()
         #expect(vm.onboardingStep == .notifications)
         await vm.advanceOnboarding()
@@ -225,7 +228,7 @@ struct OnboardingGatingTests {
         #expect(!vm.offersReminderStep && vm.offersUpsellStep)
         await vm.start()
 
-        await toLibrary(vm)
+        await toPractice(vm)
 
         await vm.advanceOnboarding()
         #expect(vm.onboardingStep == .upsell)
@@ -237,7 +240,7 @@ struct OnboardingGatingTests {
         let vm = await launched(entitlements: TestEntitlements(isUnlocked: false))
         await vm.start()
 
-        await toLibrary(vm)
+        await toPractice(vm)
 
         await vm.advanceOnboarding()
         #expect(vm.onboardingStep == .upsell)
@@ -249,7 +252,7 @@ struct OnboardingGatingTests {
         #expect(vm.offersReminderStep && !vm.offersUpsellStep)
         await vm.start()
 
-        await toLibrary(vm)
+        await toPractice(vm)
 
         await vm.advanceOnboarding()
         #expect(vm.onboardingStep == .notifications)
@@ -262,7 +265,7 @@ struct OnboardingGatingTests {
         let vm = await launched(entitlements: TestEntitlements(isUnlocked: true))
         await vm.start()
 
-        await toLibrary(vm)
+        await toPractice(vm)
 
         await vm.advanceOnboarding()
         #expect(vm.phase == .feed)
@@ -273,7 +276,7 @@ struct OnboardingGatingTests {
         let entitlements = TestEntitlements(isUnlocked: false)
         let vm = await launched(entitlements: entitlements, center: FakeNotificationCenter())
         await vm.start()
-        await toLibrary(vm)
+        await toPractice(vm)
         await vm.advanceOnboarding()
         #expect(vm.onboardingStep == .notifications)
 
@@ -286,7 +289,7 @@ struct OnboardingGatingTests {
         library.needsPrompt = true
         let vm = await launched(entitlements: TestEntitlements(isUnlocked: false))
         await vm.start()
-        await toLibrary(vm)
+        await toPractice(vm)
         await vm.advanceOnboarding()
         #expect(vm.onboardingStep == .upsell)
 
@@ -302,7 +305,7 @@ struct OnboardingGatingTests {
         let center = FakeNotificationCenter()
         let vm = await launched(entitlements: TestEntitlements(isUnlocked: false), center: center)
         await vm.start()
-        await toLibrary(vm)
+        await toPractice(vm)
         await vm.advanceOnboarding()
         #expect(vm.onboardingStep == .notifications)
 
@@ -320,7 +323,7 @@ struct OnboardingGatingTests {
         center.grants = false
         let vm = await launched(entitlements: TestEntitlements(isUnlocked: false), center: center)
         await vm.start()
-        await toLibrary(vm)
+        await toPractice(vm)
         await vm.advanceOnboarding()
 
         await vm.remindWhenSwipesAreBack()
@@ -339,7 +342,7 @@ struct OnboardingGatingTests {
         let allow = Task { await vm.start() }
         while !builder.isWaiting { await Task.yield() }
 
-        await toLibrary(vm)
+        await toPractice(vm)
 
         await vm.advanceOnboarding()
         #expect(vm.phase == .onboarding)
@@ -355,7 +358,7 @@ struct OnboardingGatingTests {
         library.needsPrompt = true
         let vm = await launched(entitlements: TestEntitlements(isUnlocked: false), center: FakeNotificationCenter())
         await vm.start()
-        await toLibrary(vm)
+        await toPractice(vm)
         await vm.advanceOnboarding()
         #expect(vm.onboardingStep == .notifications)
 
@@ -377,7 +380,7 @@ struct OnboardingGatingTests {
         #expect(replay.phase == .onboarding)
         #expect(replay.offersReminderStep && replay.offersUpsellStep)
         await replay.start()
-        await toLibrary(replay)
+        await toPractice(replay)
         await replay.advanceOnboarding()
         #expect(replay.onboardingStep == .notifications)
         await replay.advanceOnboarding()
@@ -396,7 +399,7 @@ struct OnboardingGatingTests {
         let vm = await launched(entitlements: TestEntitlements(isUnlocked: false), center: FakeNotificationCenter())
         await vm.start()
         #expect(!vm.canGoBackInOnboarding, "The questions, the primer and Welcome go back in the view")
-        await toLibrary(vm)
+        await toPractice(vm)
         await vm.advanceOnboarding()
         await vm.advanceOnboarding()
         #expect(vm.onboardingStep == .upsell)
@@ -404,13 +407,15 @@ struct OnboardingGatingTests {
         vm.goBackInOnboarding()
         #expect(vm.onboardingStep == .notifications)
         vm.goBackInOnboarding()
+        #expect(vm.onboardingStep == .practice)
+        vm.goBackInOnboarding()
         #expect(vm.onboardingStep == .library)
         vm.goBackInOnboarding()
         #expect(vm.onboardingStep == .intro)
         #expect(vm.phase == .onboarding, "The feed stays held while the user looks back")
         #expect(vm.offersReminderStep && vm.offersUpsellStep)
 
-        await toLibrary(vm)
+        await toPractice(vm)
 
         await vm.advanceOnboarding()
         #expect(vm.onboardingStep == .notifications)
@@ -421,14 +426,16 @@ struct OnboardingGatingTests {
         #expect(defaults.bool(forKey: DefaultsKey.hasOnboarded))
     }
 
-    @Test func withoutRemindersTheOfferGoesBackToYourLibrary() async {
+    @Test func withoutRemindersTheOfferGoesBackToPractice() async {
         library.needsPrompt = true
         let vm = await launched(entitlements: TestEntitlements(isUnlocked: false))
         await vm.start()
-        await toLibrary(vm)
+        await toPractice(vm)
         await vm.advanceOnboarding()
         #expect(vm.onboardingStep == .upsell)
 
+        vm.goBackInOnboarding()
+        #expect(vm.onboardingStep == .practice)
         vm.goBackInOnboarding()
         #expect(vm.onboardingStep == .library)
         vm.goBackInOnboarding()
@@ -440,16 +447,17 @@ struct OnboardingGatingTests {
         let center = FakeNotificationCenter()
         let vm = await launched(entitlements: TestEntitlements(isUnlocked: false), center: center)
         await vm.start()
-        await toLibrary(vm)
+        await toPractice(vm)
         await vm.advanceOnboarding()
         await vm.remindWhenSwipesAreBack()
         await vm.advanceOnboarding()
         #expect(!center.undetermined, "iOS has answered, so the step wouldn't be offered fresh")
 
-        vm.goBackInOnboarding()
-        vm.goBackInOnboarding()
-        vm.goBackInOnboarding()
-        await toLibrary(vm)
+        for _ in 0..<4 {
+            vm.goBackInOnboarding()
+        }
+        #expect(vm.onboardingStep == .intro)
+        await toPractice(vm)
         await vm.advanceOnboarding()
         #expect(vm.onboardingStep == .notifications, "The page dots don't change on the way back through")
         #expect(vm.isRemindersOptedIn)
@@ -465,7 +473,7 @@ struct OnboardingGatingTests {
         await vm.start()
         let allow = Task { await vm.start() }
         while !builder.isWaiting { await Task.yield() }
-        await toLibrary(vm)
+        await toPractice(vm)
         await vm.advanceOnboarding()
         #expect(vm.onboardingStep == .upsell)
         #expect(vm.canGoBackInOnboarding)

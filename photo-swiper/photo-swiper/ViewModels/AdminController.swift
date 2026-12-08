@@ -79,10 +79,11 @@ final class AdminController {
         if vm.isUnlocked { vm.reminders.cancelAll() }
     }
 
-    /// Onboarding and the swipe hint show again on the next launch.
+    /// Onboarding, its practice deck and the swipe hint show again on the next launch.
     func debugResetOnboarding() {
         defaults.removeObject(forKey: DefaultsKey.hasOnboarded)
         defaults.removeObject(forKey: DefaultsKey.hasSeenSwipeHint)
+        defaults.removeObject(forKey: DefaultsKey.hasFinishedPractice)
         // Access is usually granted by now, which on its own skips onboarding.
         defaults.set(true, forKey: DefaultsKey.debugShowOnboarding)
     }

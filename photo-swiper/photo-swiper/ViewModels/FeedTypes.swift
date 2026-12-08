@@ -30,6 +30,8 @@ enum OnboardingStep: Equatable {
     case intro
     /// "Your library": what the scan is finding, live. Always shown after access.
     case library
+    /// A short practice deck on bundled photos: each swipe and Undo once (JUN-164). Records nothing.
+    case practice
     /// Offers refill reminders, before the system has been asked.
     case notifications
     /// The unlock, with a way to carry on for free. Never shown once unlocked.
