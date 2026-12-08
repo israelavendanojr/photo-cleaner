@@ -79,14 +79,15 @@ private extension FeedViewModel {
         if UserDefaults.standard.bool(forKey: "resetDevMode") {
             DevMode.shared.setEnabled(true)
         }
-        // `-resetTunables YES` drops Developer mode's saved free-limit, feature, Top Categories and onboarding photo
-        // overrides, and the saved appearance, so UI tests run on the defaults (Dark).
+        // `-resetTunables YES` drops Developer mode's saved free-limit, feature, Top Categories, tip, free-trial and
+        // onboarding photo overrides, and the saved appearance, so UI tests run on the defaults (Dark).
         if UserDefaults.standard.bool(forKey: "resetTunables") {
             UserDefaults.standard.removeObject(forKey: DefaultsKey.appearance)
             FreeTierTunables.shared.resetToDefaults()
             FeatureAvailabilityTunables.shared.resetToDefaults()
             TopCategoriesTunables.shared.resetToDefaults()
             TipTunables.shared.resetToDefaults()
+            TrialTunables.shared.resetToDefaults()
             OnboardingPhotoSettings.shared.resetToDefaults()
         }
         if LibraryServices.usesMock {
@@ -100,7 +101,7 @@ private extension FeedViewModel {
                 return .mock(startingAt: start, entitlements: entitlements, allowance: allowance,
                              freeTier: .shared, features: .shared, notifier: notifier, compression: .shared, topCategories: .shared,
                              onboardingPhotos: .shared, toastDuration: debugToastDuration,
-                             tipTunables: .shared, tipsEnabled: debugTipsEnabled)
+                             tipTunables: .shared, tipsEnabled: debugTipsEnabled, trialTunables: .shared)
             }
             return FeedViewModel(
                 library: MockPhotoLibrary(grantedAccess: UserDefaults.standard.bool(forKey: "limitedAccess") ? .limited : .full),
@@ -108,7 +109,7 @@ private extension FeedViewModel {
                 allowanceStore: SwipeAllowanceStore(initial: allowance), freeTier: .shared, features: .shared, notifier: notifier,
                 editor: MockVideoEditor(), photoEditor: MockPhotoEditor(), sharer: MockMediaSharer(), compression: .shared,
                 topCategories: .shared, onboardingPhotos: .shared, toastDuration: debugToastDuration,
-                tipTunables: .shared, tipsEnabled: debugTipsEnabled
+                tipTunables: .shared, tipsEnabled: debugTipsEnabled, trialTunables: .shared
             )
         }
         if let left = debugSwipesLeft {
@@ -133,7 +134,7 @@ private extension FeedViewModel {
                 library: library, builder: PhotoKitFeedBuilder(), store: InMemoryProgressStore(), entitlements: entitlements,
                 allowanceStore: SwipeAllowanceStore(defaults: .standard), freeTier: .shared, features: .shared,
                 progressLoadFailed: true, editor: PhotoKitVideoEditor(), photoEditor: PhotoKitPhotoEditor(), sharer: PhotoKitMediaSharer(),
-                compression: .shared, topCategories: .shared, onboardingPhotos: .shared, tipTunables: .shared
+                compression: .shared, topCategories: .shared, onboardingPhotos: .shared, tipTunables: .shared, trialTunables: .shared
             )
         }
         let store = SwiftDataProgressStore(container: container)
@@ -161,7 +162,8 @@ private extension FeedViewModel {
             editor: PhotoKitVideoEditor(),
             photoEditor: PhotoKitPhotoEditor(),
             sharer: PhotoKitMediaSharer(),
-            compression: .shared, topCategories: .shared, onboardingPhotos: .shared, tipTunables: .shared
+            compression: .shared, topCategories: .shared, onboardingPhotos: .shared, tipTunables: .shared,
+            trialTunables: .shared
         )
     }
 

@@ -204,6 +204,8 @@ final class FeedViewModel {
     let tips: TipCoordinator
     /// Tips' spacing, tunable in Admin Tools.
     let tipTunables: TipTunables
+    /// Free tries a day of locked features (JUN-167), tunable in Admin Tools.
+    let trialTunables: TrialTunables
     /// The item open in the feed's full-screen viewer, so a viewer's late report can't land in another.
     @ObservationIgnored var tipViewerItemID: LibraryItem.ID?
     /// The Library tab's numbers, cached between launches.
@@ -226,6 +228,7 @@ final class FeedViewModel {
     ///   - onboardingPhotos: Live onboarding photo settings. Nil fixes them at the defaults.
     ///   - tipTunables: Live tip spacing. Nil fixes it at the shipped defaults.
     ///   - tipsEnabled: False turns first-time tips off. Only debug's `-tips NO` passes it, for UI tests.
+    ///   - trialTunables: Live free tries a day of locked features. Nil fixes them at the shipped defaults.
     ///   - events: Where product events go (`ProductEvent`). Nothing records them yet.
     ///   - toastDuration: How long the trim toast and the share notice stay up. Release always uses the 4 s
     ///     default; debug's `-toastSeconds N` stretches it so UI tests on a slow runner still find them (JUN-160).
@@ -254,11 +257,13 @@ final class FeedViewModel {
         events: any ProductEventLogging = NoProductEvents(),
         tipTunables: TipTunables? = nil,
         tipsEnabled: Bool = true,
+        trialTunables: TrialTunables? = nil,
         now: @escaping () -> Date = Date.init
     ) {
         self.toastDuration = toastDuration
         self.events = events
         self.tipTunables = tipTunables ?? .fixed()
+        self.trialTunables = trialTunables ?? .fixed()
         tips = TipCoordinator(defaults: defaults, isEnabled: tipsEnabled)
         onboardingPhotoSettings = onboardingPhotos ?? .fixed()
         self.editor = editor
@@ -315,6 +320,7 @@ final class FeedViewModel {
         toastDuration: Duration = .seconds(4),
         tipTunables: TipTunables? = nil,
         tipsEnabled: Bool = true,
+        trialTunables: TrialTunables? = nil,
         defaults: UserDefaults = .standard
     ) {
         self.init(library: library, builder: builder, store: store, entitlements: entitlements, defaults: defaults,
@@ -322,7 +328,7 @@ final class FeedViewModel {
                   allowanceTunables: allowanceTunables, freeTier: freeTier, features: features, notifier: notifier, editor: editor,
                   photoEditor: photoEditor, sharer: sharer, compression: compression, topCategories: topCategories,
                   onboardingPhotos: onboardingPhotos, toastDuration: toastDuration, tipTunables: tipTunables,
-                  tipsEnabled: tipsEnabled)
+                  tipsEnabled: tipsEnabled, trialTunables: trialTunables)
         libraryStats = stats
         apply(session)
         refreshTotals()
