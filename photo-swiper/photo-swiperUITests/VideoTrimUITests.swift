@@ -70,16 +70,47 @@ final class VideoTrimUITests: XCTestCase {
         XCTAssertTrue(toast.waitForNonExistence(timeout: 2), "and the toast goes")
     }
 
+    /// JUN-167: a free user gets one free trim a day (ShippedDefaults.json). The first saves like an unlocked one;
+    /// the next, after a relaunch (the try is saved), asks to unlock instead.
+    @MainActor
+    func testFreeTrialSavesOneTrimThenAsksToUnlock() throws {
+        var app = launch(unlocked: false, resetTrials: true)
+        let position = topCard(app)
+        var scrubber = openVideo(app)
+        moveStartHandle(app, scrubber: scrubber)
+        let caption = app.descendants(matching: .any)["video.trialCaption"]
+        XCTAssertTrue(caption.waitForExistence(timeout: 2), "Saving says it uses the free try")
+        XCTAssertEqual(caption.label, "1 free trim left today")
+        attachScreenshot(app, "free try")
+        tapCenter(app.descendants(matching: .any)["video.trimSave"])
+        XCTAssertTrue(scrubber.waitForNonExistence(timeout: 3), "The tried trim saves and closes the viewer")
+        XCTAssertTrue(waitForTopCard(app, not: position), "and keeps the video")
+        XCTAssertFalse(app.buttons["paywall.unlock"].exists, "No paywall for the free try")
+
+        app.terminate()
+        app = launch(unlocked: false, resetTrials: false)
+        scrubber = openVideo(app)
+        moveStartHandle(app, scrubber: scrubber)
+        let save = app.descendants(matching: .any)["video.trimSave"]
+        XCTAssertTrue(save.waitForExistence(timeout: 2))
+        XCTAssertFalse(app.descendants(matching: .any)["video.trialCaption"].exists, "No tries left to mention")
+        tapCenter(save)
+        XCTAssertTrue(app.buttons["paywall.unlock"].waitForExistence(timeout: 5), "The second trim asks to unlock")
+        attachScreenshot(app, "asks to unlock")
+    }
+
     // MARK: Helpers
 
+    /// Unlocked by default: most of these test the trimmer, which free users only get to try (ShippedDefaults.json).
     @MainActor
-    private func launch() -> XCUIApplication {
+    private func launch(unlocked: Bool = true, resetTrials: Bool = true) -> XCUIApplication {
         let app = XCUIApplication()
         app.launchArguments = ["-mockLibrary", "YES", "-hasSeenSwipeHint", "YES", "-resetTunables", "YES", "-startAt", "video",
                                // The trim toast stays up long enough for a slow runner to reach its Undo.
                                "-toastSeconds", "30",
-                               // Unlocked: these test the trimmer, which free users may not have (ShippedDefaults.json).
-                               "-unlocked", "YES",
+                               "-unlocked", unlocked ? "YES" : "NO",
+                               // Free tries of the trimmer are saved across launches (JUN-167).
+                               "-resetTrials", resetTrials ? "YES" : "NO",
         ]
         app.launch()
         return app

@@ -31,6 +31,7 @@ extension FeedViewModel {
         tipTunables: TipTunables? = nil,
         tipsEnabled: Bool = true,
         trialTunables: TrialTunables? = nil,
+        trialStore: (any TrialUsesStoring)? = nil,
         defaults: UserDefaults = .standard
     ) -> FeedViewModel {
         let entitlements = entitlements ?? EntitlementServices.make(mock: true)
@@ -54,7 +55,8 @@ extension FeedViewModel {
                 toastDuration: toastDuration,
                 tipTunables: tipTunables,
                 tipsEnabled: tipsEnabled,
-                trialTunables: trialTunables
+                trialTunables: trialTunables,
+                trialStore: trialStore
             )
         }
         let builder = MockFeedBuilder()
@@ -80,6 +82,7 @@ extension FeedViewModel {
             tipTunables: tipTunables,
             tipsEnabled: tipsEnabled,
             trialTunables: trialTunables,
+            trialStore: trialStore,
             defaults: defaults
         )
         switch start {

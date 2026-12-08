@@ -43,6 +43,7 @@ private extension FeedViewModel {
     /// N seconds instead of 4, so UI tests on a slow runner still find them. `-tips NO` turns first-time tips off, and
     /// `-resetTips YES` forgets which ones were seen. `-resetTunables YES` drops Developer mode's saved overrides and
     /// the saved appearance (back to Dark); every UI test launch passes it, so a test that picks Light can't leak.
+    /// `-resetTrials YES` forgets the free tries of locked features spent today (JUN-167).
     /// Release builds always run on the real library.
     static func launch() -> FeedViewModel {
         // Files a share left behind when the app last quit mid-share (JUN-8).
@@ -69,6 +70,10 @@ private extension FeedViewModel {
         // `-resetTips YES` forgets which first-time tips were seen or used (JUN-168).
         if UserDefaults.standard.bool(forKey: "resetTips") {
             UserDefaults.standard.removeObject(forKey: TipCoordinator.historyKey)
+        }
+        // `-resetTrials YES` forgets the free tries of locked features spent today (JUN-167).
+        if UserDefaults.standard.bool(forKey: "resetTrials") {
+            DefaultsTrialUsesStore(defaults: .standard).clear()
         }
         // `-resetUpsell YES` forgets when the delete offer last showed, so it's due again.
         if UserDefaults.standard.bool(forKey: "resetUpsell") {
@@ -101,7 +106,8 @@ private extension FeedViewModel {
                 return .mock(startingAt: start, entitlements: entitlements, allowance: allowance,
                              freeTier: .shared, features: .shared, notifier: notifier, compression: .shared, topCategories: .shared,
                              onboardingPhotos: .shared, toastDuration: debugToastDuration,
-                             tipTunables: .shared, tipsEnabled: debugTipsEnabled, trialTunables: .shared)
+                             tipTunables: .shared, tipsEnabled: debugTipsEnabled, trialTunables: .shared,
+                             trialStore: DefaultsTrialUsesStore(defaults: .standard))
             }
             return FeedViewModel(
                 library: MockPhotoLibrary(grantedAccess: UserDefaults.standard.bool(forKey: "limitedAccess") ? .limited : .full),
@@ -109,7 +115,8 @@ private extension FeedViewModel {
                 allowanceStore: SwipeAllowanceStore(initial: allowance), freeTier: .shared, features: .shared, notifier: notifier,
                 editor: MockVideoEditor(), photoEditor: MockPhotoEditor(), sharer: MockMediaSharer(), compression: .shared,
                 topCategories: .shared, onboardingPhotos: .shared, toastDuration: debugToastDuration,
-                tipTunables: .shared, tipsEnabled: debugTipsEnabled, trialTunables: .shared
+                tipTunables: .shared, tipsEnabled: debugTipsEnabled, trialTunables: .shared,
+                trialStore: DefaultsTrialUsesStore(defaults: .standard)
             )
         }
         if let left = debugSwipesLeft {
@@ -134,7 +141,8 @@ private extension FeedViewModel {
                 library: library, builder: PhotoKitFeedBuilder(), store: InMemoryProgressStore(), entitlements: entitlements,
                 allowanceStore: SwipeAllowanceStore(defaults: .standard), freeTier: .shared, features: .shared,
                 progressLoadFailed: true, editor: PhotoKitVideoEditor(), photoEditor: PhotoKitPhotoEditor(), sharer: PhotoKitMediaSharer(),
-                compression: .shared, topCategories: .shared, onboardingPhotos: .shared, tipTunables: .shared, trialTunables: .shared
+                compression: .shared, topCategories: .shared, onboardingPhotos: .shared, tipTunables: .shared, trialTunables: .shared,
+                trialStore: DefaultsTrialUsesStore(defaults: .standard)
             )
         }
         let store = SwiftDataProgressStore(container: container)
@@ -163,7 +171,7 @@ private extension FeedViewModel {
             photoEditor: PhotoKitPhotoEditor(),
             sharer: PhotoKitMediaSharer(),
             compression: .shared, topCategories: .shared, onboardingPhotos: .shared, tipTunables: .shared,
-            trialTunables: .shared
+            trialTunables: .shared, trialStore: DefaultsTrialUsesStore(defaults: .standard)
         )
     }
 

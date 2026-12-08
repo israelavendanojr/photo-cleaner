@@ -14,6 +14,8 @@ struct CompressionPopup: View {
     let estimates: [CompressionLevel: CompressionEstimate]?
     /// The highlighted choice, nil for None.
     let choice: CompressionLevel?
+    /// While compression is locked and on a free try (JUN-167), how many are left today, under Apply.
+    var trialCaption: String?
     let onChoose: (CompressionLevel?) -> Void
     let onApply: () -> Void
     let onClose: () -> Void
@@ -62,6 +64,10 @@ struct CompressionPopup: View {
                 .buttonStyle(TrimButtonStyle(isPrimary: true))
                 .frame(maxWidth: .infinity, alignment: .trailing)
                 .accessibilityIdentifier("compress.apply")
+            if let trialCaption {
+                TrialCaption(text: trialCaption, alignment: .trailing)
+                    .accessibilityIdentifier("compress.trialCaption")
+            }
         }
         .foregroundStyle(.white)
         .padding(DS.Spacing.l)
@@ -129,7 +135,8 @@ struct CompressionPopup: View {
     Color.gray.ignoresSafeArea().overlay {
         CompressionPopup(trimmedBytes: 380_000_000,
                          estimates: [.light: estimate(228_000_000, false), .balanced: estimate(120_000_000, false), .max: estimate(360_000_000, true)],
-                         choice: .balanced, onChoose: { _ in }, onApply: {}, onClose: {})
+                         choice: .balanced, trialCaption: "1 free compression left today", onChoose: { _ in }, onApply: {},
+                         onClose: {})
     }
 }
 

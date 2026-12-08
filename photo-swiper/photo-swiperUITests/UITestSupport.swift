@@ -219,10 +219,11 @@ class BristleUITestCase: XCTestCase {
         // hint's nudge would move the card under a drag, so it counts as already seen. The unlock
         // offer after a delete shows once a day, so each launch starts with it due. Developer mode is
         // saved, so it's turned back on in case an earlier test left it off. First-time tips are off unless a
-        // test asks for them (`-tips YES`), so none lands on what a test taps.
+        // test asks for them (`-tips YES`), so none lands on what a test taps. Free tries of locked features are
+        // saved across launches (JUN-167), so each launch starts with today's full count.
         var defaults = [
             "-mockLibrary", "YES", "-hasSeenSwipeHint", "YES", "-resetUpsell", "YES", "-resetTunables", "YES",
-            "-resetDevMode", "YES",
+            "-resetDevMode", "YES", "-resetTrials", "YES",
         ]
         if !arguments.contains("-tips") { defaults += ["-tips", "NO"] }
         app.launchArguments = defaults + arguments

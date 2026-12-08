@@ -166,6 +166,7 @@ struct VideoPreviewView: View {
             // No scrim: the video stays live around the popup, for the preview and press-and-hold.
             if isChoosingLevel {
                 CompressionPopup(trimmedBytes: trimmedBytes, estimates: estimates, choice: levelChoice,
+                                 trialCaption: options.trialCaption(level: levelChoice),
                                  onChoose: chooseLevel, onApply: applyLevel, onClose: closeLevels)
                     .transition(reduceMotion ? .opacity : .scale(scale: 0.9).combined(with: .opacity))
             }
@@ -513,8 +514,19 @@ struct VideoPreviewView: View {
     }
 
     /// "1:42 · 380 MB → 0:12 · ~45 MB", then "saves ~335 MB" under it, with Reset and Save beside them
-    /// once the edit differs from what's saved.
+    /// once the edit differs from what's saved. Under them, while saving would spend a free try of a locked
+    /// feature (JUN-167), how many are left today.
     private func editSummary(_ draft: EditDraft) -> some View {
+        VStack(alignment: .leading, spacing: DS.Spacing.xs) {
+            editLines(draft)
+            if draft.hasUnsavedChanges, let caption = options.trialCaption(draft.result(compressedBytes: compressedBytes)) {
+                TrialCaption(text: caption)
+                    .accessibilityIdentifier("video.trialCaption")
+            }
+        }
+    }
+
+    private func editLines(_ draft: EditDraft) -> some View {
         HStack(spacing: DS.Spacing.s) {
             let lines = Self.summary(draft, bytes: item.bytes, compressedBytes: compressedBytes)
             VStack(alignment: .leading, spacing: DS.Spacing.xxs) {
@@ -553,6 +565,23 @@ struct VideoPreviewView: View {
         let original = "\(Format.duration(draft.duration)) · \(Format.size(bytes))"
         let edited = "\(Format.duration(edit.newDuration)) · ~\(Format.size(edit.estimatedBytes(from: bytes)))"
         return ("\(original) → \(edited)", "saves ~\(Format.size(edit.savedBytes(from: bytes)))")
+    }
+}
+
+/// The viewers' quiet line about a locked feature's free tries left today (JUN-167), e.g. "1 free trim left today",
+/// near Save, Apply or Flatten. Footnote at 80% white, like the flatten bar's note: the viewers are forced dark.
+struct TrialCaption: View {
+    let text: String
+    var alignment: TextAlignment = .leading
+
+    var body: some View {
+        Text(text)
+            .font(.footnote)
+            .foregroundStyle(.white.opacity(0.8))
+            .multilineTextAlignment(alignment)
+            .fixedSize(horizontal: false, vertical: true)
+            .frame(maxWidth: .infinity, alignment: alignment == .trailing ? .trailing : .leading)
+            .transition(.opacity)
     }
 }
 

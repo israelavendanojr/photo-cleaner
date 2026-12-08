@@ -36,6 +36,8 @@ final class FeedViewModel {
         let charged: Bool
         /// Free swipes left before it was spent, so undo can give back one over a lowered cap.
         var swipesBefore: Int?
+        /// Free tries of locked features the commit spent (JUN-167), so undo gives them back the same day.
+        var trialSpend: FreeTrials.Spend?
     }
 
     // MARK: State
@@ -206,6 +208,8 @@ final class FeedViewModel {
     let tipTunables: TipTunables
     /// Free tries a day of locked features (JUN-167), tunable in Admin Tools.
     let trialTunables: TrialTunables
+    /// Free tries of locked features left today, spent as tried edits are committed (JUN-167).
+    let trials: FreeTrials
     /// The item open in the feed's full-screen viewer, so a viewer's late report can't land in another.
     @ObservationIgnored var tipViewerItemID: LibraryItem.ID?
     /// The Library tab's numbers, cached between launches.
@@ -229,6 +233,8 @@ final class FeedViewModel {
     ///   - tipTunables: Live tip spacing. Nil fixes it at the shipped defaults.
     ///   - tipsEnabled: False turns first-time tips off. Only debug's `-tips NO` passes it, for UI tests.
     ///   - trialTunables: Live free tries a day of locked features. Nil fixes them at the shipped defaults.
+    ///   - trialStore: Where the free tries spent today are saved. Nil keeps them in memory, none spent.
+    ///   - calendar: Whose midnight starts a new day of free tries. The user's own, except in tests.
     ///   - events: Where product events go (`ProductEvent`). Nothing records them yet.
     ///   - toastDuration: How long the trim toast and the share notice stay up. Release always uses the 4 s
     ///     default; debug's `-toastSeconds N` stretches it so UI tests on a slow runner still find them (JUN-160).
@@ -258,12 +264,16 @@ final class FeedViewModel {
         tipTunables: TipTunables? = nil,
         tipsEnabled: Bool = true,
         trialTunables: TrialTunables? = nil,
+        trialStore: (any TrialUsesStoring)? = nil,
+        calendar: Calendar = .autoupdatingCurrent,
         now: @escaping () -> Date = Date.init
     ) {
         self.toastDuration = toastDuration
         self.events = events
         self.tipTunables = tipTunables ?? .fixed()
-        self.trialTunables = trialTunables ?? .fixed()
+        let trialTunables = trialTunables ?? .fixed()
+        self.trialTunables = trialTunables
+        trials = FreeTrials(store: trialStore ?? InMemoryTrialUsesStore(), tunables: trialTunables, calendar: calendar, now: now)
         tips = TipCoordinator(defaults: defaults, isEnabled: tipsEnabled)
         onboardingPhotoSettings = onboardingPhotos ?? .fixed()
         self.editor = editor
@@ -321,6 +331,7 @@ final class FeedViewModel {
         tipTunables: TipTunables? = nil,
         tipsEnabled: Bool = true,
         trialTunables: TrialTunables? = nil,
+        trialStore: (any TrialUsesStoring)? = nil,
         defaults: UserDefaults = .standard
     ) {
         self.init(library: library, builder: builder, store: store, entitlements: entitlements, defaults: defaults,
@@ -328,7 +339,7 @@ final class FeedViewModel {
                   allowanceTunables: allowanceTunables, freeTier: freeTier, features: features, notifier: notifier, editor: editor,
                   photoEditor: photoEditor, sharer: sharer, compression: compression, topCategories: topCategories,
                   onboardingPhotos: onboardingPhotos, toastDuration: toastDuration, tipTunables: tipTunables,
-                  tipsEnabled: tipsEnabled, trialTunables: trialTunables)
+                  tipsEnabled: tipsEnabled, trialTunables: trialTunables, trialStore: trialStore)
         libraryStats = stats
         apply(session)
         refreshTotals()
@@ -425,12 +436,17 @@ final class FeedViewModel {
     /// Deletes and edits together.
     var binCount: Int { pendingItems.count + pendingEdits.count }
     /// What the full-screen video offers: trimming and compressing unless the feature is off for this
-    /// plan, at the current compression settings.
+    /// plan, at the current compression settings. A locked one with a free try left today isn't locked
+    /// here (JUN-167): it saves as if unlocked, and the viewer says how many tries are left.
     var videoEditOptions: VideoEditOptions {
         let trim = featureAccess(.videoTrimmer)
         let compress = featureAccess(.videoCompression)
+        let trimLeft = trialUsesLeft(.videoTrimmer)
+        let compressLeft = trialUsesLeft(.videoCompression)
         return VideoEditOptions(canTrim: trim.isVisible, canCompress: compress.isVisible,
-                                trimLocked: trim == .locked, compressLocked: compress == .locked,
+                                trimLocked: trim == .locked && trimLeft == nil,
+                                compressLocked: compress == .locked && compressLeft == nil,
+                                trimUsesLeft: trimLeft, compressUsesLeft: compressLeft,
                                 levels: compression.levels)
     }
     /// Whether the full-screen viewer can play `item`'s motion. Items saved before `LibraryItem.isLivePhoto`
@@ -441,10 +457,16 @@ final class FeedViewModel {
         return await builder.livePhotoIDs().contains(item.id)
     }
     /// What the full-screen photo offers a Live Photo: Flatten unless it's off for this plan, and whether
-    /// committing it asks to unlock first.
-    var photoEditOptions: PhotoEditOptions {
+    /// committing it asks to unlock first, which a free try left today saves it from (JUN-167).
+    var photoEditOptions: PhotoEditOptions { photoEditOptions(drafted: 0) }
+
+    /// `photoEditOptions` inside a bundle's review, whose `drafted` flattens will each spend a free try when the
+    /// card is committed: the tries left are what's left after them.
+    func photoEditOptions(drafted: Int) -> PhotoEditOptions {
         let flatten = featureAccess(.livePhotoFlatten)
-        return PhotoEditOptions(canFlatten: flatten.isVisible, flattenLocked: flatten == .locked)
+        let left = trialUsesLeft(.livePhotoFlatten).map { $0 - drafted }.flatMap { $0 > 0 ? $0 : nil }
+        return PhotoEditOptions(canFlatten: flatten.isVisible, flattenLocked: flatten == .locked && left == nil,
+                                flattenUsesLeft: left)
     }
     /// The edit waiting for this video or Live Photo, if there is one.
     func pendingEdit(for itemID: LibraryItem.ID) -> PendingEdit? {
@@ -789,23 +811,45 @@ final class FeedViewModel {
             return
         }
         // A review's flattens go with a swipe on the card itself, for the photos it keeps.
-        commit(outcome, card: card, direction: direction, edits: draftFlattens(for: card, outcome: outcome))
+        let flattens = admitEdits(draftFlattens(for: card, outcome: outcome))
+        commit(outcome, card: card, direction: direction, edits: flattens.edits, trial: flattens.trial)
+        if let feature = flattens.heldBack { lockedPrompt = LockedPrompt(feature: feature, cardID: nil) }
     }
 
     /// Keeps card `cardID` and queues `edit` for it in the bin, as a right swipe would keep it: a video's
     /// trim or compression, or a Live Photo's flatten (JUN-79). It costs a swipe like any keep, and undo
     /// takes the edit back with the decision. If that card is no longer the current one, or the edit doesn't
     /// fit it (a flatten needs a Live Photo, anything else a video), or the edit is empty, nothing happens.
-    /// An edit using a locked feature does nothing (the viewer opens the paywall before it gets here).
+    /// An edit using a locked feature does nothing (the viewer opens the paywall before it gets here). A locked
+    /// feature with a free try left today goes through like an unlocked one and spends the try here, at the commit
+    /// (JUN-167); undo gives it back. If the tries ran out since the viewer's Save, the paywall opens instead
+    /// (`lockedPrompt`), and nothing is decided. Once committed, the edit is never checked again: clearing the
+    /// bin makes it whatever happens to the tries.
     func decideEdit(_ edit: PendingEdit, cardID: FeedCard.ID) {
         // An edit for another card, or one that can't apply to this one, is refused before a swipe is admitted.
-        guard !edit.isEmpty, phase == .feed, let top = currentCard, top.id == cardID, !isLockedEdit(edit),
+        guard !edit.isEmpty, phase == .feed, let top = currentCard, top.id == cardID,
               Self.editable(top, by: edit) != nil else { return }
+        guard case .admitted = admission(for: edit) else { return refuseEdit(edit, cardID: cardID) }
         // Admitting can credit a refill, which reorders the deck, so the card is only read after it.
         guard top.isAdminMock || admitSwipe(), let card = currentCard(matching: cardID),
-              let item = Self.editable(card, by: edit) else { return }
-        commit([item.id: .keep], card: card, direction: .right, edits: [item.id: edit])
+              let item = Self.editable(card, by: edit),
+              case .admitted(let trial) = admission(for: edit) else { return }
+        commit([item.id: .keep], card: card, direction: .right, edits: [item.id: edit], trial: trial)
         showTrimToast(savedBytes: edit.savedBytes(from: item.bytes), isFlatten: edit.isFlatten)
+    }
+
+    /// Whether a full-screen edit of card `cardID` can be committed as it flies off: false when it uses a locked
+    /// feature with no free try left (JUN-167). The deck springs the card back and calls `refuseEdit`.
+    func canCommitEdit(_ edit: PendingEdit, cardID: FeedCard.ID) -> Bool {
+        if case .admitted = admission(for: edit) { return true }
+        return false
+    }
+
+    /// A full-screen edit was refused for a locked feature: opens the paywall for it. An edit refused for any
+    /// other reason, or for a feature that's off, opens nothing.
+    func refuseEdit(_ edit: PendingEdit, cardID: FeedCard.ID) {
+        guard case .blocked(let feature) = admission(for: edit), featureAccess(feature) == .locked else { return }
+        lockedPrompt = LockedPrompt(feature: feature, cardID: nil)
     }
 
     /// The card's item if `edit` can apply to it (`fits`).
@@ -833,7 +877,9 @@ final class FeedViewModel {
     /// is kept as a draft and the wall or the pile notice opens.
     /// A locked bundle keeps the review as a draft and decides nothing.
     /// `edits` are flattens made in the review (JUN-79). Each applies only to an item of that card kept in
-    /// `outcome`, and not while flattening is locked; any other is dropped. When the review is kept as a draft
+    /// `outcome`, and not while flattening is locked beyond today's free tries (JUN-167); any other is dropped (its
+    /// photo stays kept), and one dropped for the lock opens the paywall once the card is decided. The review's
+    /// viewer offers no more flattens than there are tries, so that only happens if the limit drops mid-review. When the review is kept as a draft
     /// instead (out of swipes, a full pile, locked), its flattens wait with it in memory (`saveDraft`).
     func decideIndividually(_ outcome: [LibraryItem.ID: Decision], edits: [LibraryItem.ID: PendingEdit] = [:],
                             cardID: FeedCard.ID) {
@@ -855,11 +901,14 @@ final class FeedViewModel {
             return
         }
         let items = Dictionary(uniqueKeysWithValues: card.items.map { ($0.id, $0) })
-        let kept = edits.filter { id, edit in
-            guard complete[id] == .keep, let item = items[id], edit.isFlatten, !isLockedEdit(edit) else { return false }
+        let flattens = edits.filter { id, edit in
+            guard complete[id] == .keep, let item = items[id], edit.isFlatten else { return false }
             return Self.fits(edit, item)
         }
-        commit(complete, card: card, direction: complete.values.contains(.delete) ? .left : .right, edits: kept)
+        let tried = admitEdits(flattens)
+        commit(complete, card: card, direction: complete.values.contains(.delete) ? .left : .right, edits: tried.edits,
+               trial: tried.trial)
+        if let feature = tried.heldBack { lockedPrompt = LockedPrompt(feature: feature, cardID: nil) }
     }
 
     /// Decisions from an unfinished one-by-one review of this card.
@@ -894,11 +943,12 @@ final class FeedViewModel {
         return saved
     }
 
-    /// The flattens a swipe on `card` itself carries from its draft: for its photos it keeps, not locked.
+    /// The flattens a swipe on `card` itself carries from its draft: for its photos it keeps. Locked ones are
+    /// sorted out by `admitEdits`.
     private func draftFlattens(for card: FeedCard, outcome: [LibraryItem.ID: Decision]) -> [LibraryItem.ID: PendingEdit] {
         let items = Dictionary(uniqueKeysWithValues: card.items.map { ($0.id, $0) })
         return (draftEdits[card.id] ?? [:]).filter { id, edit in
-            guard outcome[id] == .keep, let item = items[id], !isLockedEdit(edit) else { return false }
+            guard outcome[id] == .keep, let item = items[id] else { return false }
             return Self.fits(edit, item)
         }
     }
@@ -925,6 +975,12 @@ final class FeedViewModel {
         drafts = last.drafts
         draftEdits = last.draftEdits
         if last.charged { gate.refund(before: last.swipesBefore) }
+        // A free try comes back with its edit, unless clearing the bin already made the edited copy (JUN-167):
+        // then the try was used, whatever the undo does to the decision.
+        if let spend = last.trialSpend,
+           !store.decisions(for: Set(last.stored.keys)).values.contains(where: { $0.edit?.copyID != nil }) {
+            trials.refund(spend)
+        }
         returningCard = ReturningCard(cardID: last.cardID, direction: last.direction)
         dismissChip()
         dismissTrimToast()
@@ -1333,11 +1389,68 @@ final class FeedViewModel {
         return featureAccess(feature) == .locked
     }
 
-    /// An edit that uses a locked trimmer or locked compression.
-    private func isLockedEdit(_ edit: PendingEdit) -> Bool {
-        (edit.range != nil && featureAccess(.videoTrimmer) == .locked)
-            || (edit.compression != nil && featureAccess(.videoCompression) == .locked)
-            || (edit.isFlatten && featureAccess(.livePhotoFlatten) == .locked)
+    /// How a commit of `feature` stands (JUN-167): free when the plan has it, a free try while it's locked and
+    /// one is left today, blocked otherwise.
+    func trialAdmission(_ feature: TierFeature) -> TrialAdmission {
+        TrialGate.admit(access: featureAccess(feature), isPaid: isUnlocked, remaining: trials.remaining(feature))
+    }
+
+    /// Free tries of `feature` left today, while it's locked and one is left; nil otherwise. The viewers say so.
+    func trialUsesLeft(_ feature: TierFeature) -> Int? {
+        trialAdmission(feature) == .trial ? trials.remaining(feature) : nil
+    }
+
+    /// Whether an edit can be committed, and the free tries it would spend.
+    private enum EditAdmission: Equatable {
+        case admitted(trial: [TierFeature])
+        /// Uses `feature`, which is locked with no free try left (or off).
+        case blocked(TierFeature)
+    }
+
+    /// Each feature the edit uses (a trim, a compression level, a flatten) must be free or have a free try left.
+    private func admission(for edit: PendingEdit) -> EditAdmission {
+        var trial: [TierFeature] = []
+        for feature in TrialGate.features(of: edit) {
+            switch trialAdmission(feature) {
+            case .free: continue
+            case .trial: trial.append(feature)
+            case .blocked: return .blocked(feature)
+            }
+        }
+        return .admitted(trial: trial)
+    }
+
+    /// The edits of one commit that can go through, with the free tries they spend: in item order, each takes
+    /// what's left after the ones before it. Any past that is held back (dropped), and `heldBack` names the first
+    /// locked feature that did so, for the paywall.
+    private func admitEdits(_ edits: [LibraryItem.ID: PendingEdit])
+        -> (edits: [LibraryItem.ID: PendingEdit], trial: [TierFeature], heldBack: TierFeature?) {
+        var left: [TierFeature: Int] = [:]
+        var admitted: [LibraryItem.ID: PendingEdit] = [:]
+        var trial: [TierFeature] = []
+        var heldBack: TierFeature?
+        for id in edits.keys.sorted() {
+            guard let edit = edits[id] else { continue }
+            var spends: [TierFeature] = []
+            var blocked: TierFeature?
+            for feature in TrialGate.features(of: edit) {
+                let remaining = left[feature] ?? trials.remaining(feature)
+                switch TrialGate.admit(access: featureAccess(feature), isPaid: isUnlocked, remaining: remaining) {
+                case .free: continue
+                case .trial: spends.append(feature)
+                case .blocked: blocked = feature
+                }
+                if blocked != nil { break }
+            }
+            if let blocked {
+                if heldBack == nil, featureAccess(blocked) == .locked { heldBack = blocked }
+                continue
+            }
+            for feature in spends { left[feature] = (left[feature] ?? trials.remaining(feature)) - 1 }
+            admitted[id] = edit
+            trial += spends
+        }
+        return (admitted, trial, heldBack)
     }
 
     /// Opens the paywall for a locked feature the user tried to use (the filter pill, a Top Categories row).
@@ -1706,16 +1819,19 @@ final class FeedViewModel {
     /// delete puts it in the pile like any other (see `deleteNow` for what deleting it does).
     /// `edits` queues an edit with a keep (`decideEdit`). Any other decision is saved without one, so
     /// binning a video that was waiting to be edited drops the edit: the delete wins.
+    /// `trial` are the free tries the edits spend (JUN-167), one each, recorded for undo. Admin Tools' mock cards
+    /// spend none, as they spend no swipe.
     private func commit(_ outcome: [LibraryItem.ID: Decision], card: FeedCard, direction: SwipeDirection,
-                        edits: [LibraryItem.ID: PendingEdit] = [:]) {
+                        edits: [LibraryItem.ID: PendingEdit] = [:], trial: [TierFeature] = []) {
         let isMock = card.isAdminMock
         let ids = card.items.map(\.id)
         let before = isMock ? [:] : store.decisions(for: Set(ids))
         let stored = isMock ? [:] : Dictionary(uniqueKeysWithValues: ids.map { ($0, before[$0]) })
         let swipesBefore = gate.allowance.remaining
         let charged = isMock ? false : spendSwipe()
+        let trialSpend = isMock ? nil : trials.spend(trial)
         history.append(Snapshot(index: index, decisions: decisions, marks: marks, drafts: drafts, draftEdits: draftEdits, cardID: card.id, direction: direction,
-                                stored: stored, charged: charged, swipesBefore: swipesBefore))
+                                stored: stored, charged: charged, swipesBefore: swipesBefore, trialSpend: trialSpend))
         decisions.merge(outcome) { _, new in new }
         drafts[card.id] = nil
         draftEdits[card.id] = nil

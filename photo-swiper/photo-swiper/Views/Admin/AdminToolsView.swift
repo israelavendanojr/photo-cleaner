@@ -78,6 +78,9 @@ struct AdminToolsView: View {
             debugButton("Reset 100% celebration", icon: "arrow.uturn.backward", id: "settings.debug.resetCelebration") {
                 vm.admin.debugResetCelebration()
             }
+            debugButton("Reset free trials", icon: "gift", id: "settings.debug.resetTrials") {
+                vm.admin.debugResetTrials()
+            }
             Button {
                 vm.admin.debugResetOnboarding()
                 didResetOnboarding = true
