@@ -202,6 +202,8 @@ final class FeedViewModel {
     let tips: TipCoordinator
     /// Tips' spacing, tunable in Admin Tools.
     let tipTunables: TipTunables
+    /// The item open in the feed's full-screen viewer, so a viewer's late report can't land in another.
+    @ObservationIgnored var tipViewerItemID: LibraryItem.ID?
     /// The Library tab's numbers, cached between launches.
     let dashboard: DashboardController
     /// The Admin tab's tools (Developer mode).

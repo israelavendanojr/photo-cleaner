@@ -30,6 +30,9 @@ final class TipCoordinator {
     /// `showing` has been drawn. Until then it's only picked: a touch, a cover or a swipe drops it without
     /// retiring it, so a tip is never used up unseen.
     private(set) var isDisplayed = false
+    /// The cover `showing` was picked to show inside (a full-screen viewer). It goes with that cover, and that
+    /// cover coming up doesn't drop it.
+    private var showingInside: TipCover?
     private(set) var history: TipHistory
     /// False turns tips off altogether: debug's `-tips NO`, which UI tests pass so tips never land on them.
     let isEnabled: Bool
@@ -51,9 +54,11 @@ final class TipCoordinator {
     func cover(_ cover: TipCover, isUp: Bool) {
         if isUp {
             covers.insert(cover)
-            clear()
+            if showingInside != cover { clear() }
         } else {
             covers.remove(cover)
+            // A tip shown inside it, or one picked but not yet drawn, goes with it.
+            if showingInside == cover || !isDisplayed { clear() }
         }
     }
 
@@ -64,14 +69,17 @@ final class TipCoordinator {
         covers.subtract(Self.feedCovers)
     }
 
-    /// Picks the tip `moment` calls for, if any. It isn't seen until the view draws it (`displayed`).
+    /// Picks the tip `moment` calls for, if any. It isn't seen until the view draws it (`displayed`). `inside` is
+    /// the cover the tip is drawn in (a full-screen viewer's tips show in the viewer), which doesn't hold it back.
     @discardableResult
-    func consider(_ moment: TipMoment, settings: TipSettings, access: (TierFeature) -> FeatureAccess) -> FeatureTip? {
-        guard isEnabled, covers.isEmpty, showing == nil,
+    func consider(_ moment: TipMoment, settings: TipSettings, access: (TierFeature) -> FeatureAccess,
+                  inside: TipCover? = nil) -> FeatureTip? {
+        guard isEnabled, covers.subtracting([inside].compactMap { $0 }).isEmpty, showing == nil,
               let pick = TipScheduler.tip(for: moment, history: history, settings: settings, access: access) else {
             return nil
         }
         showing = pick
+        showingInside = inside
         isDisplayed = false
         return pick.tip
     }
@@ -122,6 +130,7 @@ final class TipCoordinator {
 
     private func clear() {
         showing = nil
+        showingInside = nil
         isDisplayed = false
     }
 

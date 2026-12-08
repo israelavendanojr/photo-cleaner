@@ -30,7 +30,10 @@ struct CardStackView: View {
             videoEditOptions: vm.videoEditOptions,
             photoEditOptions: vm.photoEditOptions,
             allowsShare: true,
-            onFullScreenChange: fullScreenChanged
+            onFullScreenChange: vm.tipFullScreen,
+            onTipFeatureUsed: vm.tipFeatureUsed,
+            onTipViewerReady: vm.tipViewerReady,
+            onTipCover: vm.tipCover
         )
         .background { ShareSheetPresenter(payload: vm.sharePayload, onFinish: vm.shareFinished, onCouldNotPresent: vm.shareCouldNotPresent) }
         #if DEBUG
@@ -56,12 +59,6 @@ struct CardStackView: View {
         default: break
         }
         reviewing = set
-    }
-
-    /// Opening full screen is what the full-screen tip teaches. Nothing shows over the viewer.
-    private func fullScreenChanged(_ isOpen: Bool) {
-        if isOpen { vm.tipFeatureUsed(.fullScreen) }
-        vm.tipCover(.preview, isUp: isOpen)
     }
 
     /// Once the review cover is gone, the card leaves like a normal swipe.

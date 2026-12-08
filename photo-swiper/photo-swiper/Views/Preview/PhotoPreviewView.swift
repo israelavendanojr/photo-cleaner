@@ -30,6 +30,12 @@ struct PhotoPreviewView: View {
     /// Called with a flatten. Nil offers no flattening.
     var onEdit: ((PendingEdit) -> Void)?
     var options = PhotoEditOptions()
+    /// A feature a first-time tip teaches was used here (JUN-168): holding a Live Photo, flattening, or swiping.
+    var onTipFeatureUsed: (FeatureTip) -> Void = { _ in }
+    /// What this viewer offers, reported once it knows, for its first-time tip.
+    var onTipViewerReady: (TipViewer) -> Void = { _ in }
+    /// This viewer's own paywall, dialog or popup came up or went, which holds tips back.
+    var onTipCover: (TipCover, Bool) -> Void = { _, _ in }
 
     @State private var showsChrome = true
     @State private var zoom = ZoomTransform()
@@ -72,7 +78,7 @@ struct PhotoPreviewView: View {
             Color.clear
                 .contentShape(Rectangle())
                 .ignoresSafeArea()
-                .overlay { photo }
+                .overlay { photo.tipAnchor(.fullScreenMedia) }
                 .onGeometryChange(for: CGSize.self, of: \.size) { size = $0 }
                 .zoomable($zoom, content: photoSize, container: size, swipe: swipe, onSwipe: finish,
                           onHold: liveHold) {
@@ -112,8 +118,13 @@ struct PhotoPreviewView: View {
                 flattenBar
                     .opacity(swipe.chromeOpacity)
                     .transition(.opacity)
+                    .tipAnchor(.fullScreenControls)
             }
         }
+        // First-time tips for Live Photos and swiping here (JUN-168), over the photo and its controls.
+        .onChange(of: isUnlockPresented) { _, isUp in onTipCover(.paywall, isUp) }
+        .onChange(of: pendingExit != nil) { _, isUp in onTipCover(.alert, isUp) }
+        .tipOverlay()
         .confirmationDialog("Save changes?", isPresented: isAskingToLeave, titleVisibility: .visible, presenting: pendingExit) { exit in
             Button("Save changes", action: commitFlatten)
             Button("Discard", role: .destructive) { leave(exit) }
@@ -175,6 +186,7 @@ struct PhotoPreviewView: View {
     }
 
     private func finish(_ outcome: PreviewDrag.Outcome) {
+        onTipFeatureUsed(.fullScreenSwipe)
         switch outcome {
         case .dismiss: requestExit(.close)
         case .decide(let direction): requestExit(.decide(direction))
@@ -218,6 +230,7 @@ struct PhotoPreviewView: View {
 
     private func loadLive() async {
         isLive = await vm.isLivePhoto(item)
+        onTipViewerReady(.photo(isLive: isLive, canFlatten: offersFlatten))
         guard isLive else { return }
         stillBytes = LivePhotoSource.stillBytes(for: item)
         // The screen's longer side in pixels; a phone-sized guess if it isn't measured yet.
@@ -271,7 +284,10 @@ struct PhotoPreviewView: View {
     }
 
     /// What starting the motion does besides showing the player.
+    /// Playing the motion, however it started (a hold, a hold that waited for iCloud, VoiceOver), is what the Live
+    /// Photo tip teaches.
     private func didStartLive() {
+        onTipFeatureUsed(.livePhoto)
         // Ambient follows the silent switch. The full-screen video sets its own category when it loads.
         try? AVAudioSession.sharedInstance().setCategory(.ambient)
         Haptics.advance()
@@ -408,6 +424,7 @@ struct PhotoPreviewView: View {
 
     /// Locked, the paywall opens instead, and the photo stays as it is.
     private func commitFlatten() {
+        onTipFeatureUsed(.livePhoto)
         pendingExit = nil
         if options.flattenLocked {
             isUnlockPresented = true

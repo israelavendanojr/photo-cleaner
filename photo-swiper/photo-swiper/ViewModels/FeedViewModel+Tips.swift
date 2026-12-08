@@ -13,7 +13,7 @@ extension FeedViewModel {
 
     /// The words for `pick`, worded for how its feature stands.
     func tipText(_ pick: TipScheduler.Pick) -> String {
-        TipCopy.text(for: pick.tip, access: pick.access)
+        TipCopy.text(for: pick.tip, access: pick.access, features: pick.features)
     }
 
     /// A new card is on top of the feed. Its kind may have a tip.
@@ -23,9 +23,25 @@ extension FeedViewModel {
     }
 
     /// Shows the tip `moment` calls for, if any is due. Only in the feed.
-    func considerTip(_ moment: TipMoment) {
+    func considerTip(_ moment: TipMoment, inside cover: TipCover? = nil) {
         guard phase == .feed else { return }
-        tips.consider(moment, settings: tipTunables.settings, access: featureAccess)
+        tips.consider(moment, settings: tipTunables.settings, access: featureAccess, inside: cover)
+    }
+
+    /// The feed's full-screen viewer opened on `item`, or closed (nil). Opening it is what the full-screen tip
+    /// teaches. Its own tip waits for the viewer to say what it offers (`tipViewerReady`); closing takes it away.
+    func tipFullScreen(_ item: LibraryItem?) {
+        tipViewerItemID = item?.id
+        guard item != nil else { return tipCover(.preview, isUp: false) }
+        tipFeatureUsed(.fullScreen)
+        tipCover(.preview, isUp: true)
+    }
+
+    /// The viewer open on `itemID` has worked out what it offers, so its tip (trimming, Live Photo, swiping) can
+    /// show inside it. Ignored once that viewer has closed or another has opened.
+    func tipViewerReady(_ viewer: TipViewer, itemID: LibraryItem.ID) {
+        guard tipViewerItemID == itemID else { return }
+        considerTip(.viewer(viewer), inside: .preview)
     }
 
     /// The view drew `pick`, so it's seen and retired.
