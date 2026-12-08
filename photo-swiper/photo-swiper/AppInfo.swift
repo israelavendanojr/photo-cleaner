@@ -85,4 +85,6 @@ enum DefaultsKey {
     static let deleteUpsellShownAt = "deleteUpsellShownAt"
     /// The confetti for a fully reviewed library has played. Cleared when progress drops below 100%.
     static let celebratedComplete = "celebratedComplete"
+    /// Settings' Appearance (`AppearanceChoice` raw value, JUN-153). Unset means Dark.
+    static let appearance = "appearance"
 }

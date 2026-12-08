@@ -53,6 +53,7 @@ enum UnlockCopy {
         case .feedSort: "feed sort"
         case .topCategories: "Top categories"
         case .sharing: "sharing"
+        case .appearance: "light mode"
         }
     }
 

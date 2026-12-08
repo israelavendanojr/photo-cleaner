@@ -1,6 +1,6 @@
 import XCTest
 
-/// Settings: opening it, its switches, restoring purchases, the legal rows, and the Developer mode switch.
+/// Settings: opening it, its switches, the appearance, restoring purchases, the legal rows, and the Developer mode switch.
 final class SettingsUITests: BristleUITestCase {
 
     @MainActor
@@ -47,6 +47,29 @@ final class SettingsUITests: BristleUITestCase {
         app.buttons["settings.done"].tap()
         openSettings(app)
         XCTAssertEqual(app.switches["settings.skipFavorites"].value as? String, "0", "The choice sticks")
+    }
+
+    /// JUN-153: Dark until chosen; picking Light applies and sticks when Settings opens again.
+    @MainActor
+    func testAppearanceLightSticks() throws {
+        let app = launch()
+        openSettings(app)
+        let row = app.buttons["settings.appearance"]
+        scrollTo(row, in: app)
+        XCTAssertTrue(row.label.contains("Dark"), "Dark by default, was \(row.label)")
+        row.tap()
+        let byID = app.buttons["settings.appearance.light"]
+        let light = byID.waitForExistence(timeout: 2) ? byID : app.buttons["Light"]
+        XCTAssertTrue(light.waitForExistence(timeout: 3), "The menu offers Light")
+        light.tap()
+        XCTAssertTrue(waitForLabel(row, containing: "Light", timeout: 3), "The row shows Light")
+        attachScreenshot(app, "settings in light")
+
+        closeSettings(app)
+        openSettings(app)
+        let reopened = app.buttons["settings.appearance"]
+        scrollTo(reopened, in: app)
+        XCTAssertTrue(reopened.label.contains("Light"), "The choice sticks, was \(reopened.label)")
     }
 
     @MainActor

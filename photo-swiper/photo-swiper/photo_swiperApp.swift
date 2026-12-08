@@ -41,7 +41,8 @@ private extension FeedViewModel {
     /// `-libraryScrollToBottom YES` scrolls it to the library card. `-limitedAccess YES` makes the mock library
     /// act as if only some photos were shared. With mocks, `-toastSeconds N` keeps the trim toast and the share notice up for
     /// N seconds instead of 4, so UI tests on a slow runner still find them. `-tips NO` turns first-time tips off, and
-    /// `-resetTips YES` forgets which ones were seen.
+    /// `-resetTips YES` forgets which ones were seen. `-resetTunables YES` drops Developer mode's saved overrides and
+    /// the saved appearance (back to Dark); every UI test launch passes it, so a test that picks Light can't leak.
     /// Release builds always run on the real library.
     static func launch() -> FeedViewModel {
         // Files a share left behind when the app last quit mid-share (JUN-8).
@@ -79,8 +80,9 @@ private extension FeedViewModel {
             DevMode.shared.setEnabled(true)
         }
         // `-resetTunables YES` drops Developer mode's saved free-limit, feature, Top Categories and onboarding photo
-        // overrides, so UI tests run on the defaults.
+        // overrides, and the saved appearance, so UI tests run on the defaults (Dark).
         if UserDefaults.standard.bool(forKey: "resetTunables") {
+            UserDefaults.standard.removeObject(forKey: DefaultsKey.appearance)
             FreeTierTunables.shared.resetToDefaults()
             FeatureAvailabilityTunables.shared.resetToDefaults()
             TopCategoriesTunables.shared.resetToDefaults()

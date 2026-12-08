@@ -15,7 +15,7 @@ For UI work, load the `ios-ui` skill. To check a diff against this file, load `u
 
 ## Color
 
-Defined in `DS.Palette` ([`DesignSystem.swift`](photo-swiper/photo-swiper/DesignSystem/DesignSystem.swift)). Every token has a light and a dark value behind one name, as a color set in `Assets.xcassets/Palette/`, and the app follows the system appearance. Views never name a hex value; a new color is a new color set and a line here.
+Defined in `DS.Palette` ([`DesignSystem.swift`](photo-swiper/photo-swiper/DesignSystem/DesignSystem.swift)). Every token has a light and a dark value behind one name, as a color set in `Assets.xcassets/Palette/`. The app is Dark unless the user picks otherwise in Settings → Appearance (System, Light or Dark; `AppearanceChoice`, JUN-153), and the choice is applied to the whole window at once (`windowColorScheme` on `RootView`), so sheets, covers and alerts follow it live. While `TierFeature.appearance` isn't unlocked for the user, it's Dark. Both appearances still have to work, since System and Light are a tap away. Views never name a hex value; a new color is a new color set and a line here.
 
 | Token | Light | Dark | Use |
 |---|---|---|---|
@@ -37,7 +37,7 @@ Defined in `DS.Palette` ([`DesignSystem.swift`](photo-swiper/photo-swiper/Design
 
 **The paper.** Every screen sits on `PaperBackground` (`.paperBackground()`): the `paper` color under the `Paper` image, a creased-paper texture with a light and a dark version. It fills the screen under the safe areas, keeps its proportions, and never moves. Don't put an opaque `paper` fill over it at screen level. A sheet takes it with `.presentationBackground { PaperBackground() }`. A bar pinned over scrolling content (onboarding's footer, the pile's actions) uses `PaperBackground(alignment: .bottom)`, which lines its paper up with the screen's so the bar has no edge of its own. Navigation bars keep a flat `paper` toolbar background, so titles stay readable over scrolled content.
 
-**Forced dark.** The full-screen previews ([`PhotoPreviewView`](photo-swiper/photo-swiper/Views/Preview/PhotoPreviewView.swift), [`VideoPreviewView`](photo-swiper/photo-swiper/Views/Preview/VideoPreviewView.swift)) and `Chip(.frosted)` force `.dark` on purpose, because they sit on media.
+**Forced dark.** The full-screen previews ([`PhotoPreviewView`](photo-swiper/photo-swiper/Views/Preview/PhotoPreviewView.swift), [`VideoPreviewView`](photo-swiper/photo-swiper/Views/Preview/VideoPreviewView.swift)), `CompressionPopup` and `Chip(.frosted)` force `.dark` on purpose, because they sit on media, so they stay dark in Light too. The `UnlockSheet` a viewer opens gets the app's appearance back.
 
 ## Typography
 
@@ -160,6 +160,7 @@ All of these are in [`DesignSystem/Components/`](photo-swiper/photo-swiper/Desig
 | `Toast` | A short note in an ink `Capsule()` with an optional underlined action, announced to VoiceOver, e.g. the feed's "Edit queued · saves ~335 MB · Undo". The caller decides how long it stays. |
 | `PaywallView` (in `Views/Session/`) | Every place the unlock is offered: the swipe wall, after a free user's delete, Settings and onboarding's last step show this one screen. See "The paywall" below. |
 | `ConfettiView` | The celebration after freeing space. It never takes touches, announces `message`, and falls back to a note under Reduce Motion. |
+| `SettingsSection`, `SettingsLabel` (in `Views/Settings/SettingsView.swift`) | Settings' titled cards of ruled rows, and each row's icon, title, detail and trailing value. `showsChevron` adds `chevron.right` for a row that opens something; a row that opens a menu (Appearance) passes `chevronSymbol: "chevron.up.chevron.down"` and shows the current choice as its value. |
 | `OpenSettingsButton` | Any link to the app's page in iOS Settings (permissions). |
 | `SwipeStamp` (in `Views/Feed/`) | The Delete, Keep and Later wash over a card. It's also used in onboarding's demo. |
 | `PracticeDeckView` (in `Views/Onboarding/`) | Onboarding's practice deck (JUN-164), and anywhere the swipe is taught again: a serif instruction over the loose stack of bundled photos, Undo at the top left and the real `ActionBar`, which gives way to the caller's footer once done. Each card only goes the way it asks (`SwipeableCard`'s `allows`): another way drags stiffly and springs back with no haptic, and the instruction shakes (a dim under Reduce Motion) and is read again to VoiceOver. Stamps and the delete haptic match the feed. The deck shrinks before the instruction clips; it doesn't scroll, since swiping up is one of the moves, so the instruction stops growing at `accessibility2`. |

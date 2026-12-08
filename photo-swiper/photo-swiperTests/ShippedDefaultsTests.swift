@@ -64,6 +64,11 @@ struct ShippedDefaultsTests {
         }
     }
 
+    /// JUN-153: Appearance works for everyone as shipped; only Developer mode locks it.
+    @Test func appearanceShipsUnlockedOnBothPlans() {
+        #expect(ShippedDefaults.bundled.features[.appearance] == PlanAccess(free: .unlocked, paid: .unlocked))
+    }
+
     @Test func theStandardSetsReadTheFile() {
         let shipped = ShippedDefaults.bundled
         #expect(FreeTierLimits.standard == shipped.freeTier)

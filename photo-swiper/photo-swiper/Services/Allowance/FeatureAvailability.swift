@@ -22,6 +22,9 @@ enum TierFeature: String, CaseIterable, Identifiable, Sendable {
     case topCategories
     /// The Share button on single photo and video cards (JUN-8). Off hides it; locked opens the paywall.
     case sharing
+    /// Settings' Appearance picker (JUN-153). Off hides it; locked opens the paywall for anything but Dark.
+    /// The app is Dark unless this is unlocked (`AppearanceChoice.resolved`).
+    case appearance
 
     var id: Self { self }
 
@@ -37,6 +40,7 @@ enum TierFeature: String, CaseIterable, Identifiable, Sendable {
         case .feedSort: "Feed sort"
         case .topCategories: "Top categories"
         case .sharing: "Share"
+        case .appearance: "Appearance"
         }
     }
 
@@ -52,6 +56,7 @@ enum TierFeature: String, CaseIterable, Identifiable, Sendable {
         case .feedSort: "arrow.up.arrow.down"
         case .topCategories: "chart.bar"
         case .sharing: "square.and.arrow.up"
+        case .appearance: "circle.lefthalf.filled"
         }
     }
 
