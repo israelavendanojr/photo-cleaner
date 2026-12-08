@@ -36,6 +36,8 @@ struct RootView: View {
             }
         }
         .environment(\.dealsInFirstDeck, dealsInDeck)
+        // Settings' Appearance, Dark unless chosen (JUN-153), on the whole window so every sheet follows it.
+        .windowColorScheme(vm.appearance.colorScheme)
         .animation(DS.Motion.gentle, value: vm.phase)
         .onChange(of: vm.phase) { old, new in
             // Only the feed that replaces onboarding deals in.

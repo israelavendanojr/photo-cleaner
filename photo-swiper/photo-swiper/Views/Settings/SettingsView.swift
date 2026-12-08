@@ -2,7 +2,7 @@ import StoreKit
 import SwiftUI
 import UIKit
 
-/// Settings, opened from the gear on the Library tab: the purchase, feed preferences, support,
+/// Settings, opened from the gear on the Library tab: the purchase, feed preferences, the appearance, support,
 /// the legal pages, and what the app does with photos.
 ///
 /// Rows for launch values still unset in `AppInfo` are hidden. Debug builds show them greyed out
@@ -64,6 +64,11 @@ struct SettingsView: View {
                                 .accessibilityHint("Turn on notifications for \(AppInfo.name)")
                                 .accessibilityIdentifier("settings.openSystemSettings")
                             }
+                        }
+                    }
+                    SettingsSection("Display") {
+                        if vm.featureAccess(.appearance).isVisible {
+                            appearancePicker
                         }
                     }
                     // The library is still being analyzed: a quiet note here, not in the feed (JUN-87).
@@ -240,6 +245,33 @@ struct SettingsView: View {
         .accessibilityIdentifier("settings.reminders")
     }
 
+    /// System, Light or Dark for the whole app, live (JUN-153). Shows what's applied, so while locked it reads
+    /// Dark, and choosing anything else opens the paywall here: RootView's can't show over this sheet.
+    private var appearancePicker: some View {
+        Menu {
+            Picker("Appearance", selection: Binding(
+                get: { vm.appearance },
+                set: { choice in
+                    guard !vm.chooseAppearance(choice) else { return }
+                    vm.resetPurchaseStatus()
+                    isUnlockPresented = true
+                }
+            )) {
+                ForEach(AppearanceChoice.allCases) { choice in
+                    Text(choice.title)
+                        .tag(choice)
+                        .accessibilityIdentifier("settings.appearance.\(choice.rawValue)")
+                }
+            }
+        } label: {
+            SettingsLabel(icon: TierFeature.appearance.icon, title: TierFeature.appearance.title,
+                          value: vm.appearance.title, showsChevron: true, chevronSymbol: "chevron.up.chevron.down")
+                .settingsRowPadding()
+        }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier("settings.appearance")
+    }
+
     private var about: some View {
         SettingsSection("About") {
             SettingsLabel(icon: "iphone", title: "Your photos are analyzed on this iPhone and never leave it. Place names are looked up with Apple using approximate locations.")
@@ -379,6 +411,8 @@ struct SettingsLabel: View {
     var detail: String?
     var value: String?
     var showsChevron = false
+    /// The trailing symbol `showsChevron` shows: `chevron.right` opens something, `chevron.up.chevron.down` a menu.
+    var chevronSymbol = "chevron.right"
     var isDestructive = false
     /// A spinner at the trailing edge, e.g. while restoring.
     var isWorking = false
@@ -407,7 +441,7 @@ struct SettingsLabel: View {
                     .controlSize(.small)
                     .tint(DS.Palette.secondary)
             } else if showsChevron {
-                Image(systemName: "chevron.right")
+                Image(systemName: chevronSymbol)
                     .font(.footnote.weight(.semibold))
                     .foregroundStyle(DS.Palette.secondary)
                     .accessibilityHidden(true)

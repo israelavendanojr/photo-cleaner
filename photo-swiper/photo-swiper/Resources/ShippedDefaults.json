@@ -9,6 +9,10 @@
     "maxLongEdge": 1280
   },
   "featureAvailability": {
+    "appearance": {
+      "free": "unlocked",
+      "paid": "unlocked"
+    },
     "duplicates": {
       "free": "unlocked",
       "paid": "unlocked"

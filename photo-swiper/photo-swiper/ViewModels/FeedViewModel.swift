@@ -125,6 +125,8 @@ final class FeedViewModel {
     /// The "whole library reviewed" confetti has played for this 100%. Cleared when progress drops below it,
     /// so the next 100% celebrates again. Saved in `defaults`.
     private(set) var hasCelebratedComplete = false
+    /// Settings' Appearance as saved (JUN-153), nil if never chosen. What shows is `appearance`. Saved in `defaults`.
+    private(set) var appearanceChoice: AppearanceChoice?
     /// Bumped to play the confetti right away, whatever the progress. Only Settings' debug section does.
     private(set) var celebrationRequest = 0
     /// Developer mode: progress reads 100% without any decision being saved. Off shows the real numbers again.
@@ -287,6 +289,7 @@ final class FeedViewModel {
         gate = SwipeGate(entitlements: entitlements, allowanceStore: allowanceStore ?? SwipeAllowanceStore(), freeTier: freeTier, now: now)
         skipFavorites = store.skipFavorites
         hasCelebratedComplete = defaults.bool(forKey: DefaultsKey.celebratedComplete)
+        appearanceChoice = defaults.string(forKey: DefaultsKey.appearance).flatMap(AppearanceChoice.init(rawValue:))
         isProgressLoadNoticePresented = progressLoadFailed
     }
 
@@ -1330,6 +1333,28 @@ final class FeedViewModel {
     func requestUnlock(_ feature: TierFeature) {
         guard featureAccess(feature) == .locked else { return }
         lockedPrompt = LockedPrompt(feature: feature, cardID: nil)
+    }
+
+    // MARK: Appearance
+
+    /// The appearance the whole app shows now: the saved choice while `TierFeature.appearance` is unlocked,
+    /// otherwise Dark. The root applies it to the window, so sheets and alerts follow it too.
+    var appearance: AppearanceChoice {
+        AppearanceChoice.resolved(appearanceChoice, access: featureAccess(.appearance))
+    }
+
+    /// Saves Settings' Appearance and applies it at once. Refuses, saving nothing, anything but Dark while the
+    /// feature is locked (Settings then opens the paywall, so the app stays Dark), and everything while it's off.
+    @discardableResult
+    func chooseAppearance(_ choice: AppearanceChoice) -> Bool {
+        switch featureAccess(.appearance) {
+        case .off: return false
+        case .locked where choice != .dark: return false
+        case .locked, .unlocked: break
+        }
+        appearanceChoice = choice
+        defaults.set(choice.rawValue, forKey: DefaultsKey.appearance)
+        return true
     }
 
     // MARK: Sharing
