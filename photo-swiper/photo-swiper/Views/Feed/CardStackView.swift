@@ -27,6 +27,8 @@ struct CardStackView: View {
             onRefused: refused,
             waitingText: vm.isFindingMore ? "Finding more…" : nil,
             onEdit: edit,
+            canEdit: { vm.canCommitEdit($0, cardID: $1.id) },
+            onEditRefused: { vm.refuseEdit($0, cardID: $1.id) },
             videoEditOptions: vm.videoEditOptions,
             photoEditOptions: vm.photoEditOptions,
             allowsShare: true,

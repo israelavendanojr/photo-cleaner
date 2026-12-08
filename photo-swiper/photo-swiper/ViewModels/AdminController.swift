@@ -269,6 +269,11 @@ final class AdminController {
         vm.trialTunables.resetToDefaults()
     }
 
+    /// Forgets the free tries spent today, so each locked feature has its full count again.
+    func debugResetTrials() {
+        vm.trials.reset()
+    }
+
     /// Every tip can show again, as after "Replay tutorial".
     func showEveryTipAgain() {
         vm.tips.resetAll()

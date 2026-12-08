@@ -355,6 +355,11 @@ struct PhotoPreviewView: View {
                     .transition(.opacity)
                     .accessibilityIdentifier("photo.frameNote")
             }
+            // A locked flatten on a free try (JUN-167) says how many are left today.
+            if let caption = options.trialCaption {
+                TrialCaption(text: caption)
+                    .accessibilityIdentifier("photo.trialCaption")
+            }
             if showsStrip {
                 TrimStrip(playback: motion, draft: .constant(nil), marker: photoTime, roundsLeading: true,
                           step: motion.frameDuration * 3, label: "Key photo", value: frameValue)

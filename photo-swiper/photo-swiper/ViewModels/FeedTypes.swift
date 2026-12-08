@@ -97,7 +97,27 @@ struct VideoEditOptions: Equatable {
     var canCompress = true
     var trimLocked = false
     var compressLocked = false
+    /// Free tries left today of a trimmer or compression that's locked for the plan (JUN-167); nil when it isn't
+    /// on a free try. While one is left, saving goes through and the viewer says how many are left.
+    var trimUsesLeft: Int?
+    var compressUsesLeft: Int?
     var levels = CompressionLevels.standard
+
+    /// The quiet line beside Save about the free tries `edit` would spend, e.g. "1 free trim left today". Nil when
+    /// it spends none.
+    func trialCaption(_ edit: PendingEdit?) -> String? {
+        guard let edit else { return nil }
+        var left: [TierFeature: Int] = [:]
+        if edit.range != nil { left[.videoTrimmer] = trimUsesLeft }
+        if edit.compression != nil { left[.videoCompression] = compressUsesLeft }
+        return TrialCopy.caption(left)
+    }
+
+    /// The line under the compression popup's Apply for `level`. None spends nothing.
+    func trialCaption(level: CompressionLevel?) -> String? {
+        guard level != nil, let left = compressUsesLeft else { return nil }
+        return TrialCopy.caption([.videoCompression: left])
+    }
 
     /// Saving `edit` needs the unlock first: it trims with the trimmer locked, or compresses with
     /// compression locked. The viewer opens the paywall instead of saving it.
@@ -115,6 +135,11 @@ struct VideoEditOptions: Equatable {
 struct PhotoEditOptions: Equatable {
     var canFlatten = false
     var flattenLocked = false
+    /// Free flattens left today while flattening is locked for the plan (JUN-167); nil when it isn't on a free try.
+    var flattenUsesLeft: Int?
+
+    /// The quiet line by Flatten, e.g. "1 free flatten left today". Nil when flattening spends no free try.
+    var trialCaption: String? { flattenUsesLeft.flatMap { TrialCopy.caption([.livePhotoFlatten: $0]) } }
 }
 
 /// The card an undo just restored, and the side it left from.

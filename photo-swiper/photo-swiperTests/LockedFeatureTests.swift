@@ -52,14 +52,19 @@ struct LockedFeatureTests {
 
     private static let lockedForFree = PlanAccess(free: .locked, paid: .unlocked)
 
-    /// Every bundle, the trimmer and compression locked on the free plan.
+    /// Every bundle, the trimmer and compression locked on the free plan. No free tries unless `trials` gives some
+    /// (JUN-167), so a locked feature asks at once, as before trials.
     private func started(
         _ cards: [FeedCard],
         locked: [TierFeature] = [.similarShots, .duplicates, .screenshotBatches, .videoTrimmer, .videoCompression],
         entitlements: TestEntitlements = TestEntitlements(isUnlocked: false),
         store: InMemoryProgressStore = InMemoryProgressStore(),
         balance: Int = 5,
-        freeBinBytes: Int64 = 1_000_000_000
+        freeBinBytes: Int64 = 1_000_000_000,
+        trials: TrialLimits = .none,
+        trialStore: InMemoryTrialUsesStore = InMemoryTrialUsesStore(),
+        calendar: Calendar = Self.newYork,
+        editor: FakeVideoEditor? = nil
     ) async -> FeedViewModel {
         let features = FeatureAvailabilityTunables.fixed(Dictionary(uniqueKeysWithValues: locked.map { ($0, Self.lockedForFree) }))
         let vm = FeedViewModel(
@@ -71,6 +76,10 @@ struct LockedFeatureTests {
             allowanceStore: SwipeAllowanceStore(initial: SwipeAllowance(balance: balance, tunables: tunables, now: clock.now)),
             freeTier: .fixed(FreeTierLimits(allowance: tunables, freeBinBytes: freeBinBytes)),
             features: features,
+            editor: editor,
+            trialTunables: .fixed(trials),
+            trialStore: trialStore,
+            calendar: calendar,
             now: { [clock] in clock.now }
         )
         await vm.start()
@@ -271,5 +280,159 @@ struct LockedFeatureTests {
 
         vm.decideEdit(PendingEdit(originalDuration: 100, compression: .balanced, compressedBytes: 80_000_000), cardID: videoCard.id)
         #expect(vm.decisions == ["V": .keep], "Compression isn't locked, so it's queued")
+    }
+
+    // MARK: Free trials (JUN-167)
+
+    private static let newYork: Calendar = {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(identifier: "America/New_York")!
+        return calendar
+    }()
+
+    private func video(_ id: String) -> LibraryItem {
+        LibraryItem(id: id, kind: .video(duration: 100), date: .now, location: nil, bytes: 400_000_000, image: .bundled("photo-sunset"))
+    }
+
+    private var livePhoto: LibraryItem {
+        var item = item("L")
+        item.isLivePhoto = true
+        return item
+    }
+
+    private let trim = PendingEdit(range: TrimRange(start: 0, end: 25), originalDuration: 100)
+    private let flatten = PendingEdit(originalDuration: 0, live: LiveEdit(stillBytes: 300_000))
+    private let oneEach = TrialLimits(videoTrimmer: 1, videoCompression: 1, livePhotoFlatten: 1)
+
+    @Test func oneTrialTrimSavesAndTheSecondAsksToUnlock() async throws {
+        let first = FeedCard.video(video("V1"))
+        let second = FeedCard.video(video("V2"))
+        let vm = await started([first, second, photo], trials: oneEach)
+        #expect(!vm.videoEditOptions.trimLocked, "A free try left: the viewer saves rather than asking")
+        #expect(vm.videoEditOptions.trimUsesLeft == 1)
+        #expect(vm.videoEditOptions.trialCaption(trim) == "1 free trim left today")
+
+        vm.decideEdit(trim, cardID: first.id)
+        #expect(vm.decisions == ["V1": .keep])
+        #expect(vm.pendingEdit(for: "V1") == trim, "The tried trim is queued like an unlocked one")
+        #expect(vm.lockedPrompt == nil)
+
+        #expect(vm.videoEditOptions.trimLocked, "None left: the viewer asks to unlock")
+        #expect(vm.videoEditOptions.trimUsesLeft == nil)
+        #expect(!vm.canCommitEdit(trim, cardID: second.id))
+        vm.decideEdit(trim, cardID: second.id)
+        #expect(vm.decisions["V2"] == nil, "The second is refused")
+        #expect(vm.currentCard?.id == second.id)
+        #expect(vm.lockedPrompt == LockedPrompt(feature: .videoTrimmer, cardID: nil), "and opens the paywall, not silently dropped")
+    }
+
+    @Test func undoGivesTheTryBack() async throws {
+        let store = InMemoryTrialUsesStore()
+        let first = FeedCard.video(video("V1"))
+        let vm = await started([first, photo], trials: oneEach, trialStore: store)
+        vm.decideEdit(trim, cardID: first.id)
+        #expect(vm.trials.remaining(.videoTrimmer) == 0)
+        #expect(store.load()?.used(.videoTrimmer) == 1, "Saved as it's spent")
+
+        vm.undo()
+        #expect(vm.trials.remaining(.videoTrimmer) == 1)
+        #expect(store.load()?.used(.videoTrimmer) == 0)
+        vm.decideEdit(trim, cardID: first.id)
+        #expect(vm.pendingEdit(for: "V1") == trim, "It can be spent again")
+    }
+
+    @Test func undoTheNextDayGivesNothingBack() async throws {
+        let first = FeedCard.video(video("V1"))
+        let second = FeedCard.video(video("V2"))
+        let vm = await started([first, second, photo], trials: oneEach)
+        vm.decideEdit(trim, cardID: first.id)
+        clock.advance(hours: 24)
+        vm.decideEdit(trim, cardID: second.id)
+        #expect(vm.pendingEdit(for: "V2") == trim, "A new day, a new try")
+        vm.undo()
+        #expect(vm.trials.remaining(.videoTrimmer) == 1, "Undoing today's gives today's back")
+        vm.undo()
+        #expect(vm.trials.remaining(.videoTrimmer) == 1, "Undoing yesterday's adds nothing")
+    }
+
+    @Test func trimAndCompressionInOneEditSpendOneOfEach() async throws {
+        let first = FeedCard.video(video("V1"))
+        let vm = await started([first, photo], trials: oneEach)
+        let both = PendingEdit(range: TrimRange(start: 0, end: 25), originalDuration: 100, compression: .balanced,
+                               compressedBytes: 80_000_000)
+        #expect(vm.videoEditOptions.trialCaption(both) == "1 free trim and 1 free compression left today")
+        vm.decideEdit(both, cardID: first.id)
+        #expect(vm.pendingEdit(for: "V1") == both)
+        #expect(vm.trials.remaining(.videoTrimmer) == 0)
+        #expect(vm.trials.remaining(.videoCompression) == 0)
+        #expect(vm.trials.remaining(.livePhotoFlatten) == 1)
+    }
+
+    @Test func paidUsersAreNeverCounted() async throws {
+        let first = FeedCard.video(video("V1"))
+        let second = FeedCard.video(video("V2"))
+        let vm = await started([first, second, photo], entitlements: TestEntitlements(isUnlocked: true), trials: oneEach)
+        #expect(vm.videoEditOptions.trimUsesLeft == nil, "No caption once unlocked")
+        vm.decideEdit(trim, cardID: first.id)
+        vm.decideEdit(trim, cardID: second.id)
+        #expect(vm.decisions == ["V1": .keep, "V2": .keep])
+        #expect(vm.trials.remaining(.videoTrimmer) == 1)
+    }
+
+    @Test func noTriesADayIsTheLockAsBefore() async throws {
+        let first = FeedCard.video(video("V1"))
+        let vm = await started([first, photo], trials: TrialLimits(videoTrimmer: 0, videoCompression: 1, livePhotoFlatten: 1))
+        #expect(vm.videoEditOptions.trimLocked)
+        #expect(vm.videoEditOptions.trimUsesLeft == nil)
+        let swipesBefore = vm.swipesLeft
+        vm.decideEdit(trim, cardID: first.id)
+        #expect(vm.decisions.isEmpty)
+        #expect(vm.swipesLeft == swipesBefore)
+        #expect(!vm.canUndo)
+    }
+
+    @Test func aTriedFlattenFromTheViewerSpendsOne() async throws {
+        let card = FeedCard.photo(livePhoto)
+        let vm = await started([card, photo], locked: [.livePhotoFlatten], trials: oneEach)
+        #expect(!vm.photoEditOptions.flattenLocked)
+        #expect(vm.photoEditOptions.trialCaption == "1 free flatten left today")
+        vm.decideEdit(flatten, cardID: card.id)
+        #expect(vm.pendingEdit(for: "L") == flatten)
+        #expect(vm.photoEditOptions.flattenLocked)
+    }
+
+    @Test func aReviewOffersOnlyTheFlattensLeftAndHoldsBackTheRest() async throws {
+        var s1 = item("S1")
+        s1.isLivePhoto = true
+        var s2 = item("S2")
+        s2.isLivePhoto = true
+        let set = FeedCard.similar(SimilarGroup(id: "S", items: [s1, s2, item("S3")], bestID: "S1", reason: "Sharpest of the set"))
+        let vm = await started([set, photo], locked: [.livePhotoFlatten], trials: oneEach)
+        #expect(!vm.photoEditOptions(drafted: 0).flattenLocked)
+        #expect(vm.photoEditOptions(drafted: 1).flattenLocked, "One drafted uses the one try left")
+
+        // Two flattens drafted (say, the try was given back by an undo meanwhile): one goes through.
+        vm.decideIndividually(["S1": .keep, "S2": .keep, "S3": .delete], edits: ["S1": flatten, "S2": flatten], cardID: set.id)
+        #expect(vm.pendingEdit(for: "S1") == flatten, "Item order: the first takes the try")
+        #expect(vm.pendingEdit(for: "S2") == nil)
+        #expect(vm.decisions["S2"] == .keep, "The photo is still kept")
+        #expect(vm.lockedPrompt == LockedPrompt(feature: .livePhotoFlatten, cardID: nil), "and the paywall says why")
+        vm.undo()
+        #expect(vm.trials.remaining(.livePhotoFlatten) == 1)
+    }
+
+    @Test func anAdmittedEditSurvivesRunningOutAndADayChangeThroughClearingTheBin() async throws {
+        let editor = FakeVideoEditor()
+        let first = FeedCard.video(video("V1"))
+        let vm = await started([first, photo], trials: oneEach, editor: editor)
+        vm.decideEdit(trim, cardID: first.id)
+        #expect(vm.trials.remaining(.videoTrimmer) == 0, "Tries run out")
+        clock.advance(hours: 30)
+
+        await vm.deleteNow([])
+
+        #expect(editor.calls.map(\.id) == ["V1"], "The tried trim is still made")
+        #expect(editor.calls.first?.edit == trim)
+        #expect(vm.pendingEdits.isEmpty)
     }
 }

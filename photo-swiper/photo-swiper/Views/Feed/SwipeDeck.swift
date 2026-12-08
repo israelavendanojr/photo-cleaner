@@ -35,6 +35,11 @@ struct SwipeDeck: View {
     /// An edit saved full screen: a video's trim or compression, or a Live Photo's flatten. The card flies off
     /// right, as kept, and this is called in place of `onDecide`. Nil offers no editing.
     var onEdit: ((PendingEdit, FeedCard) -> Void)?
+    /// False when the full-screen edit waiting for this card can't be committed as it flies off (JUN-167: its
+    /// locked feature's free try ran out since Save). The card springs back like any refused swipe, and
+    /// `onEditRefused` is called in place of `onRefused`.
+    var canEdit: (PendingEdit, FeedCard) -> Bool = { _, _ in true }
+    var onEditRefused: (PendingEdit, FeedCard) -> Void = { _, _ in }
     /// What the full-screen video offers for editing.
     var videoEditOptions = VideoEditOptions()
     /// What the full-screen photo offers a Live Photo (Flatten).
@@ -100,8 +105,8 @@ struct SwipeDeck: View {
                         onRelease: { release($0, card: card) },
                         onSwipe: { finish($0, card: card) },
                         nudges: isTop && showsHint && playsSwipeDemo,
-                        canCommit: { !isTop || canSwipe($0, card) },
-                        onRefused: { queuedEdit = nil; onRefused($0, card) }
+                        canCommit: { !isTop || canCommit($0, card: card) },
+                        onRefused: { refused($0, card: card) }
                     ) {
                         CardContentView(
                             card: card,
@@ -245,8 +250,29 @@ struct SwipeDeck: View {
         }
     }
 
+    /// The full-screen edit waiting for `card`, if this swipe carries it.
+    private func queued(_ direction: SwipeDirection, card: FeedCard) -> PendingEdit? {
+        queuedEdit.flatMap { direction == .right && $0.cardID == card.id ? $0.edit : nil }
+    }
+
+    private func canCommit(_ direction: SwipeDirection, card: FeedCard) -> Bool {
+        if let edit = queued(direction, card: card), !canEdit(edit, card) { return false }
+        return canSwipe(direction, card)
+    }
+
+    /// A refused swipe drops the waiting edit. One refused for the edit itself says so through `onEditRefused`.
+    private func refused(_ direction: SwipeDirection, card: FeedCard) {
+        let edit = queued(direction, card: card)
+        queuedEdit = nil
+        if let edit, !canEdit(edit, card) {
+            onEditRefused(edit, card)
+        } else {
+            onRefused(direction, card)
+        }
+    }
+
     private func commit(_ direction: SwipeDirection, card: FeedCard) {
-        let edit = queuedEdit.flatMap { direction == .right && $0.cardID == card.id ? $0.edit : nil }
+        let edit = queued(direction, card: card)
         queuedEdit = nil
         withAnimation(DS.Motion.stackSettle) {
             progress = 0
