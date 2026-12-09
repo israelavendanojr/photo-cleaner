@@ -7,6 +7,7 @@ import Foundation
 /// Card positions mirror the reference demo: videos at 3 and 11, similar shots
 /// at 6 and 15, a screenshot batch at 8, three copies of one photo at 13, single photos everywhere
 /// else. That's 45 photos, more than a real page's target, so the demo shows off every card kind.
+/// The first page's first single cards are dated in the last week, so Recently added has a deck.
 struct MockFeedBuilder: FeedBuilding {
     static let cardsPerSession = 20
     /// Pages after this come back empty.
@@ -91,16 +92,18 @@ struct MockFeedBuilder: FeedBuilding {
         }
     }
 
-    /// Synchronous variant for previews and launch-time setup.
-    func makeSessionNow(number: Int, options: FeedOptions = FeedOptions()) -> Session {
+    /// Synchronous variant for previews and launch-time setup. `now` dates the recent cards and sets
+    /// Recently added's cutoff.
+    func makeSessionNow(number: Int, options: FeedOptions = FeedOptions(), now: Date = .now) -> Session {
         guard number <= Self.pageCount else { return Session(number: number, cards: []) }
-        var factory = Factory(session: number, options: options)
+        var factory = Factory(session: number, options: options, now: now)
+        let recentSince = FocusTarget.recentCutoff(now: now, calendar: .current)
         let cards = (0..<Self.cardsPerSession).map { factory.card(at: $0) }.enumerated().filter { offset, card in
             guard let focus = options.focus else { return true }
             // Each page's first card is the mock's one real Live Photo; under this focus, single photos at
             // even positions stand in for more, though without a LIVE chip or motion.
             if focus == .livePhotos, case .photo = card { return offset.isMultiple(of: 2) }
-            return card.matches(focus, only: options.only)
+            return card.matches(focus, only: options.only, recentSince: recentSince)
         }.map(\.element)
         // The sort holds within each page, enough for the demo and the tests.
         return Session(number: number, cards: options.sort.ordered(cards), scanPercentAtStart: number == 1 ? 38 : nil)
@@ -132,16 +135,23 @@ private struct Factory {
     private static let screenshotImages = MockImages.screenshots
     private static let locations = MockImages.locations
 
+    /// How many of the first page's first cards are recent: the single ones among them are re-dated to the
+    /// last week.
+    static let recentCards = 8
+
     let session: Int
     let options: FeedOptions
+    /// The start of today, so two pages built the same day are equal.
+    private let today: Date
     private var rng: SeededGenerator
     private let start: Date
     private var day: Date
     private var itemCount = 0
 
-    init(session: Int, options: FeedOptions) {
+    init(session: Int, options: FeedOptions, now: Date) {
         self.session = session
         self.options = options
+        today = Calendar.current.startOfDay(for: now)
         rng = SeededGenerator(seed: UInt64(17 + session * 101))
         // Session 1 starts on Saturday, September 14, 2024; each later session goes back a month.
         let start = Calendar.current.date(from: DateComponents(year: 2024, month: 9, day: 14, hour: 18))!
@@ -150,6 +160,19 @@ private struct Factory {
     }
 
     mutating func card(at index: Int) -> FeedCard {
+        let card = drawnCard(at: index)
+        guard session == 1, index < Self.recentCards else { return card }
+        // Drawn first, so the random draws and the rest of the deck don't shift; then dated yesterday noon,
+        // the day before, and so on.
+        let date = Calendar.current.date(byAdding: .hour, value: 12 - 24 * (index + 1), to: today)!
+        switch card {
+        case .photo(let item): return .photo(item.redated(date))
+        case .video(let item): return .video(item.redated(date))
+        default: return card
+        }
+    }
+
+    private mutating func drawnCard(at index: Int) -> FeedCard {
         switch index {
         case 3: .video(video(bytes: 1_228_000_000, duration: 252, image: "video-waves", location: "Malibu"))
         case 11: .video(video(bytes: 846_000_000, duration: 167, image: "video-party", location: "Home"))
@@ -262,6 +285,14 @@ private struct Factory {
 
     private func megabytes(_ mb: Double) -> Int64 {
         Int64((mb * 10).rounded() * 100_000)
+    }
+}
+
+private extension LibraryItem {
+    /// The same item, taken on `date`.
+    func redated(_ date: Date) -> LibraryItem {
+        LibraryItem(id: id, kind: kind, date: date, location: location, bytes: bytes, flags: flags, isFavorite: isFavorite,
+                    image: image, features: features, isLivePhoto: isLivePhoto)
     }
 }
 #endif

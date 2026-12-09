@@ -17,14 +17,25 @@ final class FeedControlsUITests: BristleUITestCase {
         let menu = app.descendants(matching: .any)["feed.filter.menu"]
         XCTAssertTrue(menu.waitForExistence(timeout: 3), "The menu opens")
         XCTAssertTrue(app.buttons["feed.filter.option.everything"].isSelected, "Everything is checked")
-        XCTAssertTrue(app.buttons["feed.filter.option.video"].exists, "Large videos is offered")
+        XCTAssertFalse(app.buttons["feed.filter.option.video"].exists, "Large videos isn't offered: Videos covers it")
+        XCTAssertTrue(app.buttons["feed.filter.option.recentlyAdded"].exists, "Recently added is offered")
         attachScreenshot(app, "filter menu open")
 
         app.buttons["feed.filter.option.allVideos"].tap()
         XCTAssertTrue(menu.waitForNonExistence(timeout: 3), "Choosing closes it")
         XCTAssertTrue(waitForLabel(pill, containing: "videos", timeout: 3), "The pill names the focus")
         XCTAssertTrue(waitForTopCard(app, not: photoOnTop, timeout: 5), "The photo on top gives way to a video (JUN-78)")
+        let videoOnTop = topCard(app)
         attachScreenshot(app, "focused on videos")
+
+        pill.tap()
+        XCTAssertTrue(menu.waitForExistence(timeout: 3))
+        app.buttons["feed.filter.option.recentlyAdded"].tap()
+        XCTAssertTrue(menu.waitForNonExistence(timeout: 3))
+        XCTAssertTrue(waitForLabel(pill, containing: "recently added", timeout: 3), "The pill names the focus")
+        // The mock's first video is one of its recent cards, so it fits and stays (JUN-78).
+        XCTAssertTrue(waitForTopCard(app, is: videoOnTop, timeout: 5), "A recent card on top stays")
+        attachScreenshot(app, "focused on recently added")
 
         pill.tap()
         XCTAssertTrue(menu.waitForExistence(timeout: 3))

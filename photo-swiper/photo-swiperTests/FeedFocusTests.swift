@@ -272,8 +272,21 @@ struct FeedFocusTests {
 
     private let date = Date(timeIntervalSince1970: 1_800_000_000)
 
-    private func candidate(_ id: String, bytes: Int64 = 1, video: Bool = false, screenshot: Bool = false) -> RankCandidate {
-        RankCandidate(id: id, features: AssetFeatures(createdAt: date, bytes: bytes, isVideo: video, isScreenshot: screenshot))
+    private func candidate(_ id: String, bytes: Int64 = 1, video: Bool = false, screenshot: Bool = false,
+                           createdAt: Date? = nil) -> RankCandidate {
+        RankCandidate(id: id, features: AssetFeatures(createdAt: createdAt ?? date, bytes: bytes, isVideo: video, isScreenshot: screenshot))
+    }
+
+    /// A fixed calendar, so the 30-day window doesn't move with the machine's time zone.
+    private static let losAngeles: Calendar = {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(identifier: "America/Los_Angeles")!
+        return calendar
+    }()
+
+    private func focused(_ input: FeedFocus.Input, focus: FocusTarget?, only: Set<LibraryItem.ID>? = nil,
+                         now: Date? = nil) -> FeedFocus.Input {
+        FeedFocus.apply(input, focus: focus, only: only, now: now ?? date, calendar: Self.losAngeles)
     }
 
     private var input: FeedFocus.Input {
@@ -287,45 +300,119 @@ struct FeedFocusTests {
         )
     }
 
-    @Test func theFilterOffersEveryFocusWithLargeVideosAfterVideos() {
+    @Test func theFilterOffersRecentlyAddedFirstAndNoLargeVideos() {
         #expect(FocusTarget.filterOrder == [
-            .category(.duplicate), .category(.similar), .accidental, .blurry, .allVideos, .category(.video), .livePhotos,
+            .recentlyAdded, .category(.duplicate), .category(.similar), .accidental, .blurry, .allVideos, .livePhotos,
             .category(.screenshot), .category(.burst), .documents, .category(.photo), .savedForLater,
         ])
+        #expect(!FocusTarget.listOrder.contains(.recentlyAdded), "The Library has no Recently added row")
+        #expect(!FocusTarget.recentlyAdded.isByID)
+    }
+
+    // MARK: Recently added
+
+    /// Noon on March 20, 2027 in Los Angeles; 30 calendar days back crosses the start of daylight saving
+    /// (March 14), so the cutoff is February 18 at noon, local time, not 30 × 24 hours earlier.
+    private let recentNow = Date(timeIntervalSince1970: 1_805_569_200)
+
+    @Test func theRecentCutoffIsThirtyCalendarDaysBack() throws {
+        let cutoff = FocusTarget.recentCutoff(now: recentNow, calendar: Self.losAngeles)
+        let parts = Self.losAngeles.dateComponents([.year, .month, .day, .hour, .minute], from: cutoff)
+        #expect(parts == DateComponents(year: 2027, month: 2, day: 18, hour: 12, minute: 0))
+        let now = Self.losAngeles.dateComponents([.month, .day, .hour], from: recentNow)
+        #expect(now == DateComponents(month: 3, day: 20, hour: 12), "The fixed now is what the test says")
+    }
+
+    @Test func recentlyAddedKeepsTheLastThirtyDaysAsSingleCards() {
+        let cutoff = FocusTarget.recentCutoff(now: recentNow, calendar: Self.losAngeles)
+        let recent = FeedFocus.Input(
+            candidates: [
+                candidate("old", createdAt: cutoff.addingTimeInterval(-1)),
+                candidate("edge", createdAt: cutoff),
+                candidate("week", video: true, createdAt: recentNow.addingTimeInterval(-7 * 86_400)),
+                candidate("future", createdAt: recentNow.addingTimeInterval(3_600)),
+                candidate("d1", createdAt: recentNow), candidate("d2", createdAt: recentNow),
+            ],
+            duplicates: [PlannedGroup(ids: ["d1", "d2"], bestID: "d1", reason: "")],
+            similar: [PlannedGroup(ids: ["edge", "week"], bestID: "edge", reason: "")]
+        )
+        let kept = focused(recent, focus: .recentlyAdded, now: recentNow)
+        #expect(kept.candidates.map(\.id) == ["edge", "week", "future", "d1", "d2"],
+                "Exactly at the cutoff is in, a second before it is out")
+        #expect(kept.duplicates.isEmpty && kept.similar.isEmpty, "Single cards, not groups")
+    }
+
+    @Test func cardsMatchRecentlyAddedOnlyWithACutoffAndOnlyAsSingles() {
+        let cutoff = FocusTarget.recentCutoff(now: recentNow, calendar: Self.losAngeles)
+        func photo(_ id: String, _ date: Date) -> LibraryItem {
+            LibraryItem(id: id, kind: .photo, date: date, location: nil, bytes: 1, image: .bundled("photo-sunset"))
+        }
+        let edge = photo("edge", cutoff)
+        #expect(FeedCard.photo(edge).matches(.recentlyAdded, only: nil, recentSince: cutoff))
+        #expect(!FeedCard.photo(photo("old", cutoff.addingTimeInterval(-1))).matches(.recentlyAdded, only: nil, recentSince: cutoff))
+        #expect(!FeedCard.photo(edge).matches(.recentlyAdded, only: nil), "No cutoff, nothing matches")
+        let video = LibraryItem(id: "v", kind: .video(duration: 3), date: recentNow, location: nil, bytes: 1, image: .bundled("photo-sunset"))
+        #expect(FeedCard.video(video).matches(.recentlyAdded, only: nil, recentSince: cutoff))
+        let group = SimilarGroup(id: "g", items: [edge, photo("b", recentNow)], bestID: "edge", reason: "")
+        #expect(!FeedCard.similar(group).matches(.recentlyAdded, only: nil, recentSince: cutoff), "Focused pages are singles")
+    }
+
+    @Test func focusingOnRecentlyAddedKeepsOnlyRecentUpcomingCards() async throws {
+        let now = Date.now
+        let vm = FeedViewModel(library: FakeLibrary(), builder: MockFeedBuilder(), entitlements: TestEntitlements(),
+                               defaults: freshDefaults(), now: { now })
+        await vm.start()
+        let cutoff = FocusTarget.recentCutoff(now: now, calendar: .autoupdatingCurrent)
+        // Keep the recent cards on top until an older one (the mock's similar set) is up.
+        while let top = vm.currentCard, top.matches(.recentlyAdded, only: nil, recentSince: cutoff) {
+            vm.decideCurrent(.right)
+        }
+        let old = try #require(vm.currentCard)
+        let decided = vm.decisions
+
+        vm.focusFeed(on: .recentlyAdded)
+        let top = try #require(vm.currentCard)
+        #expect(top.id != old.id, "The older card on top gives way")
+        #expect(top.matches(.recentlyAdded, only: nil, recentSince: cutoff))
+        #expect(upcoming(vm).allSatisfy { $0.matches(.recentlyAdded, only: nil, recentSince: cutoff) })
+        #expect(vm.decisions == decided, "Dropping it decides nothing")
+        await vm.waitForPage()
+        #expect(vm.currentCard?.id == top.id)
+        #expect(upcoming(vm).allSatisfy { $0.items.allSatisfy { $0.date >= cutoff } })
     }
 
     @Test func noFocusChangesNothing() {
-        #expect(FeedFocus.apply(input, focus: nil) == input)
+        #expect(focused(input, focus: nil) == input)
     }
 
     @Test func aGroupFocusKeepsOnlyThoseGroupsAndTheirMembers() {
-        let duplicates = FeedFocus.apply(input, focus: .category(.duplicate))
+        let duplicates = focused(input, focus: .category(.duplicate))
         #expect(duplicates.candidates.map(\.id) == ["d1", "d2"])
         #expect(duplicates.duplicates == input.duplicates)
         #expect(duplicates.similar.isEmpty)
 
-        let similar = FeedFocus.apply(input, focus: .category(.similar))
+        let similar = focused(input, focus: .category(.similar))
         #expect(similar.candidates.map(\.id) == ["p1", "p2"])
         #expect(similar.duplicates.isEmpty)
     }
 
     @Test func aKindFocusKeepsThatKindAsSingleCards() {
-        let videos = FeedFocus.apply(input, focus: .category(.video))
+        let videos = focused(input, focus: .category(.video))
         #expect(videos.candidates.map(\.id) == ["v"], "Only large videos, as the dashboard counts them")
         #expect(videos.duplicates.isEmpty && videos.similar.isEmpty)
-        #expect(FeedFocus.apply(input, focus: .category(.screenshot)).candidates.map(\.id) == ["s"])
+        #expect(focused(input, focus: .category(.screenshot)).candidates.map(\.id) == ["s"])
     }
 
     @Test func allVideosKeepsEveryVideoAndLivePhotosKeepsOnlyStillsInTheSet() {
-        #expect(FeedFocus.apply(input, focus: .allVideos).candidates.map(\.id) == ["v", "small-v"])
-        let live = FeedFocus.apply(input, focus: .livePhotos, only: ["p1", "v", "s"])
+        #expect(focused(input, focus: .allVideos).candidates.map(\.id) == ["v", "small-v"])
+        let live = focused(input, focus: .livePhotos, only: ["p1", "v", "s"])
         #expect(live.candidates.map(\.id) == ["p1", "s"], "A video is never a Live Photo")
         #expect(live.duplicates.isEmpty && live.similar.isEmpty, "Single cards, not groups")
-        #expect(FeedFocus.apply(input, focus: .livePhotos).candidates.isEmpty, "No set, nothing to show")
+        #expect(focused(input, focus: .livePhotos).candidates.isEmpty, "No set, nothing to show")
     }
 
     @Test func savedForLaterKeepsTheSetAsSingleCards() {
-        let later = FeedFocus.apply(input, focus: .savedForLater, only: ["d2", "small-v"])
+        let later = focused(input, focus: .savedForLater, only: ["d2", "small-v"])
         #expect(later.candidates.map(\.id) == ["small-v", "d2"])
         #expect(later.duplicates.isEmpty && later.similar.isEmpty)
     }

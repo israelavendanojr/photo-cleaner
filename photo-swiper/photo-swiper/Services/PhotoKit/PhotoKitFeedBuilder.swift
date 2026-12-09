@@ -110,7 +110,7 @@ actor PhotoKitFeedBuilder: FeedBuilding {
         signposts.endInterval("grouping", grouping, "\(groups.duplicatePrintCount + groups.similarPrintCount) prints")
         let planning = signposts.beginInterval("plan")
         let focused = FeedFocus.apply(.init(candidates: pool.candidates, duplicates: groups.duplicates, similar: groups.similar),
-                                      focus: options.focus, only: pool.only)
+                                      focus: options.focus, only: pool.only, now: .now, calendar: .autoupdatingCurrent)
         let slots = planner.plan(focused.candidates, groups: focused.similar, duplicates: focused.duplicates,
                                  sort: options.sort, now: .now)
         signposts.endInterval("plan", planning)
