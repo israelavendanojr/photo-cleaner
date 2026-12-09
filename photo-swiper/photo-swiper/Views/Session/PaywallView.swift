@@ -1,7 +1,7 @@
 import SwiftUI
 
 /// The paywall, one screen wherever the unlock is offered: the swipe wall, after a free user's delete,
-/// Settings, and onboarding's last step. A small stack of photos, what unlocking adds, the plans, one brick
+/// Settings, and onboarding's offer. A small stack of photos, what unlocking adds, the plans, one brick
 /// button that names the chosen plan and its price, how that plan is billed, and Restore.
 ///
 /// In onboarding (`.onboarding`) it enters like the pages before it: no paper of its own, so the page

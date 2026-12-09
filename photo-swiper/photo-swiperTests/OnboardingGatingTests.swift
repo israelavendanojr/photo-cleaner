@@ -49,25 +49,30 @@ struct OnboardingGatingTests {
 
     /// Advances past every step after photo access, the way tapping on through them would.
     private func finishOnboarding(_ vm: FeedViewModel) async {
-        for _ in 0..<5 where vm.phase == .onboarding { await vm.advanceOnboarding() }
+        for _ in 0..<6 where vm.phase == .onboarding { await vm.advanceOnboarding() }
     }
 
-    /// On from photo access to "Your library", always the first step after it (JUN-159).
+    /// On from photo access to "Your library", through Favorites where they're asked about (JUN-188).
     private func toLibrary(_ vm: FeedViewModel) async {
         await vm.advanceOnboarding()
+        if vm.offersFavoritesStep {
+            #expect(vm.onboardingStep == .favorites)
+            await vm.advanceOnboarding()
+        }
         #expect(vm.onboardingStep == .library)
     }
 
-    /// On from "Your library" through practice (JUN-164), which reminders come before where they're
-    /// offered (JUN-188).
-    private func throughPractice(_ vm: FeedViewModel, reminders: Bool) async {
-        if reminders {
-            await vm.advanceOnboarding()
-            #expect(vm.onboardingStep == .notifications)
-        }
+    /// On from "Your library" through practice (JUN-164), to the offer where it's made, or the feed.
+    private func throughPractice(_ vm: FeedViewModel) async {
         await vm.advanceOnboarding()
         #expect(vm.onboardingStep == .practice)
         await vm.advanceOnboarding()
+    }
+
+    /// On from "Your library" to the offer.
+    private func toOffer(_ vm: FeedViewModel) async {
+        await throughPractice(vm)
+        #expect(vm.onboardingStep == .upsell)
     }
 
     @Test func aFreshInstallStopsAtOnboardingWithoutPrompting() async {
@@ -152,7 +157,7 @@ struct OnboardingGatingTests {
 
         await toLibrary(vm)
 
-        await throughPractice(vm, reminders: false)
+        await throughPractice(vm)
         #expect(vm.phase == .feed)
     }
 
@@ -191,7 +196,7 @@ struct OnboardingGatingTests {
 
     // MARK: Steps after photo access
 
-    @Test func grantedGoesThroughRemindersAndTheOfferToTheFeed() async {
+    @Test func grantedGoesThroughTheOfferAndRemindersToTheFeed() async {
         library.needsPrompt = true
         let vm = await launched(entitlements: TestEntitlements(isUnlocked: false), center: FakeNotificationCenter())
         #expect(vm.offersReminderStep && vm.offersUpsellStep)
@@ -202,11 +207,11 @@ struct OnboardingGatingTests {
         #expect(!vm.canUndo)
 
         await toLibrary(vm)
-
-        await throughPractice(vm, reminders: true)
-        #expect(vm.onboardingStep == .upsell)
+        await toOffer(vm)
         #expect(vm.phase == .onboarding)
 
+        await vm.advanceOnboarding()
+        #expect(vm.onboardingStep == .notifications, "Reminders come last, for a user carrying on free")
         await vm.advanceOnboarding()
         #expect(vm.phase == .feed)
         #expect(defaults.bool(forKey: DefaultsKey.hasOnboarded))
@@ -218,31 +223,66 @@ struct OnboardingGatingTests {
         let vm = await launched(entitlements: TestEntitlements(isUnlocked: false), center: FakeNotificationCenter())
         await vm.start()
         await toLibrary(vm)
-        await throughPractice(vm, reminders: true)
-        #expect(vm.onboardingStep == .upsell)
+        await toOffer(vm)
+        await vm.advanceOnboarding()
+        #expect(vm.onboardingStep == .notifications)
         await vm.advanceOnboarding()
         #expect(vm.phase == .feed)
         #expect(vm.access == .limited)
     }
 
-    @Test func remindersAlreadyDecidedSkipStraightToTheOffer() async {
+    // MARK: Favorites
+
+    @Test func noFavoritesSkipsTheFavoritesStep() async {
+        library.needsPrompt = true
+        let vm = await launched()
+        await vm.start()
+        #expect(!vm.offersFavoritesStep)
+        await vm.advanceOnboarding()
+        #expect(vm.onboardingStep == .library)
+        vm.goBackInOnboarding()
+        #expect(vm.onboardingStep == .intro, "Back from Your library is the primer")
+    }
+
+    @Test func favoritesComeStraightAfterAccessAndGoBackToThePrimer() async {
+        library.needsPrompt = true
+        library.favoritesCount = 214
+        let vm = await launched()
+        await vm.start()
+        #expect(vm.offersFavoritesStep)
+        #expect(vm.onboardingFavoriteCount == 214)
+        await vm.advanceOnboarding()
+        #expect(vm.onboardingStep == .favorites)
+        #expect(vm.canGoBackInOnboarding)
+        await vm.advanceOnboarding()
+        #expect(vm.onboardingStep == .library)
+
+        vm.goBackInOnboarding()
+        #expect(vm.onboardingStep == .favorites)
+        vm.goBackInOnboarding()
+        #expect(vm.onboardingStep == .intro, "Back from Favorites is the primer, shown granted")
+        #expect(!vm.canGoBackInOnboarding)
+    }
+
+    // MARK: The offer and reminders
+
+    @Test func remindersAlreadyDecidedEndOnTheOffer() async {
         library.needsPrompt = true
         let center = FakeNotificationCenter()
         center.undetermined = false
         let vm = await launched(entitlements: TestEntitlements(isUnlocked: false), center: center)
         #expect(!vm.offersReminderStep && vm.offersUpsellStep)
         await vm.start()
-
         await toLibrary(vm)
-
-        await throughPractice(vm, reminders: false)
-        #expect(vm.onboardingStep == .upsell)
+        await toOffer(vm)
+        await vm.advanceOnboarding()
+        #expect(vm.phase == .feed)
         #expect(center.authorizationRequests == 0)
     }
 
-    /// Whether reminders apply is settled at launch and checked again on leaving "Your library", so a
-    /// change in between still shows them (JUN-188).
-    @Test func remindersAreCheckedAgainOnLeavingYourLibrary() async {
+    /// Whether reminders apply is settled at launch and checked again on leaving practice, so a change in
+    /// between still shows them (JUN-188).
+    @Test func remindersAreCheckedAgainOnLeavingPractice() async {
         library.needsPrompt = true
         let center = FakeNotificationCenter()
         center.undetermined = false
@@ -250,76 +290,76 @@ struct OnboardingGatingTests {
         #expect(!vm.offersReminderStep)
         await vm.start()
         await toLibrary(vm)
+        await vm.advanceOnboarding()
+        #expect(vm.onboardingStep == .practice)
 
         center.undetermined = true
         await vm.advanceOnboarding()
-        #expect(vm.onboardingStep == .notifications)
         #expect(vm.offersReminderStep)
+        await vm.advanceOnboarding()
+        #expect(vm.onboardingStep == .notifications)
     }
 
-    @Test func noNotifierSkipsTheRemindersStep() async {
+    @Test func noNotifierEndsOnTheOffer() async {
         library.needsPrompt = true
         let vm = await launched(entitlements: TestEntitlements(isUnlocked: false))
         await vm.start()
-
         await toLibrary(vm)
-
-        await throughPractice(vm, reminders: false)
-        #expect(vm.onboardingStep == .upsell)
-    }
-
-    @Test func alreadyUnlockedSkipsTheOffer() async {
-        library.needsPrompt = true
-        let vm = await launched(entitlements: TestEntitlements(isUnlocked: true), center: FakeNotificationCenter())
-        #expect(vm.offersReminderStep && !vm.offersUpsellStep)
-        await vm.start()
-
-        await toLibrary(vm)
-
-        await throughPractice(vm, reminders: true)
+        await toOffer(vm)
+        #expect(!vm.offersReminderStep)
+        await vm.advanceOnboarding()
         #expect(vm.phase == .feed)
     }
 
-    @Test func nothingLeftToOfferFinishesStraightAfterAccess() async {
+    /// An unlocked user has no refill to be reminded of, so there's no offer and no reminders.
+    @Test func alreadyUnlockedSkipsTheOfferAndReminders() async {
+        library.needsPrompt = true
+        let vm = await launched(entitlements: TestEntitlements(isUnlocked: true), center: FakeNotificationCenter())
+        #expect(!vm.offersReminderStep && !vm.offersUpsellStep)
+        await vm.start()
+        await toLibrary(vm)
+        await throughPractice(vm)
+        #expect(vm.phase == .feed)
+    }
+
+    @Test func nothingLeftToOfferFinishesStraightAfterPractice() async {
         library.needsPrompt = true
         let vm = await launched(entitlements: TestEntitlements(isUnlocked: true))
         await vm.start()
-
         await toLibrary(vm)
-
-        await throughPractice(vm, reminders: false)
+        await throughPractice(vm)
         #expect(vm.phase == .feed)
     }
 
-    @Test func aRestoreDuringRemindersSkipsTheOffer() async {
+    @Test func aRestoreDuringPracticeSkipsTheOfferAndReminders() async {
         library.needsPrompt = true
         let entitlements = TestEntitlements(isUnlocked: false)
         let vm = await launched(entitlements: entitlements, center: FakeNotificationCenter())
         await vm.start()
         await toLibrary(vm)
         await vm.advanceOnboarding()
-        #expect(vm.onboardingStep == .notifications)
+        #expect(vm.onboardingStep == .practice)
 
         entitlements.isUnlocked = true
-        await vm.advanceOnboarding()
-        #expect(vm.onboardingStep == .practice)
         await vm.advanceOnboarding()
         #expect(vm.phase == .feed)
     }
 
-    @Test func buyingFromTheOfferOpensTheFeed() async {
+    @Test func buyingFromTheOfferOpensTheFeedWithoutReminders() async {
         library.needsPrompt = true
-        let vm = await launched(entitlements: TestEntitlements(isUnlocked: false))
+        let center = FakeNotificationCenter()
+        let vm = await launched(entitlements: TestEntitlements(isUnlocked: false), center: center)
         await vm.start()
         await toLibrary(vm)
-        await throughPractice(vm, reminders: false)
-        #expect(vm.onboardingStep == .upsell)
+        await toOffer(vm)
+        #expect(vm.offersReminderStep)
 
         #expect(await vm.purchaseUnlock())
         // The offer moves on by itself once unlocked.
         await vm.advanceOnboarding()
         #expect(vm.phase == .feed)
         #expect(vm.isUnlocked)
+        #expect(center.authorizationRequests == 0)
     }
 
     @Test func turningOnRemindersDuringOnboardingShowsOnTheWall() async {
@@ -328,13 +368,14 @@ struct OnboardingGatingTests {
         let vm = await launched(entitlements: TestEntitlements(isUnlocked: false), center: center)
         await vm.start()
         await toLibrary(vm)
+        await toOffer(vm)
         await vm.advanceOnboarding()
         #expect(vm.onboardingStep == .notifications)
 
         await vm.remindWhenSwipesAreBack()
         await vm.advanceOnboarding()
 
-        #expect(vm.onboardingStep == .practice)
+        #expect(vm.phase == .feed)
         #expect(center.authorizationRequests == 1)
         #expect(vm.isRemindersOptedIn, "The wall says reminders are on instead of offering them")
         #expect(!vm.areRemindersDenied)
@@ -347,13 +388,14 @@ struct OnboardingGatingTests {
         let vm = await launched(entitlements: TestEntitlements(isUnlocked: false), center: center)
         await vm.start()
         await toLibrary(vm)
+        await toOffer(vm)
         await vm.advanceOnboarding()
         #expect(vm.onboardingStep == .notifications)
 
         await vm.remindWhenSwipesAreBack()
         await vm.advanceOnboarding()
 
-        #expect(vm.onboardingStep == .practice)
+        #expect(vm.phase == .feed)
         #expect(vm.areRemindersDenied)
     }
 
@@ -367,8 +409,7 @@ struct OnboardingGatingTests {
         while !builder.isWaiting { await Task.yield() }
 
         await toLibrary(vm)
-
-        await throughPractice(vm, reminders: false)
+        await throughPractice(vm)
         #expect(vm.phase == .onboarding)
         #expect(vm.isLeavingOnboarding)
 
@@ -383,8 +424,7 @@ struct OnboardingGatingTests {
         let vm = await launched(entitlements: TestEntitlements(isUnlocked: false), center: FakeNotificationCenter())
         await vm.start()
         await toLibrary(vm)
-        await vm.advanceOnboarding()
-        #expect(vm.onboardingStep == .notifications)
+        await toOffer(vm)
 
         library.needsPrompt = false
         let relaunched = await launched(entitlements: TestEntitlements(isUnlocked: false), center: FakeNotificationCenter())
@@ -404,9 +444,11 @@ struct OnboardingGatingTests {
         #expect(replay.phase == .onboarding)
         #expect(replay.offersReminderStep && replay.offersUpsellStep)
         await replay.start()
+        #expect(replay.offersFavoritesStep, "Even with no Favorites")
         await toLibrary(replay)
-        await throughPractice(replay, reminders: true)
-        #expect(replay.onboardingStep == .upsell)
+        await toOffer(replay)
+        await replay.advanceOnboarding()
+        #expect(replay.onboardingStep == .notifications, "Even unlocked")
         await replay.advanceOnboarding()
         #expect(replay.phase == .feed)
 
@@ -418,40 +460,38 @@ struct OnboardingGatingTests {
 
     @Test func goingBackRetracesTheStepsAndForwardReachesThemAgain() async {
         library.needsPrompt = true
+        library.favoritesCount = 3
         let vm = await launched(entitlements: TestEntitlements(isUnlocked: false), center: FakeNotificationCenter())
         await vm.start()
         #expect(!vm.canGoBackInOnboarding, "The questions, the primer and Welcome go back in the view")
         await toLibrary(vm)
-        await throughPractice(vm, reminders: true)
-        #expect(vm.onboardingStep == .upsell)
-
-        vm.goBackInOnboarding()
-        #expect(vm.onboardingStep == .practice)
-        vm.goBackInOnboarding()
+        await toOffer(vm)
+        await vm.advanceOnboarding()
         #expect(vm.onboardingStep == .notifications)
-        vm.goBackInOnboarding()
-        #expect(vm.onboardingStep == .library)
-        vm.goBackInOnboarding()
-        #expect(vm.onboardingStep == .intro)
+
+        var back: [OnboardingStep] = []
+        for _ in 0..<5 {
+            vm.goBackInOnboarding()
+            back.append(vm.onboardingStep)
+        }
+        #expect(back == [.upsell, .practice, .library, .favorites, .intro])
         #expect(vm.phase == .onboarding, "The feed stays held while the user looks back")
-        #expect(vm.offersReminderStep && vm.offersUpsellStep)
 
         await toLibrary(vm)
-
-        await throughPractice(vm, reminders: true)
-        #expect(vm.onboardingStep == .upsell)
+        await toOffer(vm)
+        await vm.advanceOnboarding()
+        #expect(vm.onboardingStep == .notifications)
         await vm.advanceOnboarding()
         #expect(vm.phase == .feed)
         #expect(defaults.bool(forKey: DefaultsKey.hasOnboarded))
     }
 
-    @Test func withoutRemindersPracticeGoesBackToYourLibrary() async {
+    @Test func withoutFavoritesOrRemindersTheOfferGoesBackToThePrimer() async {
         library.needsPrompt = true
         let vm = await launched(entitlements: TestEntitlements(isUnlocked: false))
         await vm.start()
         await toLibrary(vm)
-        await throughPractice(vm, reminders: false)
-        #expect(vm.onboardingStep == .upsell)
+        await toOffer(vm)
 
         vm.goBackInOnboarding()
         #expect(vm.onboardingStep == .practice)
@@ -467,17 +507,18 @@ struct OnboardingGatingTests {
         let vm = await launched(entitlements: TestEntitlements(isUnlocked: false), center: center)
         await vm.start()
         await toLibrary(vm)
+        await toOffer(vm)
         await vm.advanceOnboarding()
         await vm.remindWhenSwipesAreBack()
-        await vm.advanceOnboarding()
-        #expect(vm.onboardingStep == .practice)
+        #expect(vm.onboardingStep == .notifications)
         #expect(!center.undetermined, "iOS has answered, so the step wouldn't be offered fresh")
 
-        for _ in 0..<3 {
+        for _ in 0..<4 {
             vm.goBackInOnboarding()
         }
         #expect(vm.onboardingStep == .intro)
         await toLibrary(vm)
+        await toOffer(vm)
         await vm.advanceOnboarding()
         #expect(vm.onboardingStep == .notifications, "The page dots don't change on the way back through")
         #expect(vm.isRemindersOptedIn)
@@ -494,8 +535,7 @@ struct OnboardingGatingTests {
         let allow = Task { await vm.start() }
         while !builder.isWaiting { await Task.yield() }
         await toLibrary(vm)
-        await throughPractice(vm, reminders: false)
-        #expect(vm.onboardingStep == .upsell)
+        await toOffer(vm)
         #expect(vm.canGoBackInOnboarding)
 
         await vm.advanceOnboarding()
@@ -507,5 +547,124 @@ struct OnboardingGatingTests {
         builder.release()
         await allow.value
         #expect(vm.phase == .feed)
+    }
+
+    // MARK: The first page follows the Favorites answer
+
+    /// A view model on the gated builder, with Favorites to ask about, granted and on the Favorites step.
+    private func atFavorites(builder: GatedBuilder) async -> FeedViewModel {
+        library.needsPrompt = true
+        library.favoritesCount = 12
+        let vm = FeedViewModel(library: library, builder: builder, entitlements: TestEntitlements(), defaults: defaults)
+        await vm.start()
+        await vm.start()
+        await vm.advanceOnboarding()
+        #expect(vm.onboardingStep == .favorites)
+        #expect(builder.requests.map(\.skipFavorites) == [true], "Dealt as access was granted")
+        return vm
+    }
+
+    @Test func aChangedAnswerDealsTheFirstPageAgain() async {
+        let builder = GatedBuilder()
+        let vm = await atFavorites(builder: builder)
+        let number = vm.session?.number
+        vm.setSkipFavorites(false)
+        await vm.advanceOnboarding()
+        #expect(vm.onboardingStep == .library, "Continue doesn't wait for it")
+        await vm.waitForFirstPageRebuild()
+
+        #expect(builder.requests.map(\.skipFavorites) == [true, false])
+        #expect(builder.requests.last?.placeBudget == .zero, "Still the first page, without place names")
+        #expect(vm.session?.number == number)
+        #expect(vm.phase == .onboarding, "Still held until the last step")
+        await finishOnboarding(vm)
+        #expect(vm.phase == .feed)
+        #expect(vm.index == 0)
+    }
+
+    @Test func anUnchangedAnswerKeepsTheFirstPage() async {
+        let builder = GatedBuilder()
+        let vm = await atFavorites(builder: builder)
+        let cards = vm.cards.map(\.id)
+        await vm.advanceOnboarding()
+        await vm.waitForFirstPageRebuild()
+        #expect(builder.requests.count == 1)
+        await finishOnboarding(vm)
+        #expect(vm.cards.map(\.id).prefix(cards.count) == cards[...])
+    }
+
+    @Test func onlyTheAnswerOnLeavingCounts() async {
+        let builder = GatedBuilder()
+        let vm = await atFavorites(builder: builder)
+        vm.setSkipFavorites(false)
+        vm.setSkipFavorites(true)
+        await vm.advanceOnboarding()
+        await vm.waitForFirstPageRebuild()
+        #expect(builder.requests.count == 1)
+    }
+
+    @Test func anAnswerGivenWhileTheFirstPageIsDealtStillApplies() async {
+        library.needsPrompt = true
+        library.favoritesCount = 12
+        let builder = GatedBuilder()
+        builder.isGated = true
+        let vm = FeedViewModel(library: library, builder: builder, entitlements: TestEntitlements(), defaults: defaults)
+        await vm.start()
+        let allow = Task { await vm.start() }
+        while !builder.isWaiting { await Task.yield() }
+        await vm.advanceOnboarding()
+        #expect(vm.onboardingStep == .favorites)
+        vm.setSkipFavorites(false)
+        await vm.advanceOnboarding()
+
+        builder.release()
+        await allow.value
+        await vm.waitForFirstPageRebuild()
+        #expect(builder.requests.map(\.skipFavorites) == [true, false])
+    }
+
+    @Test func finishingWhileTheFirstPageIsDealtAgainWaitsForIt() async {
+        let builder = GatedBuilder()
+        let vm = await atFavorites(builder: builder)
+        vm.setSkipFavorites(false)
+        builder.isGated = true
+        await vm.advanceOnboarding()
+        while !builder.isWaiting { await Task.yield() }
+
+        await throughPractice(vm)
+        #expect(vm.phase == .onboarding, "Never the feed on the old page")
+        #expect(vm.isLeavingOnboarding)
+
+        builder.release()
+        await vm.waitForFirstPageRebuild()
+        #expect(vm.phase == .feed)
+        #expect(!vm.isLeavingOnboarding)
+        #expect(builder.requests.map(\.skipFavorites) == [true, false])
+    }
+
+    /// A debug replay over a saved deck brings that deck back; the answer applies from its next page.
+    @Test func aRestoredDeckIsNotDealtAgain() async {
+        let store = InMemoryProgressStore()
+        library.needsPrompt = false
+        library.favoritesCount = 12
+        let first = FeedViewModel(library: library, builder: MockFeedBuilder(), store: store,
+                                  entitlements: TestEntitlements(), defaults: defaults)
+        await first.start()
+        #expect(first.phase == .feed)
+        let saved = first.cards.map(\.id)
+        first.admin.debugResetOnboarding()
+
+        let builder = GatedBuilder()
+        let replay = FeedViewModel(library: library, builder: builder, store: store,
+                                   entitlements: TestEntitlements(), defaults: defaults)
+        await replay.start()
+        await replay.start()
+        await replay.advanceOnboarding()
+        #expect(replay.onboardingStep == .favorites)
+        replay.setSkipFavorites(false)
+        await replay.advanceOnboarding()
+        await replay.waitForFirstPageRebuild()
+        #expect(!builder.requests.contains { $0.placeBudget == .zero }, "No first page was dealt")
+        #expect(replay.cards.map(\.id).prefix(saved.count) == saved[...])
     }
 }

@@ -170,6 +170,39 @@ struct OnboardingFavoritesTests {
         await vm.start()
         #expect(vm.onboardingPhotos == stock)
     }
+
+    // MARK: The Favorites step (JUN-188)
+
+    @Test func theCountLineSaysHowManyFavorites() {
+        #expect(OnboardingCopy.favoritesCount(1) == "You have 1 Favorite")
+        #expect(OnboardingCopy.favoritesCount(214) == "You have 214 Favorites")
+        #expect(OnboardingCopy.favoritesCount(1_250) == "You have \(Format.count(1_250)) Favorites")
+    }
+
+    @Test func theCountIsReadAsAccessIsGranted() async {
+        let library = FakeLibrary()
+        library.needsPrompt = true
+        library.favoritesCount = 214
+        let vm = FeedViewModel(library: library, builder: MockFeedBuilder(), entitlements: TestEntitlements(),
+                               defaults: freshDefaults())
+        await vm.start()
+        #expect(vm.onboardingFavoriteCount == 0, "Nothing is read before access")
+        await vm.start()
+        #expect(vm.onboardingFavoriteCount == 214)
+        #expect(vm.offersFavoritesStep)
+    }
+
+    @Test func theToggleWritesSettingsSkipFavorites() async {
+        let store = InMemoryProgressStore()
+        let vm = FeedViewModel(library: FakeLibrary(), builder: MockFeedBuilder(), store: store,
+                               entitlements: TestEntitlements(), defaults: freshDefaults())
+        #expect(vm.skipFavorites && store.skipFavorites, "On to start")
+        vm.setSkipFavorites(false)
+        #expect(!vm.skipFavorites)
+        #expect(!store.skipFavorites)
+        vm.setSkipFavorites(true)
+        #expect(store.skipFavorites)
+    }
 }
 
 /// A deterministic generator, so sampling tests don't depend on chance.

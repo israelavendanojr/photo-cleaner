@@ -61,6 +61,12 @@ final class PhotoKitLibrary: NSObject, PhotoLibraryProviding, @unchecked Sendabl
         return OnboardingPhotos.pick(favorites: picked, others: recent, count: count, using: &generator)
     }
 
+    /// Counts the fetch without reading a single asset.
+    func favoriteCount() async -> Int {
+        guard currentAccess() != .denied else { return 0 }
+        return PHAsset.fetchAssets(with: Self.onboardingOptions(favorite: true)).count
+    }
+
     /// How many recent photos onboarding picks from when there aren't enough Favorites: recent enough to
     /// be recognised, enough that two launches rarely show the same ones.
     private static let onboardingRecentPool = 100

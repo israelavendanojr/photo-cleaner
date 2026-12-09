@@ -32,6 +32,11 @@ protocol PhotoLibraryProviding: Sendable {
     /// only ever displayed, on the device.
     func onboardingPhotos(upTo count: Int) async -> [ImageReference]
 
+    /// How many Favorites the app can see (under limited access, only those the user selected), photos and
+    /// videos alike. Onboarding asks about Favorites only when there are some, and says how many. Read-only:
+    /// a count, never stored or sent.
+    func favoriteCount() async -> Int
+
     /// Under limited access, lets the user add photos to what the app can see.
     @MainActor func presentLimitedPicker() async
 }
