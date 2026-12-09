@@ -11,7 +11,8 @@ final class OnboardingFlow {
     /// Photo access was granted from onboarding. The primer can't be left backward from here.
     private(set) var isOnboardingAccessGranted = false
     private(set) var onboardingStep = OnboardingStep.intro
-    /// Onboarding will offer reminders after photo access. Re-checked when it gets there.
+    /// Onboarding will offer reminders after "Your library". Settled at launch, and re-checked when
+    /// "Your library" is left.
     private(set) var offersReminderStep = false
     /// Onboarding stays up after access is granted until its last step, while the deck is dealt underneath.
     private(set) var holdsOnboarding = false
@@ -99,7 +100,7 @@ final class OnboardingFlow {
         isReplayingOnboarding = defaults.bool(forKey: DefaultsKey.debugShowOnboarding)
     }
 
-    /// Works out whether reminders will be offered after photo access.
+    /// Works out whether reminders will be offered after "Your library".
     func settleReminderOffer() async {
         offersReminderStep = await reminderStepApplies()
     }
@@ -118,42 +119,41 @@ final class OnboardingFlow {
     }
 
     /// Moves onboarding past photo access to the next step that applies. True when none is left and it should finish.
-    /// "Your library" and then practice always come first; the rest are checked as they're reached, so e.g. a
-    /// restore that lands meanwhile skips the offer.
+    /// "Your library" always comes first, then reminders where they apply, then practice, then the offer where
+    /// it applies. The optional steps are checked as they're reached, so e.g. a restore that lands meanwhile
+    /// skips the offer.
     func advance(isUnlocked: () -> Bool) async -> Bool {
-        if onboardingStep == .intro {
+        switch onboardingStep {
+        case .intro:
             onboardingStep = .library
             return false
-        }
-        if onboardingStep == .library {
-            onboardingStep = .practice
-            return false
-        }
-        if onboardingStep == .practice {
+        case .library:
             // Once offered it stays, so coming back through after answering iOS still shows it.
             if !offersReminderStep { offersReminderStep = await reminderStepApplies() }
-            if offersReminderStep {
-                onboardingStep = .notifications
-                return false
-            }
-        }
-        if onboardingStep != .upsell, offersUpsellStep(isUnlocked: isUnlocked()) {
+            onboardingStep = offersReminderStep ? .notifications : .practice
+            return false
+        case .notifications:
+            onboardingStep = .practice
+            return false
+        case .practice:
+            guard offersUpsellStep(isUnlocked: isUnlocked()) else { return true }
             onboardingStep = .upsell
             return false
+        case .upsell:
+            return true
         }
-        return true
     }
 
     /// There's a step after photo access to go back from. `FeedViewModel` adds the phase and purchase checks.
     var canGoBack: Bool { holdsOnboarding && onboardingStep != .intro }
 
-    /// Back one step after photo access: the offer to reminders where they were shown, otherwise to
-    /// practice; reminders to practice, practice to "Your library", and "Your library" to the primer.
+    /// Back one step after photo access: the offer to practice; practice to reminders where they were shown,
+    /// otherwise to "Your library"; reminders to "Your library", and "Your library" to the primer.
     func goBack() {
         switch onboardingStep {
-        case .upsell: onboardingStep = offersReminderStep ? .notifications : .practice
-        case .notifications: onboardingStep = .practice
-        case .practice: onboardingStep = .library
+        case .upsell: onboardingStep = .practice
+        case .practice: onboardingStep = offersReminderStep ? .notifications : .library
+        case .notifications: onboardingStep = .library
         case .library, .intro: onboardingStep = .intro
         }
     }
