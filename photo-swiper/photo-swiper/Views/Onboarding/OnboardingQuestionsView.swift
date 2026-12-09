@@ -126,6 +126,58 @@ struct ReasonQuestionView: View {
     }
 }
 
+/// Onboarding's third question, "Leave your Favorites out?" (JUN-188): one toggle, on to start, for the same
+/// setting as Settings' "Skip favorites". It's saved as it's flipped, so Continue only moves on. It comes
+/// before photo access, so the first deck, dealt once access is granted, follows it; flipped after coming back,
+/// it applies from the next page built, as in Settings.
+struct FavoritesQuestionView: View {
+    @Environment(FeedViewModel.self) private var vm
+    let onContinue: () -> Void
+
+    private var shape: RoundedRectangle {
+        RoundedRectangle(cornerRadius: DS.Radius.tile, style: .continuous)
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            QuestionTitle(text: OnboardingCopy.favoritesQuestion, hint: nil)
+                .onboardingEntrance(order: 0)
+            VStack(alignment: .leading, spacing: DS.Spacing.s) {
+                Toggle(OnboardingCopy.favoritesToggle, isOn: skipFavorites)
+                    .font(.body)
+                    .foregroundStyle(DS.Palette.ink)
+                    .tint(DS.Palette.ink)
+                    .padding(.horizontal, DS.Spacing.m)
+                    .padding(.vertical, DS.Spacing.s)
+                    .frame(maxWidth: .infinity, minHeight: DS.Tap.minimum, alignment: .leading)
+                    .background { shape.fill(DS.Palette.card).softShadow() }
+                    .overlay { shape.strokeBorder(DS.Palette.outline, lineWidth: DS.Control.ring) }
+                    .accessibilityIdentifier("onboarding.favorites.skip")
+                Text(OnboardingCopy.favoritesCaption)
+                    .font(.footnote)
+                    .foregroundStyle(DS.Palette.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .padding(.top, DS.Spacing.l)
+            .onboardingEntrance(order: 1)
+        }
+        .onboardingLayout(footerOrder: 2) {
+            Button("Continue") {
+                Haptics.advance()
+                onContinue()
+            }
+            .buttonStyle(.pill(.ink))
+            .accessibilityIdentifier("onboarding.favorites.continue")
+        }
+    }
+
+    /// Reads the setting and flips it through the view model's intent. No haptic of our own: the switch
+    /// plays the system's, as Settings' does.
+    private var skipFavorites: Binding<Bool> {
+        Binding(get: { vm.skipFavorites }, set: { vm.setSkipFavorites($0) })
+    }
+}
+
 /// A question's title, in onboarding's page serif, and an optional line under it.
 private struct QuestionTitle: View {
     let text: String
@@ -269,6 +321,19 @@ private struct FindingRow: View {
 
 #Preview("Reason, XXL") {
     ReasonQuestionView(onContinue: {})
+        .paperBackground()
+        .environment(FeedViewModel.mock(startingAt: .onboarding))
+        .dynamicTypeSize(.xxLarge)
+}
+
+#Preview("Favorites") {
+    FavoritesQuestionView(onContinue: {})
+        .paperBackground()
+        .environment(FeedViewModel.mock(startingAt: .onboarding))
+}
+
+#Preview("Favorites, XXL") {
+    FavoritesQuestionView(onContinue: {})
         .paperBackground()
         .environment(FeedViewModel.mock(startingAt: .onboarding))
         .dynamicTypeSize(.xxLarge)

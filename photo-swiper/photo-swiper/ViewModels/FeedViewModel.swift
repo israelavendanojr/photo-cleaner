@@ -717,8 +717,14 @@ final class FeedViewModel {
         onboarding.answerReason(answer, detail: detail)
     }
 
-    /// Back one step after photo access: the offer to reminders where they were shown, otherwise to
-    /// practice; reminders to practice, practice to "Your library", and from there to the primer.
+    /// Skips Favorites or lets them in, from onboarding's Favorites question: the same setting as Settings'
+    /// toggle, saved as it's set. It applies to the next page built.
+    func setSkipFavorites(_ skip: Bool) {
+        skipFavorites = skip
+    }
+
+    /// Back one step after photo access: the offer to practice; practice to reminders where they were shown,
+    /// otherwise to "Your library"; reminders to "Your library", and from there to the primer.
     func goBackInOnboarding() {
         guard canGoBackInOnboarding else { return }
         onboarding.goBack()

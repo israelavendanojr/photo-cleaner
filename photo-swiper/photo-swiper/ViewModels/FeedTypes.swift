@@ -24,8 +24,9 @@ enum PaywallStatus: Equatable {
     case restored, nothingToRestore, restoreFailed
 }
 
-/// Where onboarding is. `intro` is Welcome, the two questions and the photo access primer, which the view
-/// steps between; the rest follow once access is granted, each only when it applies.
+/// Where onboarding is. `intro` is Welcome, the three questions and the photo access primer, which the view
+/// steps between; the rest follow once access is granted, in this order, each only when it applies:
+/// "Your library", reminders, practice, the offer.
 enum OnboardingStep: Equatable {
     case intro
     /// "Your library": what the scan is finding, live. Always shown after access.

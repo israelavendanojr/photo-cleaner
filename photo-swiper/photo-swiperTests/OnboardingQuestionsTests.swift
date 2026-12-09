@@ -2,8 +2,9 @@ import Foundation
 import Testing
 @testable import photo_swiper
 
-/// Onboarding's two questions (JUN-159): what's taking up space, and what brings the user here. The answers
-/// stay on the phone and only change onboarding's own words; they never change the deck.
+/// Onboarding's questions: what's taking up space and what brings the user here (JUN-159), whose answers stay
+/// on the phone and only change onboarding's own words, never the deck; and whether to leave Favorites out
+/// (JUN-188), which is Settings' own setting.
 @MainActor
 struct OnboardingQuestionsTests {
     private let defaults = freshDefaults()
@@ -118,6 +119,28 @@ struct OnboardingQuestionsTests {
         vm.toggleSpaceAnswer(.screenshots)
         vm.answerReason(.iPhoneStorage)
         #expect(vm.feedFocus == focus)
+    }
+
+    // MARK: Leave your Favorites out? (JUN-188)
+
+    @Test func favoritesAreSkippedUntilTheUserSaysOtherwise() {
+        let store = InMemoryProgressStore()
+        let vm = FeedViewModel(library: FakeLibrary(), builder: MockFeedBuilder(), store: store,
+                               entitlements: TestEntitlements(isUnlocked: false), defaults: defaults)
+        #expect(vm.skipFavorites, "The toggle starts on")
+        #expect(store.skipFavorites)
+    }
+
+    @Test func theFavoritesAnswerIsSettingsOwnSettingAndIsSaved() {
+        let store = InMemoryProgressStore()
+        let vm = FeedViewModel(library: FakeLibrary(), builder: MockFeedBuilder(), store: store,
+                               entitlements: TestEntitlements(isUnlocked: false), defaults: defaults)
+        vm.setSkipFavorites(false)
+        #expect(!vm.skipFavorites)
+        #expect(!store.skipFavorites, "Saved to the store as it's set, as Settings' toggle is")
+        vm.setSkipFavorites(true)
+        #expect(vm.skipFavorites)
+        #expect(store.skipFavorites)
     }
 
     // MARK: Words built from the answers
