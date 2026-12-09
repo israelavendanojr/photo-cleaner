@@ -333,16 +333,21 @@ private struct FindingRow: View {
 }
 
 #Preview("Favorites") {
+    let vm = FeedViewModel.mock(startingAt: .onboarding)
     FavoritesQuestionView(onContinue: {})
         .paperBackground()
-        .environment(FeedViewModel.mock(startingAt: .onboarding))
+        .environment(vm)
+        // Into onboarding, then access, so the mock's Favorites are counted.
+        .task { await vm.start(); await vm.start() }
 }
 
 #Preview("Favorites, XXL") {
+    let vm = FeedViewModel.mock(startingAt: .onboarding)
     FavoritesQuestionView(onContinue: {})
         .paperBackground()
-        .environment(FeedViewModel.mock(startingAt: .onboarding))
+        .environment(vm)
         .dynamicTypeSize(.xxLarge)
+        .task { await vm.start(); await vm.start() }
 }
 
 #Preview("Your library") {

@@ -89,7 +89,8 @@ struct OnboardingView: View {
     /// offer where it applies, then reminders where they apply.
     private var pages: [Page] {
         var pages: [Page] = [.welcome, .reasonQuestion, .spaceQuestion, .access]
-        if vm.offersFavoritesStep { pages.append(.favorites) }
+        // Counted until access says there are none, so the bar rarely shortens and never grows.
+        if vm.offersFavoritesStep || !vm.isOnboardingAccessGranted { pages.append(.favorites) }
         pages += [.library, .practice]
         if vm.offersUpsellStep { pages.append(.upsell) }
         if vm.offersReminderStep { pages.append(.notifications) }
