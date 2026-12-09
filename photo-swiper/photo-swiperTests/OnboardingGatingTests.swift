@@ -642,6 +642,58 @@ struct OnboardingGatingTests {
         #expect(builder.requests.map(\.skipFavorites) == [true, false])
     }
 
+    /// Onboarding finishes while the first page is still being dealt, after Favorites was left the other way:
+    /// the feed opens on a page dealt with the answer, never the old one.
+    @Test func finishingBeforeTheFirstPageIsDealtStillFollowsTheAnswer() async {
+        library.needsPrompt = true
+        library.favoritesCount = 12
+        let builder = GatedBuilder()
+        builder.isGated = true
+        let vm = FeedViewModel(library: library, builder: builder, entitlements: TestEntitlements(), defaults: defaults)
+        await vm.start()
+        let allow = Task { await vm.start() }
+        while !builder.isWaiting { await Task.yield() }
+        await vm.advanceOnboarding()
+        vm.setSkipFavorites(false)
+        await vm.advanceOnboarding()
+        await throughPractice(vm)
+        #expect(vm.isLeavingOnboarding)
+
+        builder.release()
+        await allow.value
+        await vm.waitForFirstPageRebuild()
+        #expect(vm.phase == .feed)
+        #expect(builder.requests.map(\.skipFavorites) == [true, false])
+    }
+
+    /// Back to Favorites and out again with the first answer while a rebuild is under way: the newer rebuild
+    /// lands, and the older one, finishing after it, is dropped.
+    @Test func aRebuildOvertakenByAnotherAnswerIsDropped() async {
+        let builder = GatedBuilder()
+        let vm = await atFavorites(builder: builder)
+        vm.setSkipFavorites(false)
+        builder.isGated = true
+        await vm.advanceOnboarding()
+        while !builder.isWaiting { await Task.yield() }
+
+        // The older rebuild stays held at the gate while the newer one runs straight through.
+        builder.isGated = false
+        vm.goBackInOnboarding()
+        #expect(vm.onboardingStep == .favorites)
+        vm.setSkipFavorites(true)
+        await vm.advanceOnboarding()
+        await vm.waitForFirstPageRebuild()
+        #expect(builder.requests.map(\.skipFavorites) == [true, false, true])
+        let landed = vm.cards.map(\.id)
+
+        builder.release()
+        for _ in 0..<50 { await Task.yield() }
+        #expect(vm.cards.map(\.id) == landed, "The older rebuild doesn't replace the newer one")
+        #expect(vm.phase == .onboarding, "Still held")
+        await finishOnboarding(vm)
+        #expect(vm.phase == .feed)
+    }
+
     /// A debug replay over a saved deck brings that deck back; the answer applies from its next page.
     @Test func aRestoredDeckIsNotDealtAgain() async {
         let store = InMemoryProgressStore()

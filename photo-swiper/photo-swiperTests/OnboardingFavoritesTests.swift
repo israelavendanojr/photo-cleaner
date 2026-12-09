@@ -162,6 +162,31 @@ struct OnboardingFavoritesTests {
         #expect(vm.session?.number == 1)
     }
 
+    /// While Favorites are counted, Allow is still "requesting" too, so a second tap can't start again.
+    @Test func aSecondTapWhileFavoritesAreCountedDoesNothing() async {
+        let library = FakeLibrary()
+        library.needsPrompt = true
+        library.favoritesCount = 3
+        let gate = AsyncStream.makeStream(of: Void.self)
+        var counting = false
+        library.whileCounting = {
+            counting = true
+            for await _ in gate.stream { break }
+        }
+        let vm = FeedViewModel(library: library, builder: MockFeedBuilder(), entitlements: TestEntitlements(),
+                               defaults: freshDefaults())
+        await vm.start()
+        let first = Task { await vm.start() }
+        while !counting { await Task.yield() }
+        #expect(vm.isRequestingAccess)
+        await vm.start()
+        gate.continuation.yield()
+        await first.value
+        #expect(library.requestCount == 1)
+        #expect(vm.session?.number == 1)
+        #expect(vm.onboardingFavoriteCount == 3)
+    }
+
     @Test func favoritesOffInDeveloperModeKeepsStockAfterAccess() async {
         let defaults = freshDefaults()
         let settings = OnboardingPhotoSettings(defaults: defaults, devMode: DevMode(environment: .debug, defaults: defaults))

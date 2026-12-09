@@ -598,12 +598,13 @@ final class FeedViewModel {
             phase = .noAccess
             return false
         }
-        // Still "requesting" while the Favorites load, so a second tap on Allow can't start again.
+        // Still "requesting" while the Favorites load and are counted, so a second tap on Allow can't start again.
+        let favoriteCount = fromOnboarding ? await library.favoriteCount() : 0
         if fromOnboarding { await loadOnboardingUserPhotos() }
         isRequestingAccess = false
         if fromOnboarding {
             isPreparingFirstSession = true
-            onboarding.accessGranted(favoriteCount: await library.favoriteCount())
+            onboarding.accessGranted(favoriteCount: favoriteCount)
         } else {
             phase = .loading
         }
@@ -628,11 +629,17 @@ final class FeedViewModel {
         await reopenWronglyGone()
         // The saved deck always comes back, on the exact card. With nothing saved, or nothing in it, a fresh one is dealt.
         let saved = store.loadSession().flatMap { $0.session.cards.isEmpty ? nil : $0 }
-        let dealtSkipping = skipFavorites
+        var dealtSkipping = skipFavorites
         // Captions can do without place names for the first page; they arrive with the next.
-        let next = saved == nil
+        var next = saved == nil
             ? await makeSession(number: store.lastSessionNumber() + 1, placeBudget: fromOnboarding ? .zero : nil)
             : nil
+        // Favorites were answered the other way, and left, while it was dealt: dealt again before it's shown,
+        // since onboarding may already have finished and be waiting on it.
+        while fromOnboarding, next != nil, onboarding.hasLeftFavorites, skipFavorites != dealtSkipping {
+            dealtSkipping = skipFavorites
+            next = await makeSession(number: store.lastSessionNumber() + 1, placeBudget: .zero)
+        }
         if fromOnboarding {
             let remaining = firstSessionMinimum - (clock.now - started)
             if remaining > .zero { try? await Task.sleep(for: remaining) }
@@ -646,8 +653,6 @@ final class FeedViewModel {
             if fromOnboarding { firstPageSkipsFavorites = dealtSkipping }
         }
         isPreparingFirstSession = false
-        // Favorites may have been answered while this page was being dealt.
-        if fromOnboarding { rebuildFirstPageIfStale() }
         refreshTotals()
         // Credits refills from time away, which also puts the strongest cards first.
         refreshAllowance()
@@ -686,7 +691,9 @@ final class FeedViewModel {
     /// follow, without holding up Continue. The held phase is let go meanwhile, so the feed can't open on
     /// the old page; if onboarding finishes first, `isLeavingOnboarding` holds the last step until the new
     /// page lands. A restored deck is never dealt again (the answer applies from its next page), nor one
-    /// the user has started on.
+    /// the user has started on; nor is the old page if the app is closed mid-rebuild, since it's saved and
+    /// comes back as a restored deck. A page still being dealt when Favorites is left is dealt again in
+    /// `loadDeck` instead.
     private func rebuildFirstPageIfStale() {
         guard phase == .onboarding, onboarding.hasLeftFavorites, let dealt = firstPageSkipsFavorites,
               dealt != skipFavorites, index == 0, decisions.isEmpty else { return }
@@ -697,11 +704,14 @@ final class FeedViewModel {
         pageTask?.cancel()
         pageTask = nil
         let number = session?.number ?? store.lastSessionNumber() + 1
+        // Taken now, so the page is dealt with the answer recorded above.
+        var options = pageOptions()
+        options.placeBudget = .zero
         firstPageRebuilds += 1
         let rebuild = firstPageRebuilds
         firstPageRebuild = Task { [weak self] in
             guard let self else { return }
-            let next = await makeSession(number: number, placeBudget: .zero)
+            let next = gated(await builder.makeSession(number: number, options: options))
             // A later answer has its own rebuild, which has replaced this one's handle.
             guard rebuild == firstPageRebuilds else { return }
             firstPageRebuild = nil

@@ -154,6 +154,8 @@ final class OnboardingFlow {
             guard offersUpsellStep(isUnlocked: isUnlocked()) else { return true }
             // Once offered it stays, so coming back through after answering iOS still shows it.
             if !offersReminderStep { offersReminderStep = await reminderStepApplies() }
+            // Back may have been tapped while iOS was asked.
+            guard onboardingStep == .practice else { return false }
             onboardingStep = .upsell
             return false
         case .upsell:
