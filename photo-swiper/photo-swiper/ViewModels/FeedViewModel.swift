@@ -1272,7 +1272,8 @@ final class FeedViewModel {
         dealtWhileFocused = Set(session?.items.map(\.id) ?? [])
         if let focus {
             let only = focus == .savedForLater ? store.laterIDs() : nil
-            dropUpcoming { !$0.matches(focus, only: only) }
+            let recentSince = FocusTarget.recentCutoff(now: now(), calendar: .autoupdatingCurrent)
+            dropUpcoming { !$0.matches(focus, only: only, recentSince: recentSince) }
         }
         // A page on its way was built for the old focus.
         dealAgain()

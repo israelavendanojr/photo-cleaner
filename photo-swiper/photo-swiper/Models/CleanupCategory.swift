@@ -48,8 +48,9 @@ enum CleanupCategory: String, CaseIterable, Codable, Hashable, Sendable {
 extension FeedCard {
     /// The card belongs in a feed with this focus. A focus by ID matches single cards whose item is in
     /// `only`; with no `only` (the view model can't tell a Live Photo), nothing matches, and new pages
-    /// bring the right cards.
-    func matches(_ focus: FocusTarget, only: Set<LibraryItem.ID>?) -> Bool {
+    /// bring the right cards. Recently added matches single cards dated on or after `recentSince`
+    /// (`FocusTarget.recentCutoff`), passed in so this stays pure; with none, nothing matches.
+    func matches(_ focus: FocusTarget, only: Set<LibraryItem.ID>?, recentSince: Date? = nil) -> Bool {
         switch (focus, self) {
         case (.category(let category), _): matches(category)
         case (.allVideos, .video): true
@@ -58,6 +59,8 @@ extension FeedCard {
         case (.accidental, .photo(let item)): item.reviewFlag == .accidental
         case (.blurry, .photo(let item)): item.reviewFlag == .blurry
         case (.documents, .photo(let item)): item.features?.isUtility == true
+        case (.recentlyAdded, .photo(let item)), (.recentlyAdded, .video(let item)):
+            recentSince.map { item.date >= $0 } == true
         default: false
         }
     }

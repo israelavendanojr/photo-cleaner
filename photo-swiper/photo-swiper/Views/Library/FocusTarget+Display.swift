@@ -14,6 +14,7 @@ extension FocusTarget {
         case .blurry: "Blurry"
         case .documents: "Documents"
         case .savedForLater: "Saved for later"
+        case .recentlyAdded: "Recently added"
         }
     }
 
@@ -27,6 +28,7 @@ extension FocusTarget {
         case .blurry: "blurry photos"
         case .documents: "documents"
         case .savedForLater: "photos saved for later"
+        case .recentlyAdded: "recently added items"
         }
     }
 
@@ -45,6 +47,7 @@ extension FocusTarget {
         case .blurry: "camera.metering.unknown"
         case .documents: "doc.text"
         case .savedForLater: "clock.arrow.circlepath"
+        case .recentlyAdded: "clock"
         }
     }
 
@@ -64,6 +67,7 @@ extension FocusTarget {
         case .blurry: one ? "blurry photo" : "blurry photos"
         case .documents: one ? "document" : "documents"
         case .savedForLater: "saved for later"
+        case .recentlyAdded: one ? "recently added item" : "recently added items"
         }
         return "\(Format.count(count)) \(noun)"
     }
@@ -78,6 +82,7 @@ extension FocusTarget {
         case .blurry: "blurry"
         case .documents: "documents"
         case .savedForLater: "savedForLater"
+        case .recentlyAdded: "recentlyAdded"
         }
     }
 }

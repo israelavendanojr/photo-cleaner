@@ -20,6 +20,9 @@ enum FocusTarget: Hashable, Codable, Sendable {
     /// Items the user swiped "later", including ones still sitting out their cooldown: the user asked to
     /// see them now. Only shown, never decided by the focus.
     case savedForLater
+    /// Items taken or saved in the last `recentWindowDays` days (JUN-187). Only the feed filter offers it:
+    /// it's a time span, not a kind of clutter, so the Library has no row for it.
+    case recentlyAdded
 
     /// The dashboard's library rows, in the order equal sizes keep (`DashboardStats.rows`): findings, then
     /// kinds, then saved for later. Large videos aren't a row: they're already in Videos, and two video rows
@@ -29,12 +32,21 @@ enum FocusTarget: Hashable, Codable, Sendable {
         .category(.screenshot), .category(.burst), .documents, .category(.photo), .savedForLater,
     ]
 
-    /// The feed filter's choices after Everything (JUN-87): every focus, with Large videos right after
-    /// Videos. Unlike the Library, the filter offers both, since picking one is a choice, not a total.
-    static let filterOrder: [FocusTarget] = listOrder.flatMap { $0 == .allVideos ? [$0, .category(.video)] : [$0] }
+    /// The feed filter's choices after Everything (JUN-87, JUN-187): Recently added first, then the Library's
+    /// rows in their order. Large videos isn't offered, as in the Library: Videos already covers it.
+    static let filterOrder: [FocusTarget] = [.recentlyAdded] + listOrder
+
+    /// How far back Recently added reaches, in calendar days.
+    static let recentWindowDays = 30
+
+    /// The oldest date Recently added keeps, inclusive: `recentWindowDays` calendar days before `now`. Callers
+    /// pass the clock and calendar, so the focus stays pure.
+    static func recentCutoff(now: Date, calendar: Calendar) -> Date {
+        calendar.date(byAdding: .day, value: -recentWindowDays, to: now) ?? now.addingTimeInterval(-Double(recentWindowDays) * 86_400)
+    }
 
     /// Whether the focus is a set of IDs the feed builder can't tell from features alone, so a page is
-    /// limited to `FeedOptions.only`.
+    /// limited to `FeedOptions.only`. Recently added isn't: the features carry the date.
     var isByID: Bool {
         self == .livePhotos || self == .savedForLater
     }
@@ -55,8 +67,10 @@ enum FeedFocus {
     /// screenshot or burst focus keeps the candidates the dashboard counts as that kind
     /// (`LibraryScan.suggested`) and no groups, so they show as single cards. All videos keeps every video;
     /// Live Photos and saved for later keep the candidates in `only`, also as single cards. Accidental,
-    /// blurry and documents keep what the analysis flags (`LibraryScan.findings`), as single cards. Nil changes nothing.
-    static func apply(_ input: Input, focus: FocusTarget?, only: Set<LibraryItem.ID>? = nil) -> Input {
+    /// blurry and documents keep what the analysis flags (`LibraryScan.findings`), as single cards. Recently
+    /// added keeps what was created on or after `recentCutoff(now:calendar:)`, as single cards. Nil changes nothing.
+    static func apply(_ input: Input, focus: FocusTarget?, only: Set<LibraryItem.ID>? = nil, now: Date,
+                      calendar: Calendar) -> Input {
         guard let focus else { return input }
         switch focus {
         case .category(.duplicate):
@@ -76,6 +90,9 @@ enum FeedFocus {
             return singles(input.candidates.filter { only?.contains($0.id) == true })
         case .accidental, .blurry, .documents:
             return singles(input.candidates.filter { LibraryScan.findings($0.features).contains(focus) })
+        case .recentlyAdded:
+            let cutoff = FocusTarget.recentCutoff(now: now, calendar: calendar)
+            return singles(input.candidates.filter { $0.features.createdAt >= cutoff })
         }
     }
 
