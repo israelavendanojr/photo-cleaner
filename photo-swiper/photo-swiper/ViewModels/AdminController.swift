@@ -16,10 +16,18 @@ enum AdminNotification: String, CaseIterable, Identifiable {
         }
     }
 
+    /// Which list of lines the real reminder picks from.
+    var copyKind: ReminderCopy.Kind {
+        switch self {
+        case .refill: .next
+        case .full: .full
+        }
+    }
+
     /// The real reminder's id with the test prefix, so it shows in the foreground and is never
     /// cancelled or counted with the real ones.
     var testID: String {
-        RefillReminder.testIDPrefix + (self == .refill ? RefillReminder.nextID : RefillReminder.fullID)
+        RefillReminder.testIDPrefix + copyKind.id
     }
 }
 
@@ -145,27 +153,14 @@ final class AdminController {
         return await notificationPermission()
     }
 
-    /// What the real reminder would say now, with the current clutter estimate and free-tier limits.
-    func notificationBody(_ kind: AdminNotification) -> String {
-        let tunables = vm.allowanceTunables
-        return switch kind {
-        case .refill: RefillReminderPlanner.refillBody(amount: tunables.refillAmount, estimate: vm.clutterEstimate)
-        case .full: RefillReminderPlanner.fullBody(cap: tunables.cap)
-        }
-    }
-
-    /// Works out the clutter estimate again, so the refill body quotes the library as it is now.
-    func refreshNotificationBody() async {
-        await vm.adminRefreshClutterEstimate()
-    }
-
-    /// Schedules a test copy of the reminder `notificationDelay` from now, with its real body. The real
+    /// Schedules a test copy of the reminder `notificationDelay` from now, with a line picked the way the
+    /// real ones are, from the same rotation, so two raises in a row read differently. The real
     /// reminders' schedule, opt-in, daily cap and quiet hours are untouched. Returns what was scheduled.
     @discardableResult
     func raiseNotification(_ kind: AdminNotification) async -> RefillReminder? {
         guard let notifier else { return nil }
-        await refreshNotificationBody()
-        let reminder = RefillReminder(id: kind.testID, fireAt: now().addingTimeInterval(Self.notificationDelay), body: notificationBody(kind))
+        let body = notifier.testBody(for: kind.copyKind)
+        let reminder = RefillReminder(id: kind.testID, fireAt: now().addingTimeInterval(Self.notificationDelay), body: body)
         await notifier.raiseTest(reminder)
         return reminder
     }

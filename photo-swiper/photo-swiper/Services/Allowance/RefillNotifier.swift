@@ -53,57 +53,96 @@ enum RefillReminderPlanner {
         return calendar.date(bySettingHour: quietEndHour, minute: 0, second: 0, of: day) ?? date
     }
 
-    /// "10 swipes are back · 3 sets of similar shots waiting", falling back to bytes, then plain.
-    static func refillBody(amount: Int, estimate: ClutterEstimate?) -> String {
-        let lead = "\(amount) swipes are back"
-        if let groups = estimate?.similarGroupCount, groups > 0 {
-            return "\(lead) · \(groups) \(groups == 1 ? "set" : "sets") of similar shots waiting"
-        }
-        if let bytes = estimate?.likelyClearBytes, bytes > 0 {
-            return "\(lead) · about \(Format.size(bytes)) to clear"
-        }
-        return lead
-    }
-
-    /// "Your 20 swipes are ready", for the balance back at the cap.
-    static func fullBody(cap: Int) -> String {
-        "Your \(cap) swipes are ready"
-    }
-
     /// The reminders to schedule on hitting zero: the next refill, and the balance back at the cap
     /// in case the user hasn't returned by then. Each moves out of quiet hours. When both would land at
     /// the same time, only the full one is kept, and no day gets more than `maxPerDay` counting `log`,
-    /// the fire dates already scheduled.
+    /// the fire dates already scheduled. Each body is a line picked at random from its kind's list,
+    /// never the one in `lastLines` (by reminder id), so two in a row never read the same.
+    /// - Returns: The reminders, and the line each one used by its id, to save for next time.
     static func plan(
         nextRefillAt: Date,
         fullAt: Date?,
-        tunables: SwipeAllowance.Tunables,
-        estimate: ClutterEstimate?,
+        lastLines: [String: Int],
         log: [Date],
-        calendar: Calendar
-    ) -> [RefillReminder] {
-        var candidates = [RefillReminder(
-            id: RefillReminder.nextID,
-            fireAt: outsideQuietHours(nextRefillAt, calendar: calendar),
-            body: refillBody(amount: tunables.refillAmount, estimate: estimate)
-        )]
+        calendar: Calendar,
+        using generator: inout some RandomNumberGenerator
+    ) -> (reminders: [RefillReminder], lines: [String: Int]) {
+        var lines: [String: Int] = [:]
+        func reminder(_ kind: ReminderCopy.Kind, at date: Date) -> RefillReminder {
+            let line = ReminderCopy.pick(kind, after: lastLines[kind.id], using: &generator)
+            lines[kind.id] = line
+            return RefillReminder(id: kind.id, fireAt: outsideQuietHours(date, calendar: calendar), body: kind.lines[line])
+        }
+
+        var candidates = [reminder(.next, at: nextRefillAt)]
         if let fullAt, fullAt > nextRefillAt {
-            let full = RefillReminder(
-                id: RefillReminder.fullID,
-                fireAt: outsideQuietHours(fullAt, calendar: calendar),
-                body: fullBody(cap: tunables.cap)
-            )
+            let full = reminder(.full, at: fullAt)
             if full.fireAt == candidates[0].fireAt { candidates = [] }
             candidates.append(full)
         }
 
         var scheduled = log
-        return candidates.filter { reminder in
+        let reminders = candidates.filter { reminder in
             let sameDay = scheduled.filter { calendar.isDate($0, inSameDayAs: reminder.fireAt) }.count
             guard sameDay < maxPerDay else { return false }
             scheduled.append(reminder.fireAt)
             return true
         }
+        // Only the lines that will actually show count as used.
+        let kept = Set(reminders.map(\.id))
+        return (reminders, lines.filter { kept.contains($0.key) })
+    }
+}
+
+/// What the refill reminders say. Every line is kept here, with no numbers in any of them: a count
+/// read when the reminder is scheduled could be wrong by the time it lands.
+enum ReminderCopy {
+    /// Which reminder a line is for.
+    enum Kind: CaseIterable {
+        /// Some swipes are back after hitting zero (`RefillReminder.nextID`).
+        case next
+        /// The balance is back at the cap (`RefillReminder.fullID`).
+        case full
+
+        /// The reminder's fixed id, which also keys its last line in `DefaultsKey.refillReminderLastLines`.
+        var id: String {
+            switch self {
+            case .next: RefillReminder.nextID
+            case .full: RefillReminder.fullID
+            }
+        }
+
+        var lines: [String] {
+            switch self {
+            case .next: ReminderCopy.refill
+            case .full: ReminderCopy.full
+            }
+        }
+    }
+
+    static let refill = [
+        "You just got some swipes back. Wanna take a look?",
+        "Fresh swipes just landed. Ready for a few more?",
+        "Your swipes are back. Your camera roll's waiting.",
+        "Swipes refilled. Got a minute to tidy up?",
+    ]
+
+    static let full = [
+        "Your swipes are all topped up. Pick up where you left off?",
+        "You've got a full set of swipes. Time for a quick clean?",
+        "All your swipes are ready when you are.",
+    ]
+
+    /// The index of a random line of `kind`'s, never `previous` when there's another to choose.
+    /// A `previous` that's out of range (the list changed since it was saved) is ignored.
+    static func pick(_ kind: Kind, after previous: Int?, using generator: inout some RandomNumberGenerator) -> Int {
+        let count = kind.lines.count
+        guard let previous, kind.lines.indices.contains(previous), count > 1 else {
+            return Int.random(in: 0..<count, using: &generator)
+        }
+        // Draw from the other lines, then step over the previous one.
+        let draw = Int.random(in: 0..<(count - 1), using: &generator)
+        return draw >= previous ? draw + 1 : draw
     }
 }
 
@@ -114,11 +153,19 @@ final class RefillNotifier {
     private let center: any NotificationScheduling
     private let defaults: UserDefaults
     private let calendar: Calendar
+    /// Picks each reminder's line. Injected so tests can seed it.
+    private var generator: any RandomNumberGenerator
 
-    init(center: any NotificationScheduling, defaults: UserDefaults, calendar: Calendar = .current) {
+    init(
+        center: any NotificationScheduling,
+        defaults: UserDefaults,
+        calendar: Calendar = .current,
+        generator: any RandomNumberGenerator = SystemRandomNumberGenerator()
+    ) {
         self.center = center
         self.defaults = defaults
         self.calendar = calendar
+        self.generator = generator
     }
 
     /// Read by Settings too.
@@ -155,22 +202,29 @@ final class RefillNotifier {
     func scheduleOnEmpty(
         nextRefillAt: Date,
         fullAt: Date?,
-        tunables: SwipeAllowance.Tunables,
-        estimate: ClutterEstimate?,
         now: Date
     ) async {
         guard isOptedIn else { return }
         cancelAll(now: now)
-        let reminders = RefillReminderPlanner.plan(
-            nextRefillAt: nextRefillAt, fullAt: fullAt, tunables: tunables,
-            estimate: estimate, log: log(now: now), calendar: calendar
+        let (reminders, lines) = RefillReminderPlanner.plan(
+            nextRefillAt: nextRefillAt, fullAt: fullAt, lastLines: lastLines,
+            log: log(now: now), calendar: calendar, using: &generator
         )
         // Logged before the awaits, so a second call right after counts these.
         setLog(log(now: now) + reminders.map(\.fireAt))
+        setLastLines(lastLines.merging(lines) { $1 })
         for reminder in reminders { await center.add(reminder) }
     }
 
     // MARK: Admin Tools
+
+    /// A line for an Admin Tools test reminder of `kind`, picked the way the real ones are. It shares
+    /// their rotation, so two raises in a row never show the same line.
+    func testBody(for kind: ReminderCopy.Kind) -> String {
+        let line = ReminderCopy.pick(kind, after: lastLines[kind.id], using: &generator)
+        setLastLines(lastLines.merging([kind.id: line]) { $1 })
+        return kind.lines[line]
+    }
 
     /// Schedules an Admin Tools test reminder as is. Only test ids (`RefillReminder.isTest`): the opt-in,
     /// the log that caps reminders per day, quiet hours and the real reminders are all left alone.
@@ -199,6 +253,15 @@ final class RefillNotifier {
 
     private func setLog(_ dates: [Date]) {
         defaults.set(dates, forKey: DefaultsKey.refillReminderLog)
+    }
+
+    /// The line each kind of reminder last used, by reminder id. Saved, so it holds across launches.
+    private var lastLines: [String: Int] {
+        (defaults.dictionary(forKey: DefaultsKey.refillReminderLastLines) as? [String: Int]) ?? [:]
+    }
+
+    private func setLastLines(_ lines: [String: Int]) {
+        defaults.set(lines, forKey: DefaultsKey.refillReminderLastLines)
     }
 }
 

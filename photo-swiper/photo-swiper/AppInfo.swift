@@ -79,6 +79,9 @@ enum DefaultsKey {
     static let refillRemindersOptIn = "refillRemindersOptIn"
     /// Fire dates of recently scheduled refill reminders, for the two-a-day cap.
     static let refillReminderLog = "refillReminderLog"
+    /// The line each refill reminder last used (`[String: Int]`, by reminder id), so the next one of
+    /// that kind picks a different line, even after a relaunch (`ReminderCopy`).
+    static let refillReminderLastLines = "refillReminderLastLines"
     /// The app version the review prompt last asked on, so it asks at most once per version.
     static let reviewPromptVersion = "reviewPromptVersion"
     /// How many deletes from the pile have gone through. The first never asks for a review.

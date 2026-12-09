@@ -1,6 +1,6 @@
 import Foundation
 
-/// A rough count of what's left to clear, shown as "about" on the swipe wall and in reminders.
+/// A rough count of what's left to clear, worked out when the swipe wall opens.
 struct ClutterEstimate: Equatable, Sendable {
     /// Undecided items the ranker scores as likely clears, and their size.
     var likelyClearCount = 0

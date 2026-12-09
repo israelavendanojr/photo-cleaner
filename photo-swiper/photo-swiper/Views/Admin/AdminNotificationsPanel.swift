@@ -1,17 +1,19 @@
 import SwiftUI
 
-/// Admin Tools' notifications: pick a refill reminder and raise a test copy of it, with the real body
-/// text, a few seconds later. It shows as a banner even with the app open, and a tap routes like the
-/// real one. The real reminders' schedule and opt-in are left alone (see `AdminController.raiseNotification`).
+/// Admin Tools' notifications: pick a refill reminder and raise a test copy of it a few seconds later,
+/// with a line picked the way the real ones are. Each raise shows the line it picked. It shows as a
+/// banner even with the app open, and a tap routes like the real one. The real reminders' schedule and
+/// opt-in are left alone (see `AdminController.raiseNotification`).
 struct AdminNotificationsPanel: View {
     @Environment(FeedViewModel.self) private var vm
     @Environment(\.scenePhase) private var scenePhase
-    /// The Admin tab is on screen. Permission and the estimate are only read then.
+    /// The Admin tab is on screen. Permission is only read then.
     var isActive = true
 
     @AppStorage("admin.notification") private var kind = AdminNotification.refill
     @State private var permission: AdminNotificationPermission?
-    @State private var raised: AdminNotification?
+    /// The last test reminder raised, for its kind, and the line it picked.
+    @State private var raised: (kind: AdminNotification, body: String)?
 
     var body: some View {
         if vm.admin.canRaiseNotifications {
@@ -39,7 +41,6 @@ struct AdminNotificationsPanel: View {
             .task(id: isActive) {
                 guard isActive else { return }
                 await refresh()
-                await vm.admin.refreshNotificationBody()
             }
             .onChange(of: scenePhase) { _, phase in
                 // Back from the Settings app, maybe with notifications allowed.
@@ -76,9 +77,9 @@ struct AdminNotificationsPanel: View {
     }
 
     private var raiseDetail: String {
-        let body = vm.admin.notificationBody(kind)
-        guard raised == kind else { return body }
-        return "Arrives in \(Int(AdminController.notificationDelay)) seconds: \(body)"
+        let delay = Int(AdminController.notificationDelay)
+        guard let raised, raised.kind == kind else { return "Arrives \(delay) seconds after a tap, with a random line" }
+        return "Arrives in \(delay) seconds: \(raised.body)"
     }
 
     private func refresh() async {
@@ -88,8 +89,8 @@ struct AdminNotificationsPanel: View {
     private func raise() {
         let raising = kind
         Task {
-            guard await vm.admin.raiseNotification(raising) != nil else { return }
-            raised = raising
+            guard let reminder = await vm.admin.raiseNotification(raising) else { return }
+            raised = (raising, reminder.body)
         }
     }
 }

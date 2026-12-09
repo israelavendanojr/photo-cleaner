@@ -1,8 +1,8 @@
 import Foundation
 import Observation
 
-/// Refill reminders and the clutter estimate they quote. `FeedViewModel` owns it and passes in
-/// the allowance and the deck ahead, read fresh where an await could have changed them.
+/// Refill reminders, and the clutter estimate the swipe wall works out. `FeedViewModel` owns it and
+/// passes in the allowance, read fresh where an await could have changed it.
 @Observable
 @MainActor
 final class ReminderController {
@@ -43,18 +43,18 @@ final class ReminderController {
     }
 
     /// "Remind me when swipes are back". Asks for notification permission, then schedules if already out.
-    func remindWhenSwipesAreBack(state: () -> AllowanceState, similarAhead: () -> Int) async {
+    func remindWhenSwipesAreBack(state: () -> AllowanceState) async {
         guard let notifier else { return }
         isRemindersOptedIn = await notifier.optIn()
         areRemindersDenied = !isRemindersOptedIn
-        if isRemindersOptedIn, state().allowance.remaining == 0 { await scheduleReminders(state: state, similarAhead: similarAhead) }
+        if isRemindersOptedIn, state().allowance.remaining == 0 { await scheduleReminders(state: state) }
     }
 
     /// The Settings switch. On asks for permission the same way the wall does; off cancels what's scheduled.
-    func setRemindersEnabled(_ on: Bool, state: () -> AllowanceState, similarAhead: () -> Int) async {
+    func setRemindersEnabled(_ on: Bool, state: () -> AllowanceState) async {
         guard let notifier else { return }
         if on {
-            await remindWhenSwipesAreBack(state: state, similarAhead: similarAhead)
+            await remindWhenSwipesAreBack(state: state)
         } else {
             notifier.optOut(now: now())
             isRemindersOptedIn = false
@@ -72,18 +72,10 @@ final class ReminderController {
         notifier?.cancelAll(now: now())
     }
 
-    func scheduleReminders(state: () -> AllowanceState, similarAhead: () -> Int) async {
-        let before = state()
-        guard let notifier, !before.isUnlocked, let next = before.allowance.nextRefillAt(before.tunables) else { return }
-        if clutterEstimate == nil { await refreshEstimate(similarAhead: similarAhead) }
+    func scheduleReminders(state: () -> AllowanceState) async {
         let current = state()
-        await notifier.scheduleOnEmpty(
-            nextRefillAt: next,
-            fullAt: current.allowance.fullAt(current.tunables),
-            tunables: current.tunables,
-            estimate: clutterEstimate,
-            now: now()
-        )
+        guard let notifier, !current.isUnlocked, let next = current.allowance.nextRefillAt(current.tunables) else { return }
+        await notifier.scheduleOnEmpty(nextRefillAt: next, fullAt: current.allowance.fullAt(current.tunables), now: now())
     }
 
     /// - Parameter similarAhead: Similar sets still ahead in the deck, read once the estimate is back.
