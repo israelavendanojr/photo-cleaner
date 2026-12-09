@@ -2,7 +2,7 @@ import Foundation
 import Testing
 @testable import photo_swiper
 
-/// Admin Tools' test notifications: the real body text, a test id a few seconds out, a banner in the
+/// Admin Tools' test notifications: a line from the real reminder's list, a test id a few seconds out, a banner in the
 /// foreground, a tap that routes like the real one, and the real reminders left alone.
 @MainActor
 struct AdminNotificationTests {
@@ -21,24 +21,31 @@ struct AdminNotificationTests {
         return (vm, notifier)
     }
 
-    @Test func theRefillNotificationQuotesTheCurrentEstimate() async throws {
+    @Test func theRefillNotificationUsesARefillLine() async throws {
         let (vm, _) = make()
 
         let raised = try #require(await vm.admin.raiseNotification(.refill))
 
-        let estimate = try #require(vm.clutterEstimate, "Worked out before raising")
-        #expect(raised.body == RefillReminderPlanner.refillBody(amount: 12, estimate: estimate))
-        #expect(raised.body.hasPrefix("12 swipes are back · "))
+        #expect(ReminderCopy.refill.contains(raised.body))
         #expect(center.added == [raised])
     }
 
-    @Test func theFullNotificationHasTheRealBody() async throws {
+    @Test func theFullNotificationUsesAFullLine() async throws {
         let (vm, _) = make()
 
         let raised = try #require(await vm.admin.raiseNotification(.full))
 
-        #expect(raised.body == "Your 30 swipes are ready")
-        #expect(raised.body == RefillReminderPlanner.fullBody(cap: 30))
+        #expect(ReminderCopy.full.contains(raised.body))
+    }
+
+    @Test(arguments: AdminNotification.allCases)
+    func twoRaisesInARowReadDifferently(_ kind: AdminNotification) async throws {
+        let (vm, _) = make()
+
+        let first = try #require(await vm.admin.raiseNotification(kind))
+        let second = try #require(await vm.admin.raiseNotification(kind))
+
+        #expect(first.body != second.body)
     }
 
     @Test(arguments: AdminNotification.allCases)
@@ -56,8 +63,7 @@ struct AdminNotificationTests {
         let notifier = RefillNotifier(center: center, defaults: defaults)
         #expect(await notifier.optIn())
         await notifier.scheduleOnEmpty(
-            nextRefillAt: clock.now.addingTimeInterval(3600), fullAt: clock.now.addingTimeInterval(7200),
-            tunables: tunables, estimate: nil, now: clock.now
+            nextRefillAt: clock.now.addingTimeInterval(3600), fullAt: clock.now.addingTimeInterval(7200), now: clock.now
         )
         let realPending = center.pending
         let log = defaults.array(forKey: DefaultsKey.refillReminderLog) as? [Date]

@@ -196,7 +196,7 @@ final class FeedViewModel {
     let gate: SwipeGate
     /// The review prompt or unlock offer a delete earns.
     let followUps: FollowUpCoordinator
-    /// Refill reminders and the clutter estimate they quote.
+    /// Refill reminders, and the clutter estimate the swipe wall works out.
     let reminders: ReminderController
     /// First-launch onboarding, which can hold the screen while the first deck is dealt.
     let onboarding: OnboardingFlow
@@ -362,15 +362,15 @@ final class FeedViewModel {
     var canRemind: Bool { reminders.canRemind }
     var daysToFinish: Double? { reminders.daysToFinish(swipesPerDay: allowanceTunables.swipesPerDay) }
     func remindWhenSwipesAreBack() async {
-        await reminders.remindWhenSwipesAreBack(state: { reminderAllowance }, similarAhead: { similarAhead })
+        await reminders.remindWhenSwipesAreBack(state: { reminderAllowance })
     }
     func setRemindersEnabled(_ on: Bool) async {
-        await reminders.setRemindersEnabled(on, state: { reminderAllowance }, similarAhead: { similarAhead })
+        await reminders.setRemindersEnabled(on, state: { reminderAllowance })
     }
     func refreshReminderPermission() async { await reminders.refreshReminderPermission() }
     /// Schedules the refill reminder for the current allowance, if the user opted in.
     func scheduleReminders() async {
-        await reminders.scheduleReminders(state: { reminderAllowance }, similarAhead: { similarAhead })
+        await reminders.scheduleReminders(state: { reminderAllowance })
     }
     private var reminderAllowance: ReminderController.AllowanceState {
         .init(allowance: allowance, tunables: allowanceTunables, isUnlocked: isUnlocked)
@@ -1701,11 +1701,6 @@ final class FeedViewModel {
         returningCard = nil
         saveProgress()
         fillIfNeeded()
-    }
-
-    /// Works out the clutter estimate again, for the body of a test notification.
-    func adminRefreshClutterEstimate() async {
-        await reminders.refreshEstimate(similarAhead: { similarAhead })
     }
 
     /// Forgets every saved decision, the pile, and preferences, then deals a fresh first deck.

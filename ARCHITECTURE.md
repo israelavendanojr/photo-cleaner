@@ -29,7 +29,7 @@ How the two products, their group and the Paid Apps Agreement are set up in App 
 Views (SwiftUI)  ──reads/intents──▶  FeedViewModel (@MainActor, @Observable façade)
                                        ├─ SwipeGate           allowance, paywall, free pile cap
                                        ├─ OnboardingFlow      first-launch steps, the two questions' answers and whether practice is done (UserDefaults)
-                                       ├─ ReminderController  refill reminders, clutter estimate
+                                       ├─ ReminderController  refill reminders (random lines from `ReminderCopy`, no numbers), clutter estimate
                                        ├─ FollowUpCoordinator review prompt / post-delete upsell
                                        ├─ DashboardController the Library tab's numbers, computed off the main actor, cached in Caches
                                        ├─ TipCoordinator      first-time feature tips: what's showing, seen and used (UserDefaults)
@@ -113,7 +113,7 @@ Shared helpers: ThumbnailPipeline.shared (PHCachingImageManager), DevMode.shared
 | `CleanupEvent` | The cleanup history (V2): time, category, count, bytes, one row per category per delete | Only added to, and cleared by a reset. Deletes made before V2 are filled in once, per day and category, from settled `ItemProgress` rows, so the history adds up to `freedBytes()` |
 | `SessionProgress` | The current deck as JSON, plus index, marks and drafts | One row. A swipe that doesn't change the cards rewrites only index, marks and drafts (`DeckWrite.position`) |
 | `AssetFeatureRecord` | Cached features and feature print (external storage) | Can be rebuilt from the library |
-| UserDefaults | Allowance, onboarding, reminder log, dev tunables, cached unlock | Keys in `DefaultsKey` |
+| UserDefaults | Allowance, onboarding, reminder log and the line each refill reminder last used (`refillReminderLastLines`, so the next one picks a different line), dev tunables, cached unlock | Keys in `DefaultsKey` |
 | Caches `dashboard-snapshot.json` | The last `DashboardSnapshot` | A cache: rebuilt by any refresh, safe to lose |
 | Bundle `ShippedDefaults.json` | The defaults of the four tunable sets (see Shipped defaults) | Read-only, in the app bundle; changed only by a new build |
 

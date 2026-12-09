@@ -165,8 +165,7 @@ struct RestorePurchasesTests {
         let notifier = RefillNotifier(center: center, defaults: defaults)
         let vm = vm(notifier: notifier)
         await vm.setRemindersEnabled(true)
-        await notifier.scheduleOnEmpty(nextRefillAt: .now.addingTimeInterval(3600), fullAt: nil,
-                                       tunables: .standard, estimate: nil, now: .now)
+        await notifier.scheduleOnEmpty(nextRefillAt: .now.addingTimeInterval(3600), fullAt: nil, now: .now)
         #expect(!center.pending.isEmpty)
 
         await vm.setRemindersEnabled(false)
