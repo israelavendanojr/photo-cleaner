@@ -45,7 +45,9 @@ extension FeedViewModel {
         let byEdits = replaced.reduce(0, +)
         analytics.log(.pileClearConfirmed(PileClear(itemsDeleted: deleted, editsApplied: replaced.count, bytesFreed: freed,
                                                     bytesFreedByEdits: byEdits, lifetimeBytesFreed: freedBytes)))
-        analytics.once(DefaultsKey.analyticsFirstClearSent, .firstPileCleared(bytesFreed: freed, itemsDeleted: deleted + replaced.count))
+        // Everything ever freed is this clear's, so no earlier one was missed.
+        analytics.once(DefaultsKey.analyticsFirstClearSent, isFirst: { freedBytes == freed },
+                       .firstPileCleared(bytesFreed: freed, itemsDeleted: deleted + replaced.count))
         refreshAnalyticsContext()
     }
 }

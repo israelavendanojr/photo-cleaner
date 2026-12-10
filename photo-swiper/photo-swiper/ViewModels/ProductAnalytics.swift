@@ -12,6 +12,10 @@ final class ProductAnalytics {
     private var seenSteps: Set<OnboardingStepValue> = []
     private var onboardingStartedAt: Date?
     private var registered: SuperProperties?
+    /// The photo access last seen, so only a changed answer is reported.
+    private var lastAccess: PhotoAccessValue?
+    /// Onboarding's offer has been counted; going back and forward to it doesn't count it again.
+    private var hasShownOnboardingPaywall = false
     /// The paywall up now, so a purchase made on it says where it came from.
     private(set) var paywallSource: PaywallSource?
 
@@ -52,25 +56,44 @@ final class ProductAnalytics {
         events.log(.onboardingCompleted(upsellShown: seenSteps.contains(.upsell), seconds: seconds))
     }
 
+    // MARK: Access
+
+    /// Photo access as `requestAccess` read it. Reported only when it's an answer (onboarding's Allow, or the
+    /// no-access screen coming back) that differs from the last access seen, so a return to the no-access screen
+    /// that changed nothing, such as closing Control Center, isn't counted again.
+    func accessRead(_ access: PhotoAccessValue, isAnswer: Bool) {
+        defer { lastAccess = access }
+        guard isAnswer, access != lastAccess else { return }
+        events.log(.photoAccessResult(access))
+    }
+
     // MARK: Once per install
 
-    /// Sends `event` only if `key` was never set, then sets it.
-    func once(_ key: String, _ event: ProductEvent) {
+    /// Sends `event` the first time this install reaches `key`, if `isFirst` says it really is the first time:
+    /// a user who swiped or cleared before analytics existed has the key set without sending anything. The key is
+    /// set whether or not anything is sent, even while sharing is off, so it's never sent late.
+    func once(_ key: String, isFirst: () -> Bool, _ event: ProductEvent) {
         guard !defaults.bool(forKey: key) else { return }
         defaults.set(true, forKey: key)
-        events.log(event)
+        if isFirst() { events.log(event) }
     }
 
     // MARK: Paywall
 
+    /// A paywall came up. Onboarding's offer is a page that can be gone back to, so it's counted once per
+    /// onboarding, and never as dismissed: `onboarding_completed` says it was shown, and a purchase says it worked.
     func paywallShown(_ source: PaywallSource, feature: TierFeature?) {
         paywallSource = source
+        if source == .onboarding {
+            guard !hasShownOnboardingPaywall else { return }
+            hasShownOnboardingPaywall = true
+        }
         events.log(.paywallShown(source, feature: feature))
     }
 
     func paywallClosed(_ source: PaywallSource, unlocked: Bool) {
         if paywallSource == source { paywallSource = nil }
-        if !unlocked { events.log(.paywallDismissed(source)) }
+        if !unlocked, source != .onboarding { events.log(.paywallDismissed(source)) }
     }
 
     // MARK: Super properties and sharing

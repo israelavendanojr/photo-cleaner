@@ -249,7 +249,7 @@ struct SettingsView: View {
     private var shareUsage: some View {
         Toggle(isOn: Binding(get: { vm.sharesUsage }, set: { vm.setShareUsage($0) })) {
             SettingsLabel(icon: "chart.bar", title: "Share usage data",
-                          detail: "Anonymous counts of what you tap. Never your photos.")
+                          detail: "Anonymous counts, like steps finished and space freed, sent to PostHog. Never your photos or anything about them.")
         }
         .tint(DS.Palette.ink)
         .settingsRowPadding()

@@ -157,8 +157,8 @@ struct PileClear: Equatable, Sendable {
     var lifetimeBytesFreed: Int64
 }
 
-/// A property value. Built only from numbers, booleans and `String` raw-value enums: there's no way to make
-/// one from a plain `String`, so typed text, names and identifiers can't become a property.
+/// A property value. Built only from numbers, booleans and `EventToken`s, the app's own `String` enums: there's
+/// no way to make one from a plain `String`, so typed text, names and identifiers can't become a property.
 struct EventValue: Equatable, Sendable {
     enum Storage: Equatable, Sendable {
         case int(Int64)
@@ -174,12 +174,12 @@ struct EventValue: Equatable, Sendable {
     static func int(_ value: Int) -> EventValue { EventValue(.int(Int64(value))) }
     static func bytes(_ value: Int64) -> EventValue { EventValue(.int(value)) }
     static func bool(_ value: Bool) -> EventValue { EventValue(.bool(value)) }
-    static func token<T: RawRepresentable>(_ value: T) -> EventValue where T.RawValue == String {
+    static func token(_ value: some EventToken) -> EventValue {
         EventValue(.token(value.rawValue))
     }
 
     /// Sorted, so the same answers always send the same list.
-    static func tokens<T: RawRepresentable>(_ values: [T]) -> EventValue where T.RawValue == String {
+    static func tokens<T: EventToken>(_ values: [T]) -> EventValue {
         EventValue(.tokens(values.map(\.rawValue).sorted()))
     }
 
@@ -194,6 +194,16 @@ struct EventValue: Equatable, Sendable {
     }
 }
 
+/// An enum whose raw values may be sent as property values. Only the app's own fixed sets of names conform, never
+/// a type whose values come from the user or the library (an id, a name, `Notification.Name`).
+protocol EventToken: RawRepresentable where RawValue == String {}
+
+extension SpaceAnswer: EventToken {}
+extension ReasonAnswer: EventToken {}
+extension FeatureTip: EventToken {}
+extension TierFeature: EventToken {}
+extension UnlockPlan.Kind: EventToken {}
+
 extension [String: EventValue] {
     /// The properties as the SDK takes them.
     var sdkProperties: [String: Any] { mapValues { $0.sdkValue } }
@@ -202,11 +212,11 @@ extension [String: EventValue] {
 // MARK: Property values
 
 /// Onboarding's pages, as `onboarding_step_viewed` names them.
-enum OnboardingStepValue: String, CaseIterable, Sendable {
+enum OnboardingStepValue: String, CaseIterable, Sendable, EventToken {
     case welcome, space, reason, favorites, access, library, reminders, practice, upsell
 }
 
-enum PhotoAccessValue: String, CaseIterable, Sendable {
+enum PhotoAccessValue: String, CaseIterable, Sendable, EventToken {
     case full, limited, denied, unknown
 
     init(_ access: LibraryAccess) {
@@ -219,7 +229,7 @@ enum PhotoAccessValue: String, CaseIterable, Sendable {
 }
 
 /// A card's kind, without anything about its photos.
-enum CardKind: String, CaseIterable, Sendable {
+enum CardKind: String, CaseIterable, Sendable, EventToken {
     case photo, video, similar, batch, duplicates
 
     init(_ card: FeedCard) {
@@ -234,7 +244,7 @@ enum CardKind: String, CaseIterable, Sendable {
 }
 
 /// Where a paywall was opened from, so conversion can be split by entry point.
-enum PaywallSource: String, CaseIterable, Sendable {
+enum PaywallSource: String, CaseIterable, Sendable, EventToken {
     /// Out of free swipes.
     case swipeWall = "swipe_wall"
     /// A locked feature the user tried to use.
@@ -251,16 +261,16 @@ enum PaywallSource: String, CaseIterable, Sendable {
     case unknown
 }
 
-enum PurchaseResult: String, CaseIterable, Sendable {
+enum PurchaseResult: String, CaseIterable, Sendable, EventToken {
     case purchased, pending, failed, cancelled
 }
 
-enum RestoreResult: String, CaseIterable, Sendable {
+enum RestoreResult: String, CaseIterable, Sendable, EventToken {
     case restored, nothing, failed
 }
 
 /// Practice's cards, by name.
-enum PracticeStepValue: String, CaseIterable, Sendable {
+enum PracticeStepValue: String, CaseIterable, Sendable, EventToken {
     case delete, keep, later, undo
 
     init(_ step: PracticeDeck.Step) {
@@ -278,7 +288,7 @@ enum PracticeStepValue: String, CaseIterable, Sendable {
 /// Properties sent with every event, so every chart can be split by them. Registered with the logger, and
 /// again whenever one changes.
 struct SuperProperties: Equatable, Sendable {
-    enum Plan: String, Sendable { case free, once, monthly }
+    enum Plan: String, Sendable, EventToken { case free, once, monthly }
 
     var plan: Plan
     var photoAccess: PhotoAccessValue
@@ -298,7 +308,7 @@ struct SuperProperties: Equatable, Sendable {
 }
 
 /// The library's size, bucketed so it can't single anyone out.
-enum LibrarySizeBucket: String, CaseIterable, Sendable {
+enum LibrarySizeBucket: String, CaseIterable, Sendable, EventToken {
     case under1k = "<1k"
     case from1kTo5k = "1k-5k"
     case from5kTo20k = "5k-20k"
@@ -317,7 +327,7 @@ enum LibrarySizeBucket: String, CaseIterable, Sendable {
 }
 
 /// Which kind of build sent an event (the `build` super property), so test data can be filtered out.
-enum BuildChannel: String, CaseIterable, Sendable {
+enum BuildChannel: String, CaseIterable, Sendable, EventToken {
     case debug, testflight, appstore
 
     init(_ environment: DistributionEnvironment) {
@@ -370,6 +380,46 @@ extension ProductEventLogging {
 /// and any build without a project token.
 struct NoProductEvents: ProductEventLogging {
     func log(_: ProductEvent) {}
+}
+
+/// The logger a launch that may send gets: it builds the real one (`make`, PostHog) only once sharing is on, so
+/// a user who turned "Share usage data" off never has the SDK set up and nothing reaches PostHog at all, not
+/// even its config request. Turning it on builds it then, with the super properties registered so far; turning
+/// it off again opts the SDK out for the rest of the launch, and the next launch doesn't build it.
+final class SwitchingProductEvents: ProductEventLogging, @unchecked Sendable {
+    // Unchecked Sendable: every stored property is read and written under `lock`.
+    private let lock = NSLock()
+    private let make: @Sendable () -> any ProductEventLogging
+    private var live: (any ProductEventLogging)?
+    private var properties: SuperProperties?
+
+    init(sharing: Bool, make: @escaping @Sendable () -> any ProductEventLogging) {
+        self.make = make
+        if sharing { live = make() }
+    }
+
+    func log(_ event: ProductEvent) {
+        lock.withLock { live }?.log(event)
+    }
+
+    func register(_ properties: SuperProperties) {
+        lock.withLock {
+            self.properties = properties
+            return live
+        }?.register(properties)
+    }
+
+    func setSharing(_ isOn: Bool) {
+        let (logger, pending): ((any ProductEventLogging)?, SuperProperties?) = lock.withLock {
+            if isOn, live == nil {
+                live = make()
+                return (live, properties)
+            }
+            return (live, nil)
+        }
+        if let pending { logger?.register(pending) }
+        logger?.setSharing(isOn)
+    }
 }
 
 /// Decides whether this launch may send analytics at all (JUN-151). Pure, so `AnalyticsTests` can pin it.

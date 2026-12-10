@@ -128,6 +128,7 @@ private extension FeedViewModel {
 
     /// The product analytics logger for a real launch (JUN-151): PostHog where `AnalyticsPolicy` allows it, which
     /// in a debug build means Admin Tools' "Send analytics" is on, and never under tests. Mocks never reach here.
+    /// Even then PostHog is only set up while "Share usage data" is on (`SwitchingProductEvents`).
     static func productEvents() -> any ProductEventLogging {
         #if DEBUG
         let isDebug = true
@@ -141,7 +142,9 @@ private extension FeedViewModel {
             return NoProductEvents()
         }
         let sharing = UserDefaults.standard.object(forKey: DefaultsKey.shareUsage) as? Bool ?? true
-        return PostHogProductEvents(token: AppInfo.posthogToken, host: AppInfo.posthogHost, sharing: sharing)
+        return SwitchingProductEvents(sharing: sharing) {
+            PostHogProductEvents(token: AppInfo.posthogToken, host: AppInfo.posthogHost)
+        }
     }
 
     /// Saved progress and the feature index share one on-disk container.

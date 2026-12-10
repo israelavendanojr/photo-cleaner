@@ -4,21 +4,28 @@ import PostHog
 /// Sends product events to PostHog Cloud (JUN-151). The only file that imports PostHog; everything else goes
 /// through `ProductEventLogging`, and `scripts/check-posthog-import.sh` keeps it that way.
 ///
-/// Anonymous only: no `identify`, no person profiles, no GeoIP lookup. Nothing is captured automatically except
-/// the app lifecycle (opened, backgrounded, installed, updated): no screen views, no taps, no session replay,
-/// no surveys, no feature flags, and no swizzling. Every other event is a `ProductEvent` named in pure code.
-/// The SDK still fetches its project's remote config from the same host at launch; that request carries no event.
+/// Anonymous only: no `identify`, no person profiles, no GeoIP lookup, and the device's time zone is dropped from
+/// every event. Nothing is captured automatically except the app lifecycle (opened, backgrounded, installed,
+/// updated): no screen views, taps, rage clicks, session replay, surveys, feature flags or swizzling. Every other
+/// event is a `ProductEvent` named in pure code. Setup also fetches the project's remote config from PostHog's
+/// assets host (`us-assets.i.posthog.com`); that request carries no event.
 ///
-/// Built only where `AnalyticsPolicy.shouldSend` allows, and starts opted out when the user has turned
-/// Settings' "Share usage data" off. PostHog keeps its own copy of the choice too, so `setSharing` and the
-/// saved setting always move together.
+/// Built only by `SwitchingProductEvents`, once Settings' "Share usage data" is on, in launches
+/// `AnalyticsPolicy` allows. It starts opted in, overriding any opt-out PostHog saved itself; turning sharing off
+/// later opts it out for the rest of that launch.
+///
+/// Unchecked Sendable: it has no stored state of its own, and `PostHogSDK.shared` is safe to call from any thread
+/// (it queues and locks internally).
 final class PostHogProductEvents: ProductEventLogging, @unchecked Sendable {
-    init(token: String, host: String, sharing: Bool) {
+    init(token: String, host: String) {
         let config = PostHogConfig(projectToken: token, host: host)
         config.personProfiles = .never
         config.captureApplicationLifecycleEvents = true
         config.captureScreenViews = false
         config.enableSwizzling = false
+        config.captureElementInteractions = false
+        config.captureSwiftUIElementInteractions = false
+        config.rageClickConfig.enabled = false
         config.preloadFeatureFlags = false
         config.sendFeatureFlagEvent = false
         config.sessionReplay = false
@@ -28,10 +35,13 @@ final class PostHogProductEvents: ProductEventLogging, @unchecked Sendable {
         config.capturePushNotificationSubscriptions = false
         config.capturePushNotificationOpened = false
         config.errorTrackingConfig.autoCapture = false
-        config.optOut = !sharing
+        // A time zone is a coarse location; the app sends no location to PostHog.
+        config.setBeforeSend { event in
+            event.properties.removeValue(forKey: "$timezone")
+            return event
+        }
         PostHogSDK.shared.setup(config)
-        // The setting in the app wins over whatever PostHog saved from an earlier launch.
-        setSharing(sharing)
+        PostHogSDK.shared.optIn()
         Task {
             let channel = BuildChannel(await DistributionEnvironment.resolve())
             PostHogSDK.shared.register(["build": channel.rawValue])

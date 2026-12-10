@@ -616,7 +616,7 @@ final class FeedViewModel {
         // Only a real answer: onboarding's Allow, or a return from Settings to the no-access screen. Not every launch.
         let isAnswer = fromOnboarding || phase == .noAccess
         access = await library.requestAccess()
-        if isAnswer { analytics.log(.photoAccessResult(PhotoAccessValue(access))) }
+        analytics.accessRead(PhotoAccessValue(access), isAnswer: isAnswer)
         refreshAnalyticsContext()
         guard access != .denied else {
             isRequestingAccess = false
@@ -1971,7 +1971,8 @@ final class FeedViewModel {
         let cleared = card.items.filter { outcome[$0.id] == .delete }.reduce(0) { $0 + $1.bytes }
         if cleared > 0 { showChip(bytes: cleared) }
         if !isMock {
-            analytics.once(DefaultsKey.analyticsFirstSwipeSent, .firstSwipe(CardKind(card)))
+            // Before this decision is saved: nothing reviewed yet means it really is the first.
+            analytics.once(DefaultsKey.analyticsFirstSwipeSent, isFirst: { store.reviewedCount() == 0 }, .firstSwipe(CardKind(card)))
             tips.swiped()
             // Right after the first delete, the bin's tip points at the counter.
             if cleared > 0 { considerTip(.deleted) }

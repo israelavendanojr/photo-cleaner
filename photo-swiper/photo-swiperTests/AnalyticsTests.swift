@@ -25,8 +25,8 @@ struct AnalyticsTests {
     private static let now = Date(timeIntervalSince1970: 1_800_000_000)
 
     private func started(unlocked: Bool = true, defaults: UserDefaults? = nil, events: RecordingAnalytics? = nil,
-                         entitlements: TestEntitlements? = nil) async -> FeedViewModel {
-        let vm = FeedViewModel(library: library, builder: MockFeedBuilder(), store: InMemoryProgressStore(),
+                         entitlements: TestEntitlements? = nil, store: InMemoryProgressStore = InMemoryProgressStore()) async -> FeedViewModel {
+        let vm = FeedViewModel(library: library, builder: MockFeedBuilder(), store: store,
                                entitlements: entitlements ?? TestEntitlements(isUnlocked: unlocked),
                                defaults: defaults ?? self.defaults, events: events ?? self.events, now: { Self.now })
         await vm.start()
@@ -46,6 +46,33 @@ struct AnalyticsTests {
         let relaunched = await started(events: again)
         relaunched.decideCurrent(.right)
         #expect(again.named("first_swipe").isEmpty)
+    }
+
+    /// Someone who swiped before analytics existed isn't counted as swiping for the first time.
+    @Test func firstSwipeIsNotSentForAnUpgradingUser() async {
+        let store = InMemoryProgressStore()
+        let before = await started(defaults: freshDefaults(), events: RecordingAnalytics(), store: store)
+        before.decideCurrent(.right)
+
+        let upgraded = await started(store: store)
+        upgraded.decideCurrent(.right)
+
+        #expect(events.named("first_swipe").isEmpty)
+        #expect(defaults.bool(forKey: DefaultsKey.analyticsFirstSwipeSent), "Used up, so it's never sent late")
+    }
+
+    @Test func firstClearIsNotSentForAnUpgradingUser() async {
+        let store = InMemoryProgressStore()
+        let before = await started(defaults: freshDefaults(), events: RecordingAnalytics(), store: store)
+        before.decideCurrent(.left)
+        _ = await before.deleteNow(before.pendingItems)
+
+        let upgraded = await started(store: store)
+        upgraded.decideCurrent(.left)
+        _ = await upgraded.deleteNow(upgraded.pendingItems)
+
+        #expect(events.named("pile_clear_confirmed").count == 1)
+        #expect(events.named("first_pile_cleared").isEmpty)
     }
 
     @Test func aConfirmedClearIsTheNorthStarAndTheFirstIsActivation() async throws {
@@ -233,5 +260,131 @@ struct AnalyticsTests {
 
         #expect(vm.isPileFullNoticePresented)
         #expect(events.named("pile_full_hit") == [.pileFullHit])
+
+        // The deck refusing the swipe itself says so too.
+        vm.dismissPileFullNotice()
+        vm.refuseCurrent(.left)
+        #expect(events.named("pile_full_hit").count == 2)
+    }
+
+    @Test func aLockedFeaturesPaywallNamesTheFeature() async {
+        let vm = await started(unlocked: false)
+        vm.requestUnlock(.feedSort)
+        vm.paywallAppeared(.lockedFeature)
+        #expect(events.named("paywall_shown") == [.paywallShown(.lockedFeature, feature: .feedSort)])
+    }
+
+    /// Onboarding's offer can be gone back to and forth; it counts as shown once, and never as dismissed.
+    @Test func onboardingsOfferCountsOnce() async {
+        let vm = await started(unlocked: false)
+        for _ in 0..<3 {
+            vm.paywallAppeared(.onboarding)
+            vm.paywallDisappeared(.onboarding)
+        }
+        #expect(events.named("paywall_shown") == [.paywallShown(.onboarding, feature: nil)])
+        #expect(events.named("paywall_dismissed").isEmpty)
+    }
+
+    @Test func aFailedOrCancelledPurchaseIsCounted() async {
+        let entitlements = TestEntitlements(isUnlocked: false)
+        let vm = await started(entitlements: entitlements)
+        entitlements.unlockResult = .failed
+        _ = await vm.purchaseUnlock(.once)
+        vm.resetPurchaseStatus()
+        entitlements.unlockResult = .cancelled
+        _ = await vm.purchaseUnlock(.once)
+        #expect(events.named("purchase_finished") == [
+            .purchaseFinished(.once, source: nil, result: .failed),
+            .purchaseFinished(.once, source: nil, result: .cancelled),
+        ])
+    }
+
+    @Test func anAskToBuyApprovalUpdatesThePlan() async throws {
+        let entitlements = TestEntitlements(isUnlocked: false)
+        let vm = await started(entitlements: entitlements)
+        #expect(events.registered.last?.plan == .free)
+        entitlements.isUnlocked = true
+        entitlements.activePlan = .once
+        vm.entitlementChanged()
+        #expect(try #require(events.registered.last).plan == .once)
+    }
+
+    @Test func leavingFavoritesSendsTheAnswer() async {
+        library.needsPrompt = true
+        library.favoritesCount = 12
+        let vm = await started()
+        // Allow, then on from the primer, as the view does once access shows granted.
+        await vm.start()
+        await vm.advanceOnboarding()
+        #expect(vm.onboardingStep == .favorites)
+        vm.setSkipFavorites(true)
+        await vm.advanceOnboarding()
+        #expect(events.named("onboarding_favorites_answered") == [.onboardingFavoritesAnswered(skip: true)])
+    }
+
+    /// The no-access screen asks again every time the app comes back; only a changed answer is counted.
+    @Test func aDeniedAccessIsCountedOnlyWhenItChanges() async {
+        library.access = .denied
+        defaults.set(true, forKey: DefaultsKey.hasOnboarded)
+        let vm = await started()
+        #expect(vm.phase == .noAccess)
+        await vm.start()
+        await vm.start()
+        #expect(events.named("photo_access_result").isEmpty)
+
+        library.access = .full
+        await vm.start()
+        #expect(events.named("photo_access_result") == [.photoAccessResult(.full)])
+    }
+}
+
+/// Counts how often the real logger would have been built.
+private final class CountingFactory: @unchecked Sendable {
+    // Unchecked: only touched from the test that owns it.
+    let logger = RecordingAnalytics()
+    private(set) var made = 0
+    func make() -> any ProductEventLogging {
+        made += 1
+        return logger
+    }
+}
+
+/// The logger a sending launch gets (JUN-151): PostHog is set up only while "Share usage data" is on.
+struct SwitchingProductEventsTests {
+    private static let properties = SuperProperties(plan: .free, photoAccess: .full, librarySize: .under1k,
+                                                    onboarded: true, remindersOn: false)
+
+    @Test func optedOutNeverBuildsTheRealLogger() {
+        let factory = CountingFactory()
+        let events = SwitchingProductEvents(sharing: false) { factory.make() }
+        events.register(Self.properties)
+        events.log(.pileFullHit)
+        events.setSharing(false)
+        #expect(factory.made == 0)
+    }
+
+    @Test func turningSharingOnBuildsItOnceWithWhatWasRegistered() {
+        let factory = CountingFactory()
+        let events = SwitchingProductEvents(sharing: false) { factory.make() }
+        events.register(Self.properties)
+        events.log(.pileFullHit)
+
+        events.setSharing(true)
+        events.log(.pileFullHit)
+        events.setSharing(false)
+        events.setSharing(true)
+
+        #expect(factory.made == 1)
+        #expect(factory.logger.registered == [Self.properties])
+        #expect(factory.logger.events == [.pileFullHit], "Nothing from before sharing was on")
+        #expect(factory.logger.sharing == [true, false, true])
+    }
+
+    @Test func optedInBuildsItAtLaunch() {
+        let factory = CountingFactory()
+        let events = SwitchingProductEvents(sharing: true) { factory.make() }
+        events.log(.pileFullHit)
+        #expect(factory.made == 1)
+        #expect(factory.logger.events == [.pileFullHit])
     }
 }
