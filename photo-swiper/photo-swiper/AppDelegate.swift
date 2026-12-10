@@ -25,7 +25,8 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
     /// A tap on a refill reminder, or on Admin Tools' test copy of one, opens the feed.
     nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse) async {
         guard RefillReminder.routesToFeed(response.notification.request.identifier) else { return }
-        await MainActor.run { NotificationRouter.shared.requestFeed() }
+        let id = response.notification.request.identifier
+        await MainActor.run { NotificationRouter.shared.requestFeed(fromReminder: id) }
     }
 }
 
@@ -36,8 +37,11 @@ final class NotificationRouter {
     static let shared = NotificationRouter()
     /// Bumped per tap on a refill reminder: show the feed.
     private(set) var feedRequests = 0
+    /// The notification id of the reminder last tapped, for analytics (`reminder_opened`).
+    private(set) var lastReminderID: String?
 
-    func requestFeed() {
+    func requestFeed(fromReminder id: String? = nil) {
+        lastReminderID = id
         feedRequests += 1
     }
 }

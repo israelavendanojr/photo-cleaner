@@ -29,6 +29,50 @@ extension FeedViewModel {
         analytics.log(.paywallPlanSelected(plan))
     }
 
+    // MARK: Swiping
+
+    /// The app went to the background: the stretch of swiping ends.
+    func sceneBackgrounded() {
+        endFeedSession(.backgrounded)
+    }
+
+    /// The user went to another tab: the stretch of swiping ends.
+    func feedLeft() {
+        endFeedSession(.leftFeed)
+    }
+
+    func endFeedSession(_ reason: FeedSessionEnd) {
+        analytics.endFeedSession(reason, focus: feedFocus, sort: feedSort)
+    }
+
+    /// A real card was decided (`commit`): counted for the session, and for the features it used. A bundle
+    /// card uses its feature; each edit is committed, uses its features (on a free try or not), and any free
+    /// try it spent says how many are left today.
+    func noteCommit(card: FeedCard, direction: SwipeDirection, edits: [LibraryItem.ID: PendingEdit], trialSpend: FreeTrials.Spend?) {
+        analytics.swiped(direction, on: CardKind(card))
+        if let feature = card.feature { analytics.log(.featureUsed(feature, access: .unlocked)) }
+        let tried = Set(trialSpend?.features ?? [])
+        for item in card.items {
+            guard let edit = edits[item.id] else { continue }
+            let features = TrialGate.features(of: edit)
+            analytics.log(.editCommitted(EditKind(edit), savedBytes: edit.savedBytes(from: item.bytes),
+                                         viaTrial: features.contains(where: tried.contains)))
+            for feature in features {
+                analytics.log(.featureUsed(feature, access: tried.contains(feature) ? .trial : .unlocked))
+            }
+        }
+        for feature in trialSpend?.features ?? [] {
+            analytics.log(.trialUseSpent(feature, usesLeft: trials.remaining(feature)))
+        }
+    }
+
+    // MARK: Reminders
+
+    /// A refill reminder was tapped and opened the feed.
+    func reminderOpened(id: String) {
+        analytics.reminderOpened(id: id)
+    }
+
     /// Registers the super properties sent with every event, if any changed.
     func refreshAnalyticsContext() {
         let plan: SuperProperties.Plan = !isUnlocked ? .free : isSubscribed ? .monthly : .once

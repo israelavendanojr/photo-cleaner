@@ -65,7 +65,7 @@ extension FeedViewModel {
     /// records nothing.
     func replayTutorial() {
         tips.resetAll()
-        // Analytics spot: tutorial replayed.
+        analytics.log(.tutorialReplayed)
     }
 
     /// The feed went (caught up, or onboarding replayed). Its own covers went with it.

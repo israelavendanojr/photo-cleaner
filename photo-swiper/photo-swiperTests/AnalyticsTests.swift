@@ -336,6 +336,136 @@ struct AnalyticsTests {
         await vm.start()
         #expect(events.named("photo_access_result") == [.photoAccessResult(.full)])
     }
+
+    // MARK: Swiping (part b)
+
+    @Test func aStretchOfSwipingIsSentOnceAsItEnds() async throws {
+        let vm = await started()
+        vm.decideCurrent(.left)
+        vm.decideCurrent(.right)
+        vm.undo()
+        vm.decideCurrent(.up)
+
+        vm.sceneBackgrounded()
+        vm.sceneBackgrounded()
+
+        let summaries = events.events.compactMap { if case .feedSessionEnded(let s) = $0 { s } else { nil } }
+        let summary = try #require(summaries.first)
+        #expect(summaries.count == 1, "A second background with nothing new sends nothing")
+        #expect((summary.left, summary.right, summary.up, summary.undos) == (1, 1, 1, 1))
+        #expect(summary.ended == .backgrounded)
+        #expect(summary.sort == .recommended)
+    }
+
+    @Test func leavingTheFeedEndsTheStretch() async throws {
+        let vm = await started()
+        vm.decideCurrent(.left)
+        vm.feedLeft()
+        let summary = try #require(events.events.compactMap { if case .feedSessionEnded(let s) = $0 { s } else { nil } }.first)
+        #expect(summary.ended == .leftFeed)
+    }
+
+    @Test func runningOutOfSwipesEndsTheStretchAtTheWall() async throws {
+        let vm = FeedViewModel(library: library, builder: MockFeedBuilder(), store: InMemoryProgressStore(),
+                               entitlements: TestEntitlements(isUnlocked: false), defaults: defaults,
+                               allowanceStore: SwipeAllowanceStore(initial: SwipeAllowance(balance: 1, tunables: .standard, now: Self.now)),
+                               events: events, now: { Self.now })
+        await vm.start()
+        vm.decideCurrent(.right)
+        vm.decideCurrent(.right)
+
+        #expect(vm.isWallPresented)
+        let summary = try #require(events.events.compactMap { if case .feedSessionEnded(let s) = $0 { s } else { nil } }.first)
+        #expect(summary.ended == .outOfSwipes)
+        #expect(summary.right == 1)
+        #expect(events.named("swipe_wall_shown").count == 1)
+    }
+
+    @Test func refusedSwipesAreCounted() async throws {
+        let vm = FeedViewModel(library: library, builder: MockFeedBuilder(), store: InMemoryProgressStore(),
+                               entitlements: TestEntitlements(isUnlocked: false), defaults: defaults,
+                               freeTier: .fixed(FreeTierLimits(freeBinBytes: 1)), events: events, now: { Self.now })
+        await vm.start()
+        vm.decideCurrent(.left)
+        vm.refuseCurrent(.left)
+        vm.sceneBackgrounded()
+        let summary = try #require(events.events.compactMap { if case .feedSessionEnded(let s) = $0 { s } else { nil } }.first)
+        #expect(summary.refused == 1)
+    }
+
+    // MARK: Features (part b)
+
+    @Test func filteringAndSortingAreFeatureUses() async {
+        let vm = await started()
+        vm.focusFeed(on: .allVideos)
+        vm.focusFeed(on: .allVideos)
+        vm.sortFeed(by: .largest)
+        vm.sortFeed(by: .recommended)
+        #expect(events.named("feature_used") == [
+            .featureUsed(.feedFilters, access: .unlocked, focus: .allVideos),
+            .featureUsed(.feedSort, access: .unlocked, sort: .largest),
+        ])
+    }
+
+    @Test func aLockedFeatureTapIsCountedOncePerPrompt() async {
+        let vm = await started(unlocked: false)
+        vm.requestUnlock(.feedSort)
+        vm.requestUnlock(.feedSort)
+        vm.lockedPromptDismissed()
+        vm.requestUnlock(.feedSort)
+        #expect(events.named("locked_feature_tapped") == [.lockedFeatureTapped(.feedSort), .lockedFeatureTapped(.feedSort)])
+    }
+
+    @Test func replayingTheTutorialAndTheReviewPromptAreCounted() async {
+        let vm = await started()
+        vm.replayTutorial()
+        vm.finishReviewPrompt(asked: false)
+        vm.finishReviewPrompt(asked: true)
+        #expect(events.named("tutorial_replayed").count == 1)
+        #expect(events.named("review_prompt_asked").count == 1)
+    }
+
+    // MARK: Coming back (part b)
+
+    @Test func turningRemindersOnAndOffIsCounted() async {
+        let center = FakeNotificationCenter()
+        center.grants = false
+        let vm = FeedViewModel(library: library, builder: MockFeedBuilder(), store: InMemoryProgressStore(),
+                               entitlements: TestEntitlements(isUnlocked: false), defaults: defaults,
+                               notifier: RefillNotifier(center: center, defaults: defaults), events: events, now: { Self.now })
+        await vm.start()
+
+        await vm.remindWhenSwipesAreBack()
+        center.grants = true
+        await vm.setRemindersEnabled(true)
+        await vm.setRemindersEnabled(false)
+
+        #expect(events.named("reminder_permission_result") ==
+            [.reminderPermissionResult(granted: false), .reminderPermissionResult(granted: true)])
+        #expect(events.named("reminders_toggled") == [
+            .remindersToggled(on: false, from: .onboarding),
+            .remindersToggled(on: true, from: .settings),
+            .remindersToggled(on: false, from: .settings),
+        ])
+        #expect(events.registered.last?.remindersOn == false)
+    }
+
+    @Test func aTappedReminderNamesItsLine() async {
+        defaults.set([RefillReminder.fullID: 2], forKey: DefaultsKey.refillReminderLastLines)
+        let vm = await started()
+        vm.reminderOpened(id: RefillReminder.fullID)
+        vm.reminderOpened(id: RefillReminder.nextID)
+        vm.reminderOpened(id: RefillReminder.testIDPrefix + RefillReminder.fullID)
+        #expect(events.named("reminder_opened") == [.reminderOpened(.full, line: 2), .reminderOpened(.refill, line: nil)])
+    }
+
+    @Test func aBundleCardIsAFeatureUse() async throws {
+        let vm = await started()
+        while let card = vm.currentCard, card.feature == nil { vm.decideCurrent(.right) }
+        let feature = try #require(vm.currentCard?.feature)
+        vm.decideCurrent(.right)
+        #expect(events.named("feature_used").contains(.featureUsed(feature, access: .unlocked)))
+    }
 }
 
 /// Counts how often the real logger would have been built.

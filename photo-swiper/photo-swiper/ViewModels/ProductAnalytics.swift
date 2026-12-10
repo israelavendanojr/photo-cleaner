@@ -96,6 +96,32 @@ final class ProductAnalytics {
         if !unlocked, source != .onboarding { events.log(.paywallDismissed(source)) }
     }
 
+    // MARK: Swiping
+
+    /// This stretch of swiping, sent as one `feed_session_ended` when it ends.
+    private var tally = SwipeTally()
+
+    func swiped(_ direction: SwipeDirection, on kind: CardKind) { tally.decided(direction, on: kind, at: now()) }
+    func undid() { tally.undid(at: now()) }
+    func refusedSwipe() { tally.refusedSwipe(at: now()) }
+
+    /// Ends the stretch of swiping, sending its summary if anything happened in it.
+    func endFeedSession(_ reason: FeedSessionEnd, focus: FocusTarget?, sort: FeedSort) {
+        guard let summary = tally.end(reason, focus: focus, sort: sort, at: now()) else { return }
+        events.log(.feedSessionEnded(summary))
+    }
+
+    // MARK: Reminders
+
+    /// A refill reminder with notification id `id` was tapped. Its line is the last one its kind scheduled
+    /// (`DefaultsKey.refillReminderLastLines`): each kind has only one reminder pending at a time, so that's the
+    /// one that showed. Admin Tools' test copies aren't counted.
+    func reminderOpened(id: String) {
+        guard let kind = ReminderKindValue(id: id) else { return }
+        let lines = defaults.dictionary(forKey: DefaultsKey.refillReminderLastLines) as? [String: Int]
+        events.log(.reminderOpened(kind, line: lines?[id]))
+    }
+
     // MARK: Super properties and sharing
 
     /// Registers `properties` with the logger, unless they're what it already has.

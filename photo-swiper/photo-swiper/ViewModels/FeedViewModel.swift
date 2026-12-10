@@ -90,7 +90,12 @@ final class FeedViewModel {
     private(set) var isPileFullNoticePresented = false
     /// The user tried to commit a locked feature (`FeatureAccess.locked`): RootView shows the paywall.
     /// For a card, it names that card so closing the paywall unbundles only that one.
-    private(set) var lockedPrompt: LockedPrompt?
+    private(set) var lockedPrompt: LockedPrompt? {
+        didSet {
+            // Every way a locked feature asks for the paywall comes through here.
+            if let feature = lockedPrompt?.feature, feature != oldValue?.feature { analytics.log(.lockedFeatureTapped(feature)) }
+        }
+    }
     /// Something about the last delete the user should know, e.g. items the system refused.
     private(set) var deleteNotice: String?
     /// The item whose file is being prepared for the share sheet (JUN-8). Its card's button shows a spinner.
@@ -366,7 +371,10 @@ final class FeedViewModel {
     var upsellFreedBytes: Int64 { followUps.upsellFreedBytes }
     func releaseReviewPrompt() { followUps.releaseReviewPrompt() }
     func finishDeleteUpsell(shown: Bool) { followUps.finishDeleteUpsell(shown: shown) }
-    func finishReviewPrompt(asked: Bool) { followUps.finishReviewPrompt(asked: asked) }
+    func finishReviewPrompt(asked: Bool) {
+        followUps.finishReviewPrompt(asked: asked)
+        if asked { analytics.log(.reviewPromptAsked) }
+    }
 
     // MARK: Reminders
 
@@ -375,11 +383,19 @@ final class FeedViewModel {
     var clutterEstimate: ClutterEstimate? { reminders.clutterEstimate }
     var canRemind: Bool { reminders.canRemind }
     var daysToFinish: Double? { reminders.daysToFinish(swipesPerDay: allowanceTunables.swipesPerDay) }
-    func remindWhenSwipesAreBack() async {
+    /// "Remind me", from onboarding's reminders step (or `from` elsewhere): asks for permission, then schedules.
+    func remindWhenSwipesAreBack(from source: ReminderSource = .onboarding) async {
         await reminders.remindWhenSwipesAreBack(state: { reminderAllowance })
+        noteRemindersChanged(asked: true, from: source)
     }
     func setRemindersEnabled(_ on: Bool) async {
         await reminders.setRemindersEnabled(on, state: { reminderAllowance })
+        noteRemindersChanged(asked: on, from: .settings)
+    }
+    /// Reminders were turned on (`asked`, which went through the permission prompt) or off.
+    private func noteRemindersChanged(asked: Bool, from source: ReminderSource) {
+        if asked { analytics.log(.reminderPermissionResult(granted: isRemindersOptedIn)) }
+        analytics.log(.remindersToggled(on: isRemindersOptedIn, from: source))
         refreshAnalyticsContext()
     }
     func refreshReminderPermission() async { await reminders.refreshReminderPermission() }
@@ -589,6 +605,7 @@ final class FeedViewModel {
     func markCompleteCelebrated() {
         hasCelebratedComplete = true
         defaults.set(true, forKey: DefaultsKey.celebratedComplete)
+        if !debugSimulatesComplete { analytics.log(.libraryCompleted) }
     }
 
     /// Called at launch, from onboarding's Allow button, and again from the no-access screen
@@ -862,6 +879,11 @@ final class FeedViewModel {
 
     /// Sets the deck's phase, or holds it while onboarding is still up.
     private func enterDeckPhase(_ next: FeedPhase) {
+        // Ran out while swiping; a launch that restores a finished deck isn't counted.
+        if next == .caughtUp, phase == .feed {
+            endFeedSession(.caughtUp)
+            analytics.log(.caughtUpReached)
+        }
         if let next = onboarding.route(next) { phase = next }
     }
 
@@ -889,6 +911,7 @@ final class FeedViewModel {
     /// opens the wall.
     func refuse(_ direction: SwipeDirection, cardID: FeedCard.ID) {
         guard let card = currentCard, card.id == cardID else { return }
+        analytics.refusedSwipe()
         if isLocked(card), let feature = card.feature {
             lockedPrompt = LockedPrompt(feature: feature, cardID: card.id)
             return
@@ -1074,6 +1097,7 @@ final class FeedViewModel {
 
     func undo() {
         guard canUndo, let last = history.popLast() else { return }
+        analytics.undid()
         index = last.index
         decisions = last.decisions
         marks = last.marks
@@ -1383,6 +1407,7 @@ final class FeedViewModel {
         defer { showFeed() }
         guard focus != feedFocus else { return }
         feedFocus = focus
+        if let focus { analytics.log(.featureUsed(.feedFilters, access: .unlocked, focus: focus)) }
         dealtWhileFocused = Set(session?.items.map(\.id) ?? [])
         if let focus {
             let only = focus == .savedForLater ? store.laterIDs() : nil
@@ -1415,6 +1440,7 @@ final class FeedViewModel {
             return
         }
         chosenSort = sort
+        if sort != .recommended { analytics.log(.featureUsed(.feedSort, access: .unlocked, sort: sort)) }
         let dropped = dropUpcoming { _ in true }
         // While focused, what was dealt stays out of later pages; these must come back, in the new order.
         dealtWhileFocused.subtract(dropped)
@@ -1591,6 +1617,9 @@ final class FeedViewModel {
         case .locked where choice != .dark: return false
         case .locked, .unlocked: break
         }
+        if choice != appearance, featureAccess(.appearance) == .unlocked {
+            analytics.log(.featureUsed(.appearance, access: .unlocked))
+        }
         appearanceChoice = choice
         defaults.set(choice.rawValue, forKey: DefaultsKey.appearance)
         return true
@@ -1631,6 +1660,7 @@ final class FeedViewModel {
             // Only the top card's button is live; anything else would be downloaded only to be thrown away.
             guard sharePreparingID == nil, sharePayload == nil, currentCard?.items.contains(where: { $0.id == item.id }) == true
             else { return }
+            analytics.log(.featureUsed(.sharing, access: .unlocked))
             let attempt = UUID()
             shareAttempt = attempt
             sharePreparingID = item.id
@@ -1741,6 +1771,8 @@ final class FeedViewModel {
     /// Opens the wall: the countdown, what's left, and the unlock. The deck stays underneath.
     func presentWall() {
         refreshAllowance()
+        endFeedSession(.outOfSwipes)
+        analytics.log(.swipeWallShown(minutesToRefill: RefillWait(until: nextRefillAt, now: now())))
         gate.openWall()
         followUps.wallShown()
         Task { await reminders.refreshEstimate(similarAhead: { similarAhead }) }
@@ -1973,6 +2005,7 @@ final class FeedViewModel {
         if !isMock {
             // Before this decision is saved: nothing reviewed yet means it really is the first.
             analytics.once(DefaultsKey.analyticsFirstSwipeSent, isFirst: { store.reviewedCount() == 0 }, .firstSwipe(CardKind(card)))
+            noteCommit(card: card, direction: direction, edits: edits, trialSpend: trialSpend)
             tips.swiped()
             // Right after the first delete, the bin's tip points at the counter.
             if cleared > 0 { considerTip(.deleted) }
