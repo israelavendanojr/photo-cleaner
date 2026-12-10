@@ -79,6 +79,13 @@ final class FeedViewModel {
     /// Access was just granted from onboarding and the first session is being built.
     /// Onboarding stays up meanwhile instead of a loading screen.
     private(set) var isPreparingFirstSession = false
+    /// The `skipFavorites` the first page from onboarding was dealt with. Nil for a restored deck, which
+    /// is never dealt again. See `rebuildFirstPageIfStale()`.
+    @ObservationIgnored private var firstPageSkipsFavorites: Bool?
+    /// Deals onboarding's first page again after the Favorites answer changed. Nil when none is running.
+    @ObservationIgnored private var firstPageRebuild: Task<Void, Never>?
+    /// Counts rebuilds, so only the latest one lands.
+    @ObservationIgnored private var firstPageRebuilds = 0
     /// A free user's swipe was refused because the pile is full. FeedView shows it.
     private(set) var isPileFullNoticePresented = false
     /// The user tried to commit a locked feature (`FeatureAccess.locked`): RootView shows the paywall.
@@ -591,12 +598,13 @@ final class FeedViewModel {
             phase = .noAccess
             return false
         }
-        // Still "requesting" while the Favorites load, so a second tap on Allow can't start again.
+        // Still "requesting" while the Favorites load and are counted, so a second tap on Allow can't start again.
+        let favoriteCount = fromOnboarding ? await library.favoriteCount() : 0
         if fromOnboarding { await loadOnboardingUserPhotos() }
         isRequestingAccess = false
         if fromOnboarding {
             isPreparingFirstSession = true
-            onboarding.accessGranted()
+            onboarding.accessGranted(favoriteCount: favoriteCount)
         } else {
             phase = .loading
         }
@@ -621,10 +629,17 @@ final class FeedViewModel {
         await reopenWronglyGone()
         // The saved deck always comes back, on the exact card. With nothing saved, or nothing in it, a fresh one is dealt.
         let saved = store.loadSession().flatMap { $0.session.cards.isEmpty ? nil : $0 }
+        var dealtSkipping = skipFavorites
         // Captions can do without place names for the first page; they arrive with the next.
-        let next = saved == nil
+        var next = saved == nil
             ? await makeSession(number: store.lastSessionNumber() + 1, placeBudget: fromOnboarding ? .zero : nil)
             : nil
+        // Favorites were answered the other way, and left, while it was dealt: dealt again before it's shown,
+        // since onboarding may already have finished and be waiting on it.
+        while fromOnboarding, next != nil, onboarding.hasLeftFavorites, skipFavorites != dealtSkipping {
+            dealtSkipping = skipFavorites
+            next = await makeSession(number: store.lastSessionNumber() + 1, placeBudget: .zero)
+        }
         if fromOnboarding {
             let remaining = firstSessionMinimum - (clock.now - started)
             if remaining > .zero { try? await Task.sleep(for: remaining) }
@@ -635,6 +650,7 @@ final class FeedViewModel {
             if deckPhase == .feed, currentCard == nil { await appendPage() }
         } else if let next {
             apply(next)
+            if fromOnboarding { firstPageSkipsFavorites = dealtSkipping }
         }
         isPreparingFirstSession = false
         refreshTotals()
@@ -647,17 +663,66 @@ final class FeedViewModel {
     // MARK: Onboarding
 
     var onboardingStep: OnboardingStep { onboarding.onboardingStep }
-    var offersReminderStep: Bool { onboarding.offersReminderStep }
+    /// Onboarding ends on reminders, after the offer.
+    var offersReminderStep: Bool { onboarding.showsReminderStep(isUnlocked: isUnlocked) }
+    /// Onboarding asks about Favorites, since the user has some.
+    var offersFavoritesStep: Bool { onboarding.offersFavoritesStep }
+    /// How many Favorites the user has shared with the app, for onboarding's Favorites step.
+    var onboardingFavoriteCount: Int { onboarding.favoriteCount }
     var isOnboardingAccessGranted: Bool { onboarding.isOnboardingAccessGranted }
-    /// Onboarding will end on the unlock offer.
+    /// Onboarding will show the unlock offer.
     var offersUpsellStep: Bool { onboarding.offersUpsellStep(isUnlocked: isUnlocked) }
-    /// Onboarding's last step is done but the first deck is still being built. The step shows progress meanwhile.
+    /// Onboarding's last step is done but the first deck is still being built (or dealt again for the Favorites answer).
+    /// Whichever step was last shows progress meanwhile (`onboardingPreparingNotice`).
     var isLeavingOnboarding: Bool { phase == .onboarding && onboarding.isOnboardingAccessGranted && !onboarding.holdsOnboarding }
 
     /// Moves onboarding past photo access to the next step that applies, or finishes it.
     func advanceOnboarding() async {
         guard phase == .onboarding, onboarding.isOnboardingAccessGranted else { return }
-        if await onboarding.advance(isUnlocked: { isUnlocked }) { finishOnboarding() }
+        let leaving = onboarding.onboardingStep
+        let finished = await onboarding.advance(isUnlocked: { isUnlocked })
+        // Only the answer as Favorites is left counts, however often it was flipped there.
+        if leaving == .favorites { rebuildFirstPageIfStale() }
+        if finished { finishOnboarding() }
+    }
+
+    /// Deals onboarding's first page again when the Favorites answer differs from the one it was dealt with:
+    /// it was dealt as access was granted, before the question was asked. Runs underneath the steps that
+    /// follow, without holding up Continue. The held phase is let go meanwhile, so the feed can't open on
+    /// the old page; if onboarding finishes first, `isLeavingOnboarding` holds the last step until the new
+    /// page lands. A restored deck is never dealt again (the answer applies from its next page), nor one
+    /// the user has started on; nor is the old page if the app is closed mid-rebuild, since it's saved and
+    /// comes back as a restored deck. A page still being dealt when Favorites is left is dealt again in
+    /// `loadDeck` instead.
+    private func rebuildFirstPageIfStale() {
+        guard phase == .onboarding, onboarding.hasLeftFavorites, let dealt = firstPageSkipsFavorites,
+              dealt != skipFavorites, index == 0, decisions.isEmpty else { return }
+        firstPageSkipsFavorites = skipFavorites
+        onboarding.discardHeldPhase()
+        // Pages being built for the old answer are thrown away.
+        deckGeneration += 1
+        pageTask?.cancel()
+        pageTask = nil
+        let number = session?.number ?? store.lastSessionNumber() + 1
+        // Taken now, so the page is dealt with the answer recorded above.
+        var options = pageOptions()
+        options.placeBudget = .zero
+        firstPageRebuilds += 1
+        let rebuild = firstPageRebuilds
+        firstPageRebuild = Task { [weak self] in
+            guard let self else { return }
+            let next = gated(await builder.makeSession(number: number, options: options))
+            // A later answer has its own rebuild, which has replaced this one's handle.
+            guard rebuild == firstPageRebuilds else { return }
+            firstPageRebuild = nil
+            guard phase == .onboarding else { return }
+            apply(next)
+        }
+    }
+
+    /// Returns once onboarding's first page has been dealt again, if it's being dealt again. For tests.
+    func waitForFirstPageRebuild() async {
+        while let task = firstPageRebuild { await task.value }
     }
 
     /// How far the library scan has got, for "Your library". From the index scheduler; without one (mocks,
@@ -717,14 +782,15 @@ final class FeedViewModel {
         onboarding.answerReason(answer, detail: detail)
     }
 
-    /// Skips Favorites or lets them in, from onboarding's Favorites question: the same setting as Settings'
-    /// toggle, saved as it's set. It applies to the next page built.
+    /// Skips Favorites or lets them in, from onboarding's Favorites step: the same setting as Settings'
+    /// toggle, saved as it's set. It applies to the next page built, and leaving the step deals the first
+    /// page again if it was dealt the other way (`rebuildFirstPageIfStale()`).
     func setSkipFavorites(_ skip: Bool) {
         skipFavorites = skip
     }
 
-    /// Back one step after photo access: the offer to practice; practice to reminders where they were shown,
-    /// otherwise to "Your library"; reminders to "Your library", and from there to the primer.
+    /// Back one step after photo access: reminders to the offer, the offer to practice, practice to
+    /// "Your library", then Favorites where they were asked about, and from there to the primer.
     func goBackInOnboarding() {
         guard canGoBackInOnboarding else { return }
         onboarding.goBack()

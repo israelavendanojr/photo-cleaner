@@ -37,6 +37,11 @@ struct MockPhotoLibrary: PhotoLibraryProviding {
         return OnboardingPhotos.pick(favorites: favorites, others: recentPhotos, count: count, using: &generator)
     }
 
+    /// How many Favorites onboarding says the mock library has. The mock deck deals some once they're let in.
+    var favoritesCount = 214
+
+    func favoriteCount() async -> Int { favoritesCount }
+
     func stats() async -> LibraryStats {
         LibraryStats(totalItems: totalItems, reviewedItems: reviewedItems, freedBytes: 0)
     }

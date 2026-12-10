@@ -11,9 +11,14 @@ final class OnboardingFlow {
     /// Photo access was granted from onboarding. The primer can't be left backward from here.
     private(set) var isOnboardingAccessGranted = false
     private(set) var onboardingStep = OnboardingStep.intro
-    /// Onboarding will offer reminders after "Your library". Settled at launch, and re-checked when
-    /// "Your library" is left.
+    /// Reminders can be offered at the end of onboarding, to a user carrying on free
+    /// (`showsReminderStep(isUnlocked:)`). Settled at launch, and re-checked when practice is left.
     private(set) var offersReminderStep = false
+    /// How many Favorites the user has shared with the app, counted as access is granted. Only decides
+    /// whether the Favorites step shows, and its words; never stored.
+    private(set) var favoriteCount = 0
+    /// The Favorites step has been left forward, so its answer now applies to the first page.
+    private(set) var hasLeftFavorites = false
     /// Onboarding stays up after access is granted until its last step, while the deck is dealt underneath.
     private(set) var holdsOnboarding = false
     /// Where the deck stands while onboarding holds the screen. Becomes `phase` when onboarding finishes.
@@ -91,8 +96,17 @@ final class OnboardingFlow {
         return library.needsAccessPrompt()
     }
 
-    /// Onboarding will end on the unlock offer.
+    /// Onboarding will show the unlock offer.
     func offersUpsellStep(isUnlocked: Bool) -> Bool { !isUnlocked || isReplayingOnboarding }
+
+    /// Onboarding asks about Favorites only when there are some to leave out. A debug replay always asks.
+    var offersFavoritesStep: Bool { favoriteCount > 0 || isReplayingOnboarding }
+
+    /// Reminders come last, after the offer, and only for a user carrying on free: an unlocked user has no
+    /// refill to be reminded of. A debug replay shows them regardless.
+    func showsReminderStep(isUnlocked: Bool) -> Bool {
+        offersReminderStep && offersUpsellStep(isUnlocked: isUnlocked) && (!isUnlocked || isReplayingOnboarding)
+    }
 
     /// Onboarding is opening at launch.
     func enter() {
@@ -100,7 +114,7 @@ final class OnboardingFlow {
         isReplayingOnboarding = defaults.bool(forKey: DefaultsKey.debugShowOnboarding)
     }
 
-    /// Works out whether reminders will be offered after "Your library".
+    /// Works out whether reminders can be offered at the end of onboarding.
     func settleReminderOffer() async {
         offersReminderStep = await reminderStepApplies()
     }
@@ -113,33 +127,42 @@ final class OnboardingFlow {
     }
 
     /// Photo access was granted from onboarding, which now holds the screen until its last step.
-    func accessGranted() {
+    /// - Parameter favoriteCount: How many Favorites the user has shared with the app.
+    func accessGranted(favoriteCount: Int = 0) {
+        self.favoriteCount = favoriteCount
         isOnboardingAccessGranted = true
         holdsOnboarding = true
     }
 
     /// Moves onboarding past photo access to the next step that applies. True when none is left and it should finish.
-    /// "Your library" always comes first, then reminders where they apply, then practice, then the offer where
-    /// it applies. The optional steps are checked as they're reached, so e.g. a restore that lands meanwhile
-    /// skips the offer.
+    /// Favorites where there are some, then "Your library" and practice, always; then the offer where it applies,
+    /// then reminders where they apply to a user carrying on free. The optional steps are checked as they're
+    /// reached, so a purchase or restore at the offer finishes without reminders.
     func advance(isUnlocked: () -> Bool) async -> Bool {
         switch onboardingStep {
         case .intro:
+            onboardingStep = offersFavoritesStep ? .favorites : .library
+            return false
+        case .favorites:
+            hasLeftFavorites = true
             onboardingStep = .library
             return false
         case .library:
-            // Once offered it stays, so coming back through after answering iOS still shows it.
-            if !offersReminderStep { offersReminderStep = await reminderStepApplies() }
-            onboardingStep = offersReminderStep ? .notifications : .practice
-            return false
-        case .notifications:
             onboardingStep = .practice
             return false
         case .practice:
             guard offersUpsellStep(isUnlocked: isUnlocked()) else { return true }
+            // Once offered it stays, so coming back through after answering iOS still shows it.
+            if !offersReminderStep { offersReminderStep = await reminderStepApplies() }
+            // Back may have been tapped while iOS was asked.
+            guard onboardingStep == .practice else { return false }
             onboardingStep = .upsell
             return false
         case .upsell:
+            guard showsReminderStep(isUnlocked: isUnlocked()) else { return true }
+            onboardingStep = .notifications
+            return false
+        case .notifications:
             return true
         }
     }
@@ -147,15 +170,22 @@ final class OnboardingFlow {
     /// There's a step after photo access to go back from. `FeedViewModel` adds the phase and purchase checks.
     var canGoBack: Bool { holdsOnboarding && onboardingStep != .intro }
 
-    /// Back one step after photo access: the offer to practice; practice to reminders where they were shown,
-    /// otherwise to "Your library"; reminders to "Your library", and "Your library" to the primer.
+    /// Back one step after photo access: reminders to the offer, the offer to practice, practice to
+    /// "Your library", "Your library" to Favorites where they were asked about, and on to the primer.
     func goBack() {
         switch onboardingStep {
+        case .notifications: onboardingStep = .upsell
         case .upsell: onboardingStep = .practice
-        case .practice: onboardingStep = offersReminderStep ? .notifications : .library
-        case .notifications: onboardingStep = .library
-        case .library, .intro: onboardingStep = .intro
+        case .practice: onboardingStep = .library
+        case .library: onboardingStep = offersFavoritesStep ? .favorites : .intro
+        case .favorites, .intro: onboardingStep = .intro
         }
+    }
+
+    /// Lets go of the deck's held phase while the first page is dealt again, so the feed can't open on the
+    /// old one; the new page's `route(_:)` holds it again, or passes it through if onboarding has finished.
+    func discardHeldPhase() {
+        heldPhase = nil
     }
 
     /// Lets the feed replace onboarding. Returns the deck's held phase to apply, or nil if the first

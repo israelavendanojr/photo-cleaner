@@ -81,4 +81,33 @@ extension View {
                 .onboardingEntrance(order: footerOrder)
         }
     }
+
+    /// Onboarding's last step, once left, while the first deck is still being dealt: "Finding your first
+    /// photos…" below the page, which stops taking touches until the feed replaces it. Whichever step is
+    /// last uses it, since `isLeavingOnboarding` is only ever true on the step just left.
+    func onboardingPreparingNotice(isShown: Bool) -> some View {
+        allowsHitTesting(!isShown)
+            .safeAreaInset(edge: .bottom, spacing: 0) {
+                if isShown { OnboardingPreparingNotice() }
+            }
+            .animation(DS.Motion.calm, value: isShown)
+    }
+}
+
+/// "Finding your first photos…", with a spinner, for `onboardingPreparingNotice(isShown:)`.
+private struct OnboardingPreparingNotice: View {
+    var body: some View {
+        HStack(spacing: DS.Spacing.xs) {
+            ProgressView()
+                .tint(DS.Palette.secondary)
+            Text("Finding your first photos…")
+                .font(.footnote)
+                .foregroundStyle(DS.Palette.secondary)
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.vertical, DS.Spacing.m)
+        .accessibilityElement(children: .combine)
+        .accessibilityIdentifier("onboarding.preparing")
+        .transition(.opacity)
+    }
 }

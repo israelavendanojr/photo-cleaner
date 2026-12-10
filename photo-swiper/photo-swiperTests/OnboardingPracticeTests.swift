@@ -38,15 +38,14 @@ struct OnboardingPracticeTests {
 
     // MARK: Where it falls
 
-    /// Forward and back through the steps after "Your library" (JUN-188): reminders, where they're offered,
-    /// come before practice, and the offer, where it's made, after it.
+    /// Forward and back through the steps after "Your library" (JUN-188): practice, then the offer where it's
+    /// made, then reminders where they're offered to a user carrying on free.
     @Test(arguments: [(true, true), (true, false), (false, true), (false, false)])
     func stepsAfterYourLibraryGoBothWays(reminders: Bool, offer: Bool) async {
         let vm = await launched(unlocked: !offer, reminders: reminders)
-        var expected: [OnboardingStep] = [.library]
-        if reminders { expected.append(.notifications) }
-        expected.append(.practice)
+        var expected: [OnboardingStep] = [.library, .practice]
         if offer { expected.append(.upsell) }
+        if offer && reminders { expected.append(.notifications) }
 
         var seen: [OnboardingStep] = [vm.onboardingStep]
         for _ in 1..<expected.count {
@@ -72,47 +71,49 @@ struct OnboardingPracticeTests {
         #expect(vm.phase == .feed)
     }
 
-    @Test func practiceComesAfterYourLibraryAndRemindersThenTheOffer() async {
+    @Test func practiceComesAfterYourLibraryThenTheOfferThenReminders() async {
         let vm = await launched()
-        await vm.advanceOnboarding()
-        #expect(vm.onboardingStep == .notifications)
         await vm.advanceOnboarding()
         #expect(vm.onboardingStep == .practice)
         await vm.advanceOnboarding()
         #expect(vm.onboardingStep == .upsell)
         await vm.advanceOnboarding()
+        #expect(vm.onboardingStep == .notifications)
+        await vm.advanceOnboarding()
         #expect(vm.phase == .feed)
     }
 
-    @Test func withoutRemindersYourLibraryGoesStraightToPractice() async {
+    @Test func withoutRemindersTheOfferIsLast() async {
         let vm = await launched(reminders: false)
         await vm.advanceOnboarding()
         #expect(vm.onboardingStep == .practice)
         await vm.advanceOnboarding()
         #expect(vm.onboardingStep == .upsell)
-    }
-
-    @Test func unlockedUsersPracticeTooThenOnboardingEnds() async {
-        let vm = await launched(unlocked: true, reminders: false)
-        await vm.advanceOnboarding()
-        #expect(vm.onboardingStep == .practice)
-        #expect(vm.phase == .onboarding)
         await vm.advanceOnboarding()
         #expect(vm.phase == .feed)
     }
 
+    @Test func unlockedUsersPracticeTooThenOnboardingEnds() async {
+        let vm = await launched(unlocked: true)
+        await vm.advanceOnboarding()
+        #expect(vm.onboardingStep == .practice)
+        #expect(vm.phase == .onboarding)
+        await vm.advanceOnboarding()
+        #expect(vm.phase == .feed, "No offer, and so no reminders")
+    }
+
     // MARK: Going back
 
-    @Test func backGoesOfferToPracticeToRemindersToYourLibrary() async {
+    @Test func backGoesRemindersToOfferToPracticeToYourLibrary() async {
         let vm = await launched()
         for _ in 0..<3 {
             await vm.advanceOnboarding()
         }
+        #expect(vm.onboardingStep == .notifications)
+        vm.goBackInOnboarding()
         #expect(vm.onboardingStep == .upsell)
         vm.goBackInOnboarding()
         #expect(vm.onboardingStep == .practice)
-        vm.goBackInOnboarding()
-        #expect(vm.onboardingStep == .notifications)
         vm.goBackInOnboarding()
         #expect(vm.onboardingStep == .library)
     }

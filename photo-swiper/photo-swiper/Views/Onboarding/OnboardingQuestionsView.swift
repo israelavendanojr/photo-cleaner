@@ -1,8 +1,8 @@
 import SwiftUI
 
-/// Onboarding's first question, "What's taking up space?": pick any, or "Not sure" on its own (JUN-159).
+/// Onboarding's second question, "What's taking up space?", just before photo access: pick any, or "Not sure" on its own (JUN-159).
 /// "All of the above" picks the four specific answers at once (JUN-166), and is checked whenever they all are.
-/// The answers name what the photo access page will look for; they never change the deck.
+/// The answers name what the photo access page, next, will look for; they never change the deck.
 struct SpaceQuestionView: View {
     @Environment(FeedViewModel.self) private var vm
     let onContinue: () -> Void
@@ -45,8 +45,8 @@ struct SpaceQuestionView: View {
     }
 }
 
-/// Onboarding's second question, "What brings you here?" (JUN-159). Tapping an answer picks it and Continue
-/// moves on, as on the first question, so a pick can be changed before going on. "Other" also opens a line
+/// Onboarding's first question, "What brings you here?" (JUN-159). Tapping an answer picks it and Continue
+/// moves on, as on the second question, so a pick can be changed before going on. "Other" also opens a line
 /// to type in. The typed words stay on the phone and aren't used yet.
 struct ReasonQuestionView: View {
     @Environment(FeedViewModel.self) private var vm
@@ -126,10 +126,11 @@ struct ReasonQuestionView: View {
     }
 }
 
-/// Onboarding's third question, "Leave your Favorites out?" (JUN-188): one toggle, on to start, for the same
-/// setting as Settings' "Skip favorites". It's saved as it's flipped, so Continue only moves on. It comes
-/// before photo access, so the first deck, dealt once access is granted, follows it; flipped after coming back,
-/// it applies from the next page built, as in Settings.
+/// Onboarding's first step after photo access, "Leave your Favorites out?" (JUN-188), shown only when the user
+/// has shared some: how many there are, then one toggle, on to start, for the same setting as Settings'
+/// "Skip favorites". It's saved as it's flipped, so Continue only moves on. The first deck is dealt as access
+/// is granted, so leaving with the other answer deals it again underneath (`setSkipFavorites`). No
+/// thumbnails: onboarding's sampled photos mix in recent ones, which mustn't pass for Favorites.
 struct FavoritesQuestionView: View {
     @Environment(FeedViewModel.self) private var vm
     let onContinue: () -> Void
@@ -143,6 +144,11 @@ struct FavoritesQuestionView: View {
             QuestionTitle(text: OnboardingCopy.favoritesQuestion, hint: nil)
                 .onboardingEntrance(order: 0)
             VStack(alignment: .leading, spacing: DS.Spacing.s) {
+                Text(OnboardingCopy.favoritesCount(vm.onboardingFavoriteCount))
+                    .font(.body)
+                    .foregroundStyle(DS.Palette.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityIdentifier("onboarding.favorites.count")
                 Toggle(OnboardingCopy.favoritesToggle, isOn: skipFavorites)
                     .font(.body)
                     .foregroundStyle(DS.Palette.ink)
@@ -327,16 +333,21 @@ private struct FindingRow: View {
 }
 
 #Preview("Favorites") {
+    let vm = FeedViewModel.mock(startingAt: .onboarding)
     FavoritesQuestionView(onContinue: {})
         .paperBackground()
-        .environment(FeedViewModel.mock(startingAt: .onboarding))
+        .environment(vm)
+        // Into onboarding, then access, so the mock's Favorites are counted.
+        .task { await vm.start(); await vm.start() }
 }
 
 #Preview("Favorites, XXL") {
+    let vm = FeedViewModel.mock(startingAt: .onboarding)
     FavoritesQuestionView(onContinue: {})
         .paperBackground()
-        .environment(FeedViewModel.mock(startingAt: .onboarding))
+        .environment(vm)
         .dynamicTypeSize(.xxLarge)
+        .task { await vm.start(); await vm.start() }
 }
 
 #Preview("Your library") {

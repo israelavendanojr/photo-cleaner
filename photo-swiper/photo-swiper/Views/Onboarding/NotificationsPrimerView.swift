@@ -1,7 +1,9 @@
 import SwiftUI
 
-/// Onboarding's reminders step: that Bristle can send a reminder, before iOS asks. It shows a banner
-/// without words, so it promises nothing about what a reminder says or when; that's still changing. "Not now" never shows the system prompt, so it can still be asked from the wall or Settings.
+/// Onboarding's last step, for a user carrying on free: that Bristle can send a reminder when free swipes are
+/// back, before iOS asks. That's the one promise, and it's true in code (`ReminderController` schedules on the
+/// refill); the banner has no words, so it promises nothing about what a reminder says. "Not now" never shows
+/// the system prompt, so it can still be asked from the wall or Settings.
 /// Come back to after answering, it says how things stand and just continues.
 struct NotificationsPrimerView: View {
     private enum Answer { case unasked, on, off }
@@ -40,6 +42,7 @@ struct NotificationsPrimerView: View {
                 }
             }
         }
+        .onboardingPreparingNotice(isShown: vm.isLeavingOnboarding)
     }
 
     /// How the user answered iOS, if they have. Holds while the prompt is up, so the screen doesn't
@@ -111,8 +114,8 @@ struct NotificationsPrimerView: View {
 
 /// This screen's words, together so they're easy to change.
 private enum Copy {
-    static let headline = "We'll nudge you."
-    static let caption = "Just a reminder when it's a good time to clear more."
+    static let headline = "Want a heads-up?"
+    static let caption = "We'll let you know when your free swipes are back."
     static let turnOn = "Turn On Reminders"
     static let notNow = "Not now"
     static let continueTitle = "Continue"

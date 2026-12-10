@@ -10,6 +10,10 @@ enum OnboardingCopy {
     static let favoritesQuestion = "Leave your Favorites out?"
     static let favoritesToggle = "Skip Favorites"
     static let favoritesCaption = "They won't show up while you sort. You can change this anytime in Settings."
+    /// "You have 214 Favorites", over the Favorites toggle.
+    static func favoritesCount(_ count: Int) -> String {
+        "You have \(Format.count(count)) \(count == 1 ? "Favorite" : "Favorites")"
+    }
     static let libraryLooking = "Looking through your library…"
     static let libraryFound = "Here's what we found."
     static let libraryFoundSoFar = "Here's what we've found so far."

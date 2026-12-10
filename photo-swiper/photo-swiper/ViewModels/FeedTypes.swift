@@ -24,19 +24,21 @@ enum PaywallStatus: Equatable {
     case restored, nothingToRestore, restoreFailed
 }
 
-/// Where onboarding is. `intro` is Welcome, the three questions and the photo access primer, which the view
+/// Where onboarding is. `intro` is Welcome, the two questions and the photo access primer, which the view
 /// steps between; the rest follow once access is granted, in this order, each only when it applies:
-/// "Your library", reminders, practice, the offer.
+/// Favorites, "Your library", practice, the offer, reminders.
 enum OnboardingStep: Equatable {
     case intro
+    /// "Leave your Favorites out?", with how many the user has. Only when they've shared some with the app.
+    case favorites
     /// "Your library": what the scan is finding, live. Always shown after access.
     case library
     /// A short practice deck on bundled photos: each swipe and Undo once (JUN-164). Records nothing.
     case practice
-    /// Offers refill reminders, before the system has been asked.
-    case notifications
     /// The unlock, with a way to carry on for free. Never shown once unlocked.
     case upsell
+    /// Offers refill reminders, before the system has been asked. Last, and only for a user carrying on free.
+    case notifications
 }
 
 /// The "+3.4 MB" chip shown briefly after a delete.

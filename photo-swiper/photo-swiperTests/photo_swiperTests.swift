@@ -38,6 +38,14 @@ final class FakeLibrary: PhotoLibraryProviding, @unchecked Sendable {
         var generator = SystemRandomNumberGenerator()
         return OnboardingPhotos.pick(favorites: favorites, others: recentPhotos, count: count, using: &generator)
     }
+    /// How many Favorites the library reports. None by default, so onboarding skips its Favorites step.
+    var favoritesCount = 0
+    /// Awaited before the count comes back, so a test can hold it open.
+    var whileCounting: (() async -> Void)?
+    func favoriteCount() async -> Int {
+        await whileCounting?()
+        return favoritesCount
+    }
     func requestAccess() async -> LibraryAccess {
         requestCount += 1
         return access

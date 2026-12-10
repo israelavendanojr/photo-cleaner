@@ -1,15 +1,16 @@
 import SwiftUI
 
-/// First launch: Welcome, three questions, the photo access primer, "Your library", reminders where they
-/// apply, a practice deck, then the unlock offer where it applies. Nothing asks for access until the primer's
-/// Continue. Once access is granted the first deck is dealt underneath while the last steps show.
+/// First launch: Welcome, two questions, the photo access primer, Favorites where the user has some,
+/// "Your library", a practice deck, the unlock offer where it applies, then reminders for a user carrying on
+/// free. Nothing asks for access until the primer's Continue. Once access is granted the first deck is dealt
+/// underneath while the last steps show.
 ///
 /// Pages after Welcome have a back button and a progress bar. A sideways swipe anywhere goes back,
 /// or forward to a page already reached, so a swipe never asks for anything or skips something unseen.
 /// Practice is the exception: there a sideways swipe moves the card, so only Back and Continue move the page.
 /// Going back past photo access shows it granted, so it never asks twice.
 struct OnboardingView: View {
-    enum Page: Hashable { case welcome, spaceQuestion, reasonQuestion, favoritesQuestion, access, library, notifications, practice, upsell }
+    enum Page: Hashable { case welcome, reasonQuestion, spaceQuestion, access, favorites, library, practice, upsell, notifications }
     private enum Move: Equatable { case back, forward }
     /// A move waiting for the outgoing page to pick up its direction, numbered so repeats still register.
     private struct PendingMove: Equatable {
@@ -84,19 +85,22 @@ struct OnboardingView: View {
 
     // MARK: Pages
 
-    /// Welcome, the questions, photo access, "Your library", reminders where they apply, practice, then the
-    /// offer where it applies.
+    /// Welcome, the questions, photo access, Favorites where there are some, "Your library", practice, the
+    /// offer where it applies, then reminders where they apply.
     private var pages: [Page] {
-        var pages: [Page] = [.welcome, .spaceQuestion, .reasonQuestion, .favoritesQuestion, .access, .library]
-        if vm.offersReminderStep { pages.append(.notifications) }
-        pages.append(.practice)
+        var pages: [Page] = [.welcome, .reasonQuestion, .spaceQuestion, .access]
+        // Counted until access says there are none, so the bar rarely shortens and never grows.
+        if vm.offersFavoritesStep || !vm.isOnboardingAccessGranted { pages.append(.favorites) }
+        pages += [.library, .practice]
         if vm.offersUpsellStep { pages.append(.upsell) }
+        if vm.offersReminderStep { pages.append(.notifications) }
         return pages
     }
 
     private var current: Page {
         switch vm.onboardingStep {
         case .intro: introPage
+        case .favorites: .favorites
         case .library: .library
         case .practice: .practice
         case .notifications: .notifications
@@ -115,12 +119,10 @@ struct OnboardingView: View {
         switch page {
         case .welcome:
             WelcomeView { request(.forward, bySwipe: false) }
-        case .spaceQuestion:
-            SpaceQuestionView { request(.forward, bySwipe: false) }
         case .reasonQuestion:
             ReasonQuestionView { request(.forward, bySwipe: false) }
-        case .favoritesQuestion:
-            FavoritesQuestionView { request(.forward, bySwipe: false) }
+        case .spaceQuestion:
+            SpaceQuestionView { request(.forward, bySwipe: false) }
         case .access:
             PhotoAccessPrimerView(progress: primerProgress) {
                 Haptics.advance()
@@ -130,6 +132,8 @@ struct OnboardingView: View {
                     Task { await vm.start() }
                 }
             }
+        case .favorites:
+            FavoritesQuestionView { advance() }
         case .library:
             YourLibraryView { advance() }
         case .practice:
@@ -208,10 +212,10 @@ struct OnboardingView: View {
     private var canGoBack: Bool {
         switch current {
         case .welcome: false
-        case .spaceQuestion, .reasonQuestion, .favoritesQuestion: true
+        case .reasonQuestion, .spaceQuestion: true
         // Not while the system prompt is up or the granted checkmark is showing.
         case .access: primerProgress == .idle || primerProgress == .granted
-        case .library, .practice, .notifications, .upsell: vm.canGoBackInOnboarding
+        case .favorites, .library, .practice, .upsell, .notifications: vm.canGoBackInOnboarding
         }
     }
 
@@ -222,14 +226,14 @@ struct OnboardingView: View {
         switch current {
         case .welcome: return true
         // Not past a question left unanswered.
-        case .spaceQuestion: return !vm.onboardingSpaceAnswers.isEmpty
         case .reasonQuestion: return vm.onboardingReason != nil
-        // The toggle always has a value.
-        case .favoritesQuestion: return true
+        case .spaceQuestion: return !vm.onboardingSpaceAnswers.isEmpty
         // Access has to be granted from the button; swiping on past it doesn't ask again.
         case .access: return primerProgress == .granted
-        // The same as Continue, or "Not now".
-        case .library, .notifications: return vm.isOnboardingAccessGranted && !vm.isLeavingOnboarding
+        // The same as Continue; the Favorites toggle always has a value.
+        case .favorites, .library: return vm.isOnboardingAccessGranted && !vm.isLeavingOnboarding
+        // Reminders are last, so there's nothing to swipe on to.
+        case .notifications: return false
         // Only its own Continue, once practice is done.
         case .practice, .upsell: return false
         }
@@ -252,7 +256,7 @@ struct OnboardingView: View {
     private func request(_ move: Move, bySwipe: Bool = true) {
         let isAllowed = switch move {
         case .back: canGoBack
-        case .forward: bySwipe ? canGoForward : [.welcome, .spaceQuestion, .reasonQuestion, .favoritesQuestion].contains(current)
+        case .forward: bySwipe ? canGoForward : [.welcome, .reasonQuestion, .spaceQuestion].contains(current)
         }
         guard isAllowed else { return }
         // Welcome's button plays its own.
@@ -264,30 +268,26 @@ struct OnboardingView: View {
     private func perform(_ move: Move) {
         switch (move, current) {
         case (.back, .access):
-            introPage = .favoritesQuestion
-        case (.back, .favoritesQuestion):
-            introPage = .reasonQuestion
-        case (.back, .reasonQuestion):
             introPage = .spaceQuestion
         case (.back, .spaceQuestion):
+            introPage = .reasonQuestion
+        case (.back, .reasonQuestion):
             introPage = .welcome
-        case (.back, .library), (.back, .practice), (.back, .notifications), (.back, .upsell):
+        case (.back, .favorites), (.back, .library), (.back, .practice), (.back, .upsell), (.back, .notifications):
             vm.goBackInOnboarding()
             if vm.onboardingStep == .intro {
                 introPage = .access
                 hasRevisitedAccess = true
             }
         case (.forward, .welcome):
-            introPage = .spaceQuestion
-        case (.forward, .spaceQuestion):
             introPage = .reasonQuestion
         case (.forward, .reasonQuestion):
-            introPage = .favoritesQuestion
-        case (.forward, .favoritesQuestion):
+            introPage = .spaceQuestion
+        case (.forward, .spaceQuestion):
             introPage = .access
-        case (.forward, .access), (.forward, .library), (.forward, .practice), (.forward, .notifications):
+        case (.forward, .access), (.forward, .favorites), (.forward, .library), (.forward, .practice):
             Task { await vm.advanceOnboarding() }
-        case (.back, .welcome), (.forward, .upsell):
+        case (.back, .welcome), (.forward, .upsell), (.forward, .notifications):
             break
         }
     }
