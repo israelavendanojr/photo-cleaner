@@ -41,13 +41,14 @@ extension FeedViewModel {
         endFeedSession(.leftFeed)
     }
 
+    /// Not a view intent: the view model's own intents end the stretch (the wall, caught up).
     func endFeedSession(_ reason: FeedSessionEnd) {
         analytics.endFeedSession(reason, focus: feedFocus, sort: feedSort)
     }
 
-    /// A real card was decided (`commit`): counted for the session, and for the features it used. A bundle
-    /// card uses its feature; each edit is committed, uses its features (on a free try or not), and any free
-    /// try it spent says how many are left today.
+    /// Not a view intent: called by `commit` as a real card is decided. Counted for the session, and for the
+    /// features it used. A bundle card uses its feature; each edit is committed and uses its features (on a free
+    /// try or not); each free try spent says how many of that feature's are left today, counting down.
     func noteCommit(card: FeedCard, direction: SwipeDirection, edits: [LibraryItem.ID: PendingEdit], trialSpend: FreeTrials.Spend?) {
         analytics.swiped(direction, on: CardKind(card))
         if let feature = card.feature { analytics.log(.featureUsed(feature, access: .unlocked)) }
@@ -61,16 +62,19 @@ extension FeedViewModel {
                 analytics.log(.featureUsed(feature, access: tried.contains(feature) ? .trial : .unlocked))
             }
         }
-        for feature in trialSpend?.features ?? [] {
-            analytics.log(.trialUseSpent(feature, usesLeft: trials.remaining(feature)))
+        // Read after all were spent, so each adds back the ones spent after it: two flattens send 1, then 0.
+        let spent = trialSpend?.features ?? []
+        for (offset, feature) in spent.enumerated() {
+            let spentAfter = spent.dropFirst(offset + 1).filter { $0 == feature }.count
+            analytics.log(.trialUseSpent(feature, usesLeft: trials.remaining(feature) + spentAfter))
         }
     }
 
     // MARK: Reminders
 
     /// A refill reminder was tapped and opened the feed.
-    func reminderOpened(id: String) {
-        analytics.reminderOpened(id: id)
+    func reminderOpened(_ tap: ReminderTap) {
+        analytics.reminderOpened(tap)
     }
 
     /// Registers the super properties sent with every event, if any changed.

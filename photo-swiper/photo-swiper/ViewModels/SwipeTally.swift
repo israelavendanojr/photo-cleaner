@@ -8,7 +8,8 @@ struct SwipeTally: Equatable {
     private(set) var right = 0
     private(set) var up = 0
     private(set) var undos = 0
-    /// Swipes the deck refused: a locked card, no swipes left, or a full pile.
+    /// Swipes the deck itself refused before the card moved (`refuse`): a locked card, no swipes left, or a full
+    /// pile. Admin Tools' mock cards aren't counted, as their decisions aren't.
     private(set) var refused = 0
     private(set) var cards: [CardKind: Int] = [:]
     /// When the first thing in this stretch happened.

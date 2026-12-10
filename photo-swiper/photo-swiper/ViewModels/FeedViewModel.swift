@@ -67,6 +67,9 @@ final class FeedViewModel {
     private var dealtWhileFocused: Set<LibraryItem.ID> = []
     /// The sort the user picked from the sort pill. Not saved: a relaunch is back to Recommended.
     private var chosenSort: FeedSort = .recommended
+    /// The last swipe took the deck's last card, so running out now is "caught up while swiping" for analytics,
+    /// not a filter or sort that left nothing.
+    @ObservationIgnored private var ranOutBySwiping = false
     /// How far the index had got for the latest page, nil once complete. The sort menu says Largest is
     /// still sizing the library while it's set.
     private(set) var libraryScanPercent: Int?
@@ -393,10 +396,13 @@ final class FeedViewModel {
         noteRemindersChanged(asked: on, from: .settings)
     }
     /// Reminders were turned on (`asked`, which went through the permission prompt) or off.
+    /// Nothing is counted without a notifier, since nothing was asked or changed.
     private func noteRemindersChanged(asked: Bool, from source: ReminderSource) {
+        guard canRemind else { return }
+        // First, so the event carries the new `reminders_on`.
+        refreshAnalyticsContext()
         if asked { analytics.log(.reminderPermissionResult(granted: isRemindersOptedIn)) }
         analytics.log(.remindersToggled(on: isRemindersOptedIn, from: source))
-        refreshAnalyticsContext()
     }
     func refreshReminderPermission() async { await reminders.refreshReminderPermission() }
     /// Schedules the refill reminder for the current allowance, if the user opted in.
@@ -879,8 +885,10 @@ final class FeedViewModel {
 
     /// Sets the deck's phase, or holds it while onboarding is still up.
     private func enterDeckPhase(_ next: FeedPhase) {
-        // Ran out while swiping; a launch that restores a finished deck isn't counted.
-        if next == .caughtUp, phase == .feed {
+        // Ran out by swiping the last card; a launch that restores a finished deck, or a filter or sort that
+        // leaves nothing, isn't counted.
+        if next == .caughtUp, phase == .feed, ranOutBySwiping {
+            ranOutBySwiping = false
             endFeedSession(.caughtUp)
             analytics.log(.caughtUpReached)
         }
@@ -911,7 +919,7 @@ final class FeedViewModel {
     /// opens the wall.
     func refuse(_ direction: SwipeDirection, cardID: FeedCard.ID) {
         guard let card = currentCard, card.id == cardID else { return }
-        analytics.refusedSwipe()
+        if !card.isAdminMock { analytics.refusedSwipe() }
         if isLocked(card), let feature = card.feature {
             lockedPrompt = LockedPrompt(feature: feature, cardID: card.id)
             return
@@ -1097,8 +1105,9 @@ final class FeedViewModel {
 
     func undo() {
         guard canUndo, let last = history.popLast() else { return }
-        analytics.undid()
         index = last.index
+        // The card coming back is current again; Admin Tools' mock cards aren't counted.
+        if currentCard?.isAdminMock != true { analytics.undid() }
         decisions = last.decisions
         marks = last.marks
         drafts = last.drafts
@@ -1407,7 +1416,10 @@ final class FeedViewModel {
         defer { showFeed() }
         guard focus != feedFocus else { return }
         feedFocus = focus
-        if let focus { analytics.log(.featureUsed(.feedFilters, access: .unlocked, focus: focus)) }
+        // A free Top Categories row can focus the feed while filters are locked; that isn't a use of the filter.
+        if let focus, featureAccess(.feedFilters) == .unlocked {
+            analytics.log(.featureUsed(.feedFilters, access: .unlocked, focus: focus))
+        }
         dealtWhileFocused = Set(session?.items.map(\.id) ?? [])
         if let focus {
             let only = focus == .savedForLater ? store.laterIDs() : nil
@@ -1451,6 +1463,7 @@ final class FeedViewModel {
     /// and returns the dropped items. Cards before the current one, which undo reaches, stay.
     @discardableResult
     private func dropUpcoming(where shouldDrop: (FeedCard) -> Bool) -> Set<LibraryItem.ID> {
+        ranOutBySwiping = false
         guard var current = session, current.cards.count > index else { return [] }
         let top = currentCard?.id
         let upcoming = current.cards.dropFirst(index)
@@ -2012,6 +2025,7 @@ final class FeedViewModel {
         }
 
         index += 1
+        ranOutBySwiping = !isMock && currentCard == nil
         // The decisions and the deck's new position, in one save, before returning.
         saveProgress(with: changes)
         // An edit was added, or a decision replaced one that had an edit.

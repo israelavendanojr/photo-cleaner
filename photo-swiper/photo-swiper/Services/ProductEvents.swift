@@ -63,9 +63,10 @@ enum ProductEvent: Equatable, Sendable {
     case feedSessionEnded(FeedSessionSummary)
     /// A free user ran out of swipes and the wall came up.
     case swipeWallShown(minutesToRefill: RefillWait)
-    /// The deck ran out while swiping.
+    /// The last card was swiped and there were no more.
     case caughtUpReached
-    /// Every item in the library has been reviewed: the confetti played.
+    /// Every item in the library has been reviewed: the confetti played on the Library tab. Again each time the
+    /// library comes back to 100%.
     case libraryCompleted
 
     // MARK: Features
@@ -75,7 +76,7 @@ enum ProductEvent: Equatable, Sendable {
     case featureUsed(TierFeature, access: FeatureUseAccess, focus: FocusTarget? = nil, sort: FeedSort? = nil)
     /// An edit went into the bin with a keep.
     case editCommitted(EditKind, savedBytes: Int64, viaTrial: Bool)
-    /// A locked feature's paywall was asked for.
+    /// A locked feature's paywall opened: tapped, or a swipe or edit that needed it.
     case lockedFeatureTapped(TierFeature)
     /// A free try of a locked feature was used, and how many are left today.
     case trialUseSpent(TierFeature, usesLeft: Int)
@@ -354,7 +355,7 @@ enum PracticeStepValue: String, CaseIterable, Sendable, EventToken {
     }
 }
 
-/// How a feature was used: bought, or on one of today's free tries.
+/// How a feature was used: available to this user (bought, or free on their plan), or on one of today's free tries.
 enum FeatureUseAccess: String, CaseIterable, Sendable, EventToken {
     case unlocked, trial
 }

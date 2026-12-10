@@ -57,7 +57,10 @@ struct RootView: View {
         .onChange(of: router.feedRequests) {
             // A refill reminder was tapped.
             tab = .feed
-            if let id = router.lastReminderID { vm.reminderOpened(id: id) }
+        }
+        // Initial too, so a tap that launched the app, handled before this view was up, is still reported.
+        .onChange(of: router.feedRequests, initial: true) {
+            if let tap = router.consumeReminderTap() { vm.reminderOpened(tap) }
         }
         .alert("Couldn't load your saved progress", isPresented: progressLoadNotice) {
             Button("OK", role: .cancel) {}

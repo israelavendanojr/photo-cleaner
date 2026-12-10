@@ -23,6 +23,7 @@ struct AnalyticsTests {
     private let defaults = freshDefaults()
     private let events = RecordingAnalytics()
     private static let now = Date(timeIntervalSince1970: 1_800_000_000)
+    private static let lockedForFree = PlanAccess(free: .locked, paid: .unlocked)
 
     private func started(unlocked: Bool = true, defaults: UserDefaults? = nil, events: RecordingAnalytics? = nil,
                          entitlements: TestEntitlements? = nil, store: InMemoryProgressStore = InMemoryProgressStore()) async -> FeedViewModel {
@@ -450,13 +451,95 @@ struct AnalyticsTests {
         #expect(events.registered.last?.remindersOn == false)
     }
 
-    @Test func aTappedReminderNamesItsLine() async {
-        defaults.set([RefillReminder.fullID: 2], forKey: DefaultsKey.refillReminderLastLines)
+    @Test func aTappedReminderNamesTheLineItCarried() async {
         let vm = await started()
-        vm.reminderOpened(id: RefillReminder.fullID)
-        vm.reminderOpened(id: RefillReminder.nextID)
-        vm.reminderOpened(id: RefillReminder.testIDPrefix + RefillReminder.fullID)
+        vm.reminderOpened(ReminderTap(id: RefillReminder.fullID, line: 2))
+        vm.reminderOpened(ReminderTap(id: RefillReminder.nextID, line: nil))
+        vm.reminderOpened(ReminderTap(id: RefillReminder.testIDPrefix + RefillReminder.fullID, line: 1))
         #expect(events.named("reminder_opened") == [.reminderOpened(.full, line: 2), .reminderOpened(.refill, line: nil)])
+    }
+
+    /// A tap is reported once, however often the router is read.
+    @Test func theRouterHandsOverATapOnce() {
+        let router = NotificationRouter()
+        router.requestFeed(from: ReminderTap(id: RefillReminder.nextID, line: 3))
+        #expect(router.consumeReminderTap() == ReminderTap(id: RefillReminder.nextID, line: 3))
+        #expect(router.consumeReminderTap() == nil)
+    }
+
+    @Test func remindersWithoutANotifierSendNothing() async {
+        let vm = await started()
+        await vm.remindWhenSwipesAreBack()
+        await vm.setRemindersEnabled(true)
+        #expect(events.named("reminders_toggled").isEmpty)
+        #expect(events.named("reminder_permission_result").isEmpty)
+    }
+
+    // MARK: Caught up and the wall, as the deck drives them
+
+    @Test func swipingTheLastCardIsCaughtUp() async throws {
+        let builder = RunningOutBuilder()
+        let vm = FeedViewModel(library: library, builder: builder, store: InMemoryProgressStore(), entitlements: TestEntitlements(),
+                               defaults: defaults, events: events, now: { Self.now })
+        await vm.start()
+        builder.isExhausted = true
+        while vm.currentCard != nil { vm.decideCurrent(.right) }
+        await vm.waitForPage()
+
+        #expect(vm.phase == .caughtUp)
+        #expect(events.named("caught_up_reached").count == 1)
+        let summary = try #require(events.events.compactMap { if case .feedSessionEnded(let s) = $0 { s } else { nil } }.first)
+        #expect(summary.ended == .caughtUp)
+    }
+
+    /// A filter that leaves nothing isn't the user finishing their deck.
+    @Test func aFocusThatLeavesNothingIsNotCaughtUp() async {
+        let builder = RunningOutBuilder()
+        let vm = FeedViewModel(library: library, builder: builder, store: InMemoryProgressStore(), entitlements: TestEntitlements(),
+                               defaults: defaults, events: events, now: { Self.now })
+        await vm.start()
+        vm.decideCurrent(.right)
+        builder.isExhausted = true
+        vm.focusFeed(on: .documents)
+        await vm.waitForPage()
+
+        #expect(vm.phase == .caughtUp)
+        #expect(events.named("caught_up_reached").isEmpty)
+    }
+
+    /// The path the deck takes out of swipes: it refuses the swipe, which opens the wall.
+    @Test func aRefusedSwipeOutOfSwipesEndsTheStretchAtTheWall() async throws {
+        let vm = FeedViewModel(library: library, builder: MockFeedBuilder(), store: InMemoryProgressStore(),
+                               entitlements: TestEntitlements(isUnlocked: false), defaults: defaults,
+                               allowanceStore: SwipeAllowanceStore(initial: SwipeAllowance(balance: 1, tunables: .standard, now: Self.now)),
+                               events: events, now: { Self.now })
+        await vm.start()
+        vm.decideCurrent(.right)
+        vm.refuseCurrent(.right)
+
+        #expect(vm.isWallPresented)
+        #expect(events.named("swipe_wall_shown").count == 1)
+        let summary = try #require(events.events.compactMap { if case .feedSessionEnded(let s) = $0 { s } else { nil } }.first)
+        #expect((summary.right, summary.refused, summary.ended) == (1, 1, .outOfSwipes))
+    }
+
+    @Test func theLibraryCompletingIsCountedUnlessSimulated() async {
+        let vm = await started()
+        vm.admin.debugSetSimulatesComplete(true)
+        vm.markCompleteCelebrated()
+        #expect(events.named("library_completed").isEmpty)
+        vm.admin.debugSetSimulatesComplete(false)
+        vm.markCompleteCelebrated()
+        #expect(events.named("library_completed").count == 1)
+    }
+
+    @Test func aLockedFilterFocusedFromTopCategoriesIsNotAFilterUse() async {
+        let vm = FeedViewModel(library: library, builder: MockFeedBuilder(), store: InMemoryProgressStore(),
+                               entitlements: TestEntitlements(isUnlocked: false), defaults: defaults,
+                               features: .fixed([.feedFilters: Self.lockedForFree]), events: events, now: { Self.now })
+        await vm.start()
+        vm.focusFeed(on: .category(.screenshot))
+        #expect(events.named("feature_used").isEmpty)
     }
 
     @Test func aBundleCardIsAFeatureUse() async throws {
@@ -465,6 +548,15 @@ struct AnalyticsTests {
         let feature = try #require(vm.currentCard?.feature)
         vm.decideCurrent(.right)
         #expect(events.named("feature_used").contains(.featureUsed(feature, access: .unlocked)))
+    }
+}
+
+/// The mock deck until `isExhausted`, then nothing: the library has no more to deal.
+private final class RunningOutBuilder: FeedBuilding, @unchecked Sendable {
+    // Unchecked: only touched from the main-actor test that owns it.
+    var isExhausted = false
+    func makeSession(number: Int, options: FeedOptions) async -> Session {
+        isExhausted ? Session(number: number, cards: []) : MockFeedBuilder().makeSessionNow(number: number, options: options)
     }
 }
 

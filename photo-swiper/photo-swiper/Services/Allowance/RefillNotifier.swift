@@ -36,6 +36,12 @@ struct RefillReminder: Equatable, Sendable {
     let id: String
     let fireAt: Date
     let body: String
+    /// Which of its kind's lines (`ReminderCopy`) the body is, carried in the notification so a tap can say which
+    /// line brought the user back (analytics, JUN-151). Nil for Admin Tools' test copies.
+    var line: Int?
+
+    /// The key the line goes under in the notification's `userInfo`.
+    static let lineKey = "line"
 }
 
 /// When and what to remind. Pure, so tests pin it with fixed dates and calendars.
@@ -71,7 +77,7 @@ enum RefillReminderPlanner {
         func reminder(_ kind: ReminderCopy.Kind, at date: Date) -> RefillReminder {
             let line = ReminderCopy.pick(kind, after: lastLines[kind.id], using: &generator)
             lines[kind.id] = line
-            return RefillReminder(id: kind.id, fireAt: outsideQuietHours(date, calendar: calendar), body: kind.lines[line])
+            return RefillReminder(id: kind.id, fireAt: outsideQuietHours(date, calendar: calendar), body: kind.lines[line], line: line)
         }
 
         var candidates = [reminder(.next, at: nextRefillAt)]
@@ -287,6 +293,7 @@ final class SystemNotificationCenter: NotificationScheduling {
         let content = UNMutableNotificationContent()
         content.body = reminder.body
         content.sound = .default
+        if let line = reminder.line { content.userInfo = [RefillReminder.lineKey: line] }
         let interval = max(1, reminder.fireAt.timeIntervalSinceNow)
         let trigger = UNTimeIntervalNotificationTrigger(timeInterval: interval, repeats: false)
         try? await center.add(UNNotificationRequest(identifier: reminder.id, content: content, trigger: trigger))

@@ -113,13 +113,10 @@ final class ProductAnalytics {
 
     // MARK: Reminders
 
-    /// A refill reminder with notification id `id` was tapped. Its line is the last one its kind scheduled
-    /// (`DefaultsKey.refillReminderLastLines`): each kind has only one reminder pending at a time, so that's the
-    /// one that showed. Admin Tools' test copies aren't counted.
-    func reminderOpened(id: String) {
-        guard let kind = ReminderKindValue(id: id) else { return }
-        let lines = defaults.dictionary(forKey: DefaultsKey.refillReminderLastLines) as? [String: Int]
-        events.log(.reminderOpened(kind, line: lines?[id]))
+    /// A refill reminder was tapped, with the line it carried. Admin Tools' test copies aren't counted.
+    func reminderOpened(_ tap: ReminderTap) {
+        guard let kind = ReminderKindValue(id: tap.id) else { return }
+        events.log(.reminderOpened(kind, line: tap.line))
     }
 
     // MARK: Super properties and sharing
