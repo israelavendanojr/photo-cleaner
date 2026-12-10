@@ -5,9 +5,11 @@ import SwiftUI
 struct UnlockSheet: View {
     @Environment(FeedViewModel.self) private var vm
     @Environment(\.dismiss) private var dismiss
+    /// Where it was opened from, for analytics.
+    let source: PaywallSource
 
     var body: some View {
-        PaywallView { dismiss() }
+        PaywallView(source: source) { dismiss() }
             .interactiveDismissDisabled(vm.isPurchaseBusy)
             .onAppear { vm.resetPurchaseStatus() }
             .onChange(of: vm.isUnlocked) { _, unlocked in
@@ -20,7 +22,7 @@ struct UnlockSheet: View {
 #Preview {
     Color.clear
         .sheet(isPresented: .constant(true)) {
-            UnlockSheet()
+            UnlockSheet(source: .settings)
         }
         .environment(FeedViewModel.mock())
 }

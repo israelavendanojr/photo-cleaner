@@ -207,8 +207,12 @@ final class FeedViewModel {
     let reminders: ReminderController
     /// First-launch onboarding, which can hold the screen while the first deck is dealt.
     let onboarding: OnboardingFlow
-    /// Where product events go. Drops them until analytics exist (`ProductEvents.swift`).
+    /// Where product events go (`ProductEvents.swift`): PostHog where `AnalyticsPolicy` allows it, otherwise dropped.
     @ObservationIgnored let events: any ProductEventLogging
+    /// What analytics remembers between events. See `FeedViewModel+Analytics.swift`.
+    @ObservationIgnored let analytics: ProductAnalytics
+    /// Settings' "Share usage data" (JUN-151). Changed only through `setShareUsage(_:)`.
+    private(set) var sharesUsage: Bool
     /// First-time feature tips (JUN-168): what's showing and what's been seen. See `FeedViewModel+Tips.swift`.
     let tips: TipCoordinator
     /// Tips' spacing, tunable in Admin Tools.
@@ -242,7 +246,7 @@ final class FeedViewModel {
     ///   - trialTunables: Live free tries a day of locked features. Nil fixes them at the shipped defaults.
     ///   - trialStore: Where the free tries spent today are saved. Nil keeps them in memory, none spent.
     ///   - calendar: Whose midnight starts a new day of free tries. The user's own, except in tests.
-    ///   - events: Where product events go (`ProductEvent`). Nothing records them yet.
+    ///   - events: Where product events go (`ProductEvent`). Only the real launch passes a sending logger.
     ///   - toastDuration: How long the trim toast and the share notice stay up. Release always uses the 4 s
     ///     default; debug's `-toastSeconds N` stretches it so UI tests on a slow runner still find them (JUN-160).
     init(
@@ -277,6 +281,9 @@ final class FeedViewModel {
     ) {
         self.toastDuration = toastDuration
         self.events = events
+        let analytics = ProductAnalytics(events: events, defaults: defaults, now: now)
+        self.analytics = analytics
+        sharesUsage = analytics.sharesUsage
         self.tipTunables = tipTunables ?? .fixed()
         let trialTunables = trialTunables ?? .fixed()
         self.trialTunables = trialTunables
@@ -373,6 +380,7 @@ final class FeedViewModel {
     }
     func setRemindersEnabled(_ on: Bool) async {
         await reminders.setRemindersEnabled(on, state: { reminderAllowance })
+        refreshAnalyticsContext()
     }
     func refreshReminderPermission() async { await reminders.refreshReminderPermission() }
     /// Schedules the refill reminder for the current allowance, if the user opted in.
@@ -561,6 +569,18 @@ final class FeedViewModel {
         isPileFullNoticePresented = false
     }
 
+    /// Settings' "Share usage data" (JUN-151): saved, and the logger starts or stops sending at once.
+    func setShareUsage(_ isOn: Bool) {
+        sharesUsage = isOn
+        analytics.setSharesUsage(isOn)
+    }
+
+    /// A free user's swipe didn't fit in the pile.
+    private func showPileFullNotice() {
+        isPileFullNoticePresented = true
+        analytics.log(.pileFullHit)
+    }
+
     func dismissDeleteNotice() {
         deleteNotice = nil
     }
@@ -579,6 +599,7 @@ final class FeedViewModel {
         if phase == .loading, onboarding.needsOnboarding {
             onboarding.enter()
             phase = .onboarding
+            refreshAnalyticsContext()
             // Settled long before the page dots fade in, without holding up onboarding at launch.
             await onboarding.settleReminderOffer()
             return
@@ -592,7 +613,11 @@ final class FeedViewModel {
     /// Asks for photo access. False if denied, which shows the no-access screen.
     private func requestAccess(fromOnboarding: Bool) async -> Bool {
         isRequestingAccess = true
+        // Only a real answer: onboarding's Allow, or a return from Settings to the no-access screen. Not every launch.
+        let isAnswer = fromOnboarding || phase == .noAccess
         access = await library.requestAccess()
+        if isAnswer { analytics.log(.photoAccessResult(PhotoAccessValue(access))) }
+        refreshAnalyticsContext()
         guard access != .denied else {
             isRequestingAccess = false
             phase = .noAccess
@@ -657,6 +682,7 @@ final class FeedViewModel {
         // Credits refills from time away, which also puts the strongest cards first.
         refreshAllowance()
         if isUnlocked { reminders.cancelAll() }
+        refreshAnalyticsContext()
         fillIfNeeded()
     }
 
@@ -682,8 +708,15 @@ final class FeedViewModel {
         let leaving = onboarding.onboardingStep
         let finished = await onboarding.advance(isUnlocked: { isUnlocked })
         // Only the answer as Favorites is left counts, however often it was flipped there.
-        if leaving == .favorites { rebuildFirstPageIfStale() }
-        if finished { finishOnboarding() }
+        if leaving == .favorites {
+            analytics.log(.onboardingFavoritesAnswered(skip: skipFavorites))
+            rebuildFirstPageIfStale()
+        }
+        if finished {
+            analytics.completedOnboarding()
+            finishOnboarding()
+            refreshAnalyticsContext()
+        }
     }
 
     /// Deals onboarding's first page again when the Favorites answer differs from the one it was dealt with:
@@ -864,7 +897,7 @@ final class FeedViewModel {
         if !card.isAdminMock, !gate.admitsSwipe {
             presentWall()
         } else if !isUnlocked {
-            isPileFullNoticePresented = true
+            showPileFullNotice()
         }
     }
 
@@ -879,7 +912,7 @@ final class FeedViewModel {
         guard top.isAdminMock || admitSwipe(), let card = currentCard(matching: cardID), !isLocked(card) else { return }
         let outcome = itemDecisions(for: card, direction: direction)
         guard fitsInPile(outcome, card: card) else {
-            isPileFullNoticePresented = true
+            showPileFullNotice()
             return
         }
         // A review's flattens go with a swipe on the card itself, for the photos it keeps.
@@ -969,7 +1002,7 @@ final class FeedViewModel {
         }
         guard fitsInPile(complete, card: card) else {
             saveDraft(outcome, edits: edits, for: card.id)
-            isPileFullNoticePresented = true
+            showPileFullNotice()
             return
         }
         let items = Dictionary(uniqueKeysWithValues: card.items.map { ($0.id, $0) })
@@ -1065,7 +1098,10 @@ final class FeedViewModel {
     /// Takes items out of the pile by keeping them instead, here, in the store, and in undo history.
     /// Admin Tools' mock items are kept here only; `saveProgress` never writes them.
     func keep(_ items: [LibraryItem]) {
+        let pending = Set(pendingItems.map(\.id))
+        let kept = items.filter { pending.contains($0.id) }.count
         keep(items, edits: [:])
+        if kept > 0 { analytics.log(.pileItemsKept(count: kept)) }
     }
 
     /// Sets, changes or cancels the edit waiting for `item`, from the bin: a video's trim or level, or a Live
@@ -1152,6 +1188,8 @@ final class FeedViewModel {
         var deletedItems: [LibraryItem] = []
         if !real.isEmpty || !edited.isEmpty {
             guard let deleted = await delete(real + edited.map(\.item)) else {
+                analytics.log(.pileClearCancelled(items: real.count + edited.count,
+                                                  bytesPending: real.reduce(0) { $0 + $1.bytes } + edited.reduce(0) { $0 + $1.savedBytes }))
                 if !edited.isEmpty, deleteNotice == nil {
                     deleteNotice = "Your \(Self.copiesNoun(edited, plural: true)) are saved. The originals stay in the bin until you clear it again."
                 }
@@ -1188,7 +1226,11 @@ final class FeedViewModel {
         let freed = freedBytes.values.reduce(0, +) + mocks.reduce(0) { $0 + $1.bytes }
         followUps.queueFollowUp(freed: freed, isUnlocked: isUnlocked, isWallPresented: isWallPresented,
                                 purchasedThisLaunch: purchasedThisLaunch, isMockOnly: deletedItems.isEmpty)
-        if !deletedItems.isEmpty { Task { await refreshDashboard() } }
+        if !deletedItems.isEmpty {
+            Task { await refreshDashboard() }
+            noteClear(deleted: deletedItems.count - replaced.count, replaced: replaced.map { freedBytes[$0.id] ?? 0 },
+                      freed: freedBytes.values.reduce(0, +))
+        }
         return freed
     }
 
@@ -1708,21 +1750,32 @@ final class FeedViewModel {
     /// Bought: reminders are moot.
     @discardableResult
     func purchaseUnlock(_ plan: UnlockPlan.Kind = .once) async -> Bool {
-        guard await gate.purchaseUnlock(plan) else { return false }
+        guard !isPurchaseBusy else { return false }
+        let source = analytics.paywallSource
+        analytics.log(.purchaseStarted(plan, source: source))
+        let bought = await gate.purchaseUnlock(plan)
+        analytics.log(.purchaseFinished(plan, source: source, result: PurchaseResult(bought: bought, status: paywallStatus)))
+        guard bought else { return false }
         reminders.cancelAll()
+        refreshAnalyticsContext()
         return true
     }
 
     /// The unlock changed outside a purchase run here. See `SwipeGate.entitlementChanged()`.
     func entitlementChanged() {
         if gate.entitlementChanged() { reminders.cancelAll() }
+        refreshAnalyticsContext()
     }
 
     /// Restores an earlier purchase, from the wall or Settings. See `SwipeGate.restorePurchases()`.
     @discardableResult
     func restorePurchases() async -> Bool {
-        guard await gate.restorePurchases() else { return false }
+        guard !isPurchaseBusy else { return false }
+        let restored = await gate.restorePurchases()
+        analytics.log(.restoreFinished(RestoreResult(restored: restored, status: paywallStatus)))
+        guard restored else { return false }
         reminders.cancelAll()
+        refreshAnalyticsContext()
         return true
     }
 
@@ -1918,6 +1971,7 @@ final class FeedViewModel {
         let cleared = card.items.filter { outcome[$0.id] == .delete }.reduce(0) { $0 + $1.bytes }
         if cleared > 0 { showChip(bytes: cleared) }
         if !isMock {
+            analytics.once(DefaultsKey.analyticsFirstSwipeSent, .firstSwipe(CardKind(card)))
             tips.swiped()
             // Right after the first delete, the bin's tip points at the counter.
             if cleared > 0 { considerTip(.deleted) }

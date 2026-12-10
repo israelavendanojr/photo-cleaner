@@ -10,7 +10,8 @@ description: Use before opening any pull request in this repo, and before saying
    - [ ] a new `print(`;
    - [ ] `privacy: .public` on an identifier, place name or file name outside `#if DEBUG`;
    - [ ] mocks, launch-argument reads or debug unlocks outside `#if DEBUG`;
-   - [ ] new network use: `URLSession`, `import Network`, `CLGeocoder`, `isNetworkAccessAllowed = true`, or any SDK;
+   - [ ] new network use: `URLSession`, `import Network`, `CLGeocoder`, `isNetworkAccessAllowed = true`, or any SDK other than PostHog, which only `Services/PostHogProductEvents.swift` may import (`scripts/check-posthog-import.sh`);
+   - [ ] a new or changed `ProductEvent` property that could carry an identifier, place, date, Vision result or typed text (only `EventValue`s: counts, bytes, booleans, enum raw values), or a renamed event (it breaks its PostHog history);
    - [ ] a second `PHAssetChangeRequest.deleteAssets` call site (`git grep -n deleteAssets` must show only `PhotoKitLibrary`);
    - [ ] an `@Model` change (`ProgressModels.swift`, `AssetFeatureRecord.swift`) without a `BristleSchema.swift` change, or a new non-optional Codable field on saved JSON;
    - [ ] a new `@unchecked Sendable` or `nonisolated(unsafe)` without a comment saying why it's safe;

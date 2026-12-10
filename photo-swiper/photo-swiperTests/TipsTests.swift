@@ -489,8 +489,11 @@ struct TipsTests {
     }
 }
 
-/// Records product events. Unchecked: only touched from the main-actor test that owns it.
+/// Records tip events only; the swipes around them send their own (`AnalyticsTests`). Unchecked: only touched
+/// from the main-actor test that owns it.
 private final class RecordingTipEvents: ProductEventLogging, @unchecked Sendable {
     private(set) var events: [ProductEvent] = []
-    func log(_ event: ProductEvent) { events.append(event) }
+    func log(_ event: ProductEvent) {
+        if case .tip = event { events.append(event) }
+    }
 }

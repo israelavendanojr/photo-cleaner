@@ -126,9 +126,28 @@ private extension FeedViewModel {
         return real(entitlements: EntitlementServices.make(mock: false))
     }
 
+    /// The product analytics logger for a real launch (JUN-151): PostHog where `AnalyticsPolicy` allows it, which
+    /// in a debug build means Admin Tools' "Send analytics" is on, and never under tests. Mocks never reach here.
+    static func productEvents() -> any ProductEventLogging {
+        #if DEBUG
+        let isDebug = true
+        let adminSendOn = UserDefaults.standard.bool(forKey: DefaultsKey.debugSendAnalytics)
+        #else
+        let isDebug = false
+        let adminSendOn = false
+        #endif
+        guard AnalyticsPolicy.shouldSend(isDebug: isDebug, isRunningTests: AnalyticsPolicy.isRunningTests, usesMock: false,
+                                         adminSendOn: adminSendOn, hasToken: !AppInfo.posthogToken.isEmpty) else {
+            return NoProductEvents()
+        }
+        let sharing = UserDefaults.standard.object(forKey: DefaultsKey.shareUsage) as? Bool ?? true
+        return PostHogProductEvents(token: AppInfo.posthogToken, host: AppInfo.posthogHost, sharing: sharing)
+    }
+
     /// Saved progress and the feature index share one on-disk container.
     static func real(entitlements: any EntitlementStore) -> FeedViewModel {
         let library = PhotoKitLibrary()
+        let events = productEvents()
         let container: ModelContainer
         do {
             container = try SwiftDataProgressStore.makeContainer()
@@ -141,8 +160,8 @@ private extension FeedViewModel {
                 library: library, builder: PhotoKitFeedBuilder(), store: InMemoryProgressStore(), entitlements: entitlements,
                 allowanceStore: SwipeAllowanceStore(defaults: .standard), freeTier: .shared, features: .shared,
                 progressLoadFailed: true, editor: PhotoKitVideoEditor(), photoEditor: PhotoKitPhotoEditor(), sharer: PhotoKitMediaSharer(),
-                compression: .shared, topCategories: .shared, onboardingPhotos: .shared, tipTunables: .shared, trialTunables: .shared,
-                trialStore: DefaultsTrialUsesStore(defaults: .standard)
+                compression: .shared, topCategories: .shared, onboardingPhotos: .shared, events: events, tipTunables: .shared,
+                trialTunables: .shared, trialStore: DefaultsTrialUsesStore(defaults: .standard)
             )
         }
         let store = SwiftDataProgressStore(container: container)
@@ -170,7 +189,7 @@ private extension FeedViewModel {
             editor: PhotoKitVideoEditor(),
             photoEditor: PhotoKitPhotoEditor(),
             sharer: PhotoKitMediaSharer(),
-            compression: .shared, topCategories: .shared, onboardingPhotos: .shared, tipTunables: .shared,
+            compression: .shared, topCategories: .shared, onboardingPhotos: .shared, events: events, tipTunables: .shared,
             trialTunables: .shared, trialStore: DefaultsTrialUsesStore(defaults: .standard)
         )
     }

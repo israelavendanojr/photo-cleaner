@@ -17,6 +17,8 @@ struct PaywallView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.dynamicTypeSize) private var typeSize
     @ScaledMetric(relativeTo: .caption) private var tagHalf = DS.Paywall.tagHalf
+    /// Where the paywall was opened from, so analytics can split conversion by it (JUN-151).
+    var source: PaywallSource = .unknown
     /// False where the screen around it already has a way out (onboarding's top bar).
     var showsClose = true
     /// Space to leave above the content, under a bar drawn over it.
@@ -98,6 +100,8 @@ struct PaywallView: View {
         .background { if !isOnboarding { PaperBackground() } }
         .animation(DS.Motion.calm, value: status)
         .task { await loadPlans() }
+        .onAppear { vm.paywallAppeared(source) }
+        .onDisappear { vm.paywallDisappeared(source) }
     }
 
     /// The store lists a plan only once it has its price, so a launch with no network leaves some out.
@@ -138,6 +142,7 @@ struct PaywallView: View {
                 ) {
                     guard plan.kind != selected?.kind else { return }
                     Haptics.planChosen()
+                    vm.notePlanSelected(plan.kind)
                     withAnimation(reduceMotion ? nil : DS.Motion.planSelect) { picked = plan.kind }
                 }
                 .disabled(isBusy)

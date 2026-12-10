@@ -56,13 +56,13 @@ struct AdminUpsellPanel: View {
             .accessibilityIdentifier("settings.admin.raiseUpsell")
         }
         .sheet(isPresented: isRaised(.postDelete)) {
-            UnlockSheet()
+            UnlockSheet(source: .unknown)
                 .presentationDragIndicator(.visible)
                 .presentationBackground { PaperBackground() }
                 .presentationCornerRadius(DS.Radius.card)
         }
         .sheet(isPresented: isRaised(.unlockSheet)) {
-            UnlockSheet()
+            UnlockSheet(source: .unknown)
                 .presentationDragIndicator(.visible)
                 .presentationBackground { PaperBackground() }
                 .presentationCornerRadius(DS.Radius.card)

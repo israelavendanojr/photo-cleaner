@@ -156,7 +156,7 @@ struct VideoPreviewView: View {
         // Over the viewer, since RootView's sheets can't show above a full-screen cover. Closing it
         // leaves the edit as it was, so the user can keep previewing or discard it.
         .sheet(isPresented: $isUnlockPresented) {
-            UnlockSheet()
+            UnlockSheet(source: .preview)
                 .environment(\.colorScheme, systemColorScheme)
                 .presentationDragIndicator(.visible)
                 .presentationBackground { PaperBackground() }

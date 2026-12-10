@@ -23,6 +23,12 @@ enum AppInfo {
     /// The numeric App Store ID, e.g. "1234567890". Enables "Rate".
     static let appStoreID: String? = nil // TODO(launch)
 
+    /// PostHog's project token (JUN-151). Public by design: it can only send events, never read them.
+    /// Empty sends nothing (`AnalyticsPolicy`).
+    static let posthogToken = "" // TODO(launch)
+    /// PostHog Cloud's US ingestion host.
+    static let posthogHost = "https://us.i.posthog.com"
+
     /// Opens the App Store's write-a-review page.
     static var writeReviewURL: URL? {
         appStoreID.flatMap { URL(string: "https://apps.apple.com/app/id\($0)?action=write-review") }
@@ -34,6 +40,7 @@ enum AppInfo {
             privacyPolicyURL == nil ? "privacyPolicyURL" : nil,
             supportURL == nil ? "supportURL" : nil,
             supportEmail == nil ? "supportEmail" : nil,
+            posthogToken.isEmpty ? "posthogToken" : nil,
         ].compactMap { $0 }
     }
 

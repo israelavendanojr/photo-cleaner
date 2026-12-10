@@ -135,7 +135,7 @@ struct PhotoPreviewView: View {
         .environment(\.colorScheme, .dark)
         // Over the viewer, since RootView's sheets can't show above a full-screen cover.
         .sheet(isPresented: $isUnlockPresented) {
-            UnlockSheet()
+            UnlockSheet(source: .preview)
                 .environment(\.colorScheme, systemColorScheme)
                 .presentationDragIndicator(.visible)
                 .presentationBackground { PaperBackground() }

@@ -64,6 +64,7 @@ struct OnboardingView: View {
         .animation(pageAnimation, value: vm.onboardingStep)
         .onChange(of: current, initial: true) { _, page in
             if index(of: page) > index(of: furthest) { furthest = page }
+            vm.noteOnboardingPage(page.analyticsStep)
         }
         // Runs once the outgoing page has been drawn with the new direction, so it leaves that way.
         .onChange(of: pendingMove) { _, pending in
@@ -389,3 +390,20 @@ private struct OnboardingProgressBar: View {
     .paperBackground()
 }
 #endif
+
+extension OnboardingView.Page {
+    /// The page as analytics names it (`onboarding_step_viewed`).
+    var analyticsStep: OnboardingStepValue {
+        switch self {
+        case .welcome: .welcome
+        case .reasonQuestion: .reason
+        case .spaceQuestion: .space
+        case .access: .access
+        case .favorites: .favorites
+        case .library: .library
+        case .practice: .practice
+        case .upsell: .upsell
+        case .notifications: .reminders
+        }
+    }
+}

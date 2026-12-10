@@ -6,7 +6,7 @@ struct SwipeWallView: View {
     @Environment(FeedViewModel.self) private var vm
 
     var body: some View {
-        PaywallView { vm.dismissWall() }
+        PaywallView(source: .swipeWall) { vm.dismissWall() }
             .interactiveDismissDisabled(vm.isPurchaseBusy)
     }
 }
