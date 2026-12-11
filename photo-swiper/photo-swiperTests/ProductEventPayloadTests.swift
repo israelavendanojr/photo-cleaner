@@ -49,6 +49,26 @@ struct ProductEventPayloadTests {
          ["plan": .token(UnlockPlan.Kind.once), "source": .token(PaywallSource.unknown), "result": .token(PurchaseResult.pending)]),
         (.restoreFinished(.nothing), "restore_finished", ["result": .token(RestoreResult.nothing)]),
         (.paywallDismissed(.postDelete), "paywall_dismissed", ["source": .token(PaywallSource.postDelete)]),
+        (.swipeWallShown(minutesToRefill: .from1To3h), "swipe_wall_shown", ["minutes_to_refill": .token(RefillWait.from1To3h)]),
+        (.caughtUpReached, "caught_up_reached", [:]),
+        (.libraryCompleted, "library_completed", [:]),
+        (.featureUsed(.feedFilters, access: .unlocked, focus: .allVideos), "feature_used",
+         ["feature": .token(TierFeature.feedFilters), "access": .token(FeatureUseAccess.unlocked), "focus": .token(FocusValue.allVideos)]),
+        (.featureUsed(.feedSort, access: .unlocked, sort: .oldest), "feature_used",
+         ["feature": .token(TierFeature.feedSort), "access": .token(FeatureUseAccess.unlocked), "sort": .token(FeedSort.oldest)]),
+        (.featureUsed(.videoTrimmer, access: .trial), "feature_used",
+         ["feature": .token(TierFeature.videoTrimmer), "access": .token(FeatureUseAccess.trial)]),
+        (.editCommitted(.trimCompress, savedBytes: 1234, viaTrial: true), "edit_committed",
+         ["type": .token(EditKind.trimCompress), "saved_bytes": .bytes(1234), "via_trial": .bool(true)]),
+        (.lockedFeatureTapped(.sharing), "locked_feature_tapped", ["feature": .token(TierFeature.sharing)]),
+        (.trialUseSpent(.livePhotoFlatten, usesLeft: 2), "trial_use_spent",
+         ["feature": .token(TierFeature.livePhotoFlatten), "uses_left": .int(2)]),
+        (.tutorialReplayed, "tutorial_replayed", [:]),
+        (.remindersToggled(on: true, from: .settings), "reminders_toggled", ["on": .bool(true), "from": .token(ReminderSource.settings)]),
+        (.reminderPermissionResult(granted: false), "reminder_permission_result", ["granted": .bool(false)]),
+        (.reminderOpened(.full, line: 2), "reminder_opened", ["kind": .token(ReminderKindValue.full), "line": .int(2)]),
+        (.reminderOpened(.refill, line: nil), "reminder_opened", ["kind": .token(ReminderKindValue.refill)]),
+        (.reviewPromptAsked, "review_prompt_asked", [:]),
     ]
 
     @Test func everyEventHasItsNameAndProperties() {
@@ -73,6 +93,11 @@ struct ProductEventPayloadTests {
             ["welcome", "space", "reason", "favorites", "access", "library", "reminders", "practice", "upsell"])
         #expect(LibrarySizeBucket.allCases.map(\.rawValue) == ["<1k", "1k-5k", "5k-20k", "20k-50k", "50k+"])
         #expect(CardKind.allCases.map(\.rawValue) == ["photo", "video", "similar", "batch", "duplicates"])
+        #expect(FeedSessionEnd.allCases.map(\.rawValue) == ["backgrounded", "out_of_swipes", "caught_up", "left_feed"])
+        #expect(EditKind.allCases.map(\.rawValue) == ["trim", "compress", "flatten", "trim_compress"])
+        #expect(ReminderKindValue(id: RefillReminder.nextID) == .refill)
+        #expect(ReminderKindValue(id: RefillReminder.fullID) == .full)
+        #expect(ReminderKindValue(id: RefillReminder.testIDPrefix + RefillReminder.nextID) == nil, "Admin Tools' test copies aren't counted")
     }
 
     /// Only numbers, booleans and enum raw values reach the SDK: nothing a user typed, and no identifier.

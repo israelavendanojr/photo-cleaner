@@ -25,7 +25,9 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
     /// A tap on a refill reminder, or on Admin Tools' test copy of one, opens the feed.
     nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse) async {
         guard RefillReminder.routesToFeed(response.notification.request.identifier) else { return }
-        await MainActor.run { NotificationRouter.shared.requestFeed() }
+        let request = response.notification.request
+        let tap = ReminderTap(id: request.identifier, line: request.content.userInfo[RefillReminder.lineKey] as? Int)
+        await MainActor.run { NotificationRouter.shared.requestFeed(from: tap) }
     }
 }
 
@@ -36,8 +38,23 @@ final class NotificationRouter {
     static let shared = NotificationRouter()
     /// Bumped per tap on a refill reminder: show the feed.
     private(set) var feedRequests = 0
+    /// The reminder tapped and not yet reported to analytics (`reminder_opened`).
+    private var pendingTap: ReminderTap?
 
-    func requestFeed() {
+    func requestFeed(from tap: ReminderTap? = nil) {
+        pendingTap = tap
         feedRequests += 1
     }
+
+    /// The tapped reminder, once: reported, it's cleared, so it's never counted twice.
+    func consumeReminderTap() -> ReminderTap? {
+        defer { pendingTap = nil }
+        return pendingTap
+    }
+}
+
+/// A tapped refill reminder: its notification id, and the line it showed.
+struct ReminderTap: Equatable, Sendable {
+    let id: String
+    let line: Int?
 }

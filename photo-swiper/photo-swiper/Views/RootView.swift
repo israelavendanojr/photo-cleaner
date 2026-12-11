@@ -48,6 +48,7 @@ struct RootView: View {
         .onChange(of: scenePhase) { _, phase in
             // Refills earned while away land on return.
             if phase == .active { vm.refreshAllowance() }
+            if phase == .background { vm.sceneBackgrounded() }
         }
         .onChange(of: devMode.isEnabled) { _, enabled in
             // Developer mode went off with the Admin tab up: it's gone, so back to the feed.
@@ -56,6 +57,10 @@ struct RootView: View {
         .onChange(of: router.feedRequests) {
             // A refill reminder was tapped.
             tab = .feed
+        }
+        // Initial too, so a tap that launched the app, handled before this view was up, is still reported.
+        .onChange(of: router.feedRequests, initial: true) {
+            if let tap = router.consumeReminderTap() { vm.reminderOpened(tap) }
         }
         .alert("Couldn't load your saved progress", isPresented: progressLoadNotice) {
             Button("OK", role: .cancel) {}
@@ -108,7 +113,10 @@ struct RootView: View {
         .onChange(of: isUpsellPresented) { _, isUp in vm.tipCover(.upsell, isUp: isUp) }
         .onChange(of: vm.isWallPresented) { _, isUp in vm.tipCover(.wall, isUp: isUp) }
         .onChange(of: vm.isProgressLoadNoticePresented, initial: true) { _, isUp in vm.tipCover(.alert, isUp: isUp) }
-        .onChange(of: tab, initial: true) { _, tab in vm.tipCover(.otherTab, isUp: tab != .feed) }
+        .onChange(of: tab, initial: true) { old, tab in
+            vm.tipCover(.otherTab, isUp: tab != .feed)
+            if old == .feed, tab != .feed { vm.feedLeft() }
+        }
         .task(id: vm.isReviewPromptDue) {
             guard vm.isReviewPromptDue else { return }
             // Let the pile finish closing first.

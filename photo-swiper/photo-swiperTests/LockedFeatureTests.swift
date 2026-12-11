@@ -65,7 +65,8 @@ struct LockedFeatureTests {
         trialStore: InMemoryTrialUsesStore = InMemoryTrialUsesStore(),
         calendar: Calendar = Self.newYork,
         editor: FakeVideoEditor? = nil,
-        library: FakeLibrary = FakeLibrary()
+        library: FakeLibrary = FakeLibrary(),
+        events: any ProductEventLogging = NoProductEvents()
     ) async -> FeedViewModel {
         let features = FeatureAvailabilityTunables.fixed(Dictionary(uniqueKeysWithValues: locked.map { ($0, Self.lockedForFree) }))
         let vm = FeedViewModel(
@@ -78,6 +79,7 @@ struct LockedFeatureTests {
             freeTier: .fixed(FreeTierLimits(allowance: tunables, freeBinBytes: freeBinBytes)),
             features: features,
             editor: editor,
+            events: events,
             trialTunables: .fixed(trials),
             trialStore: trialStore,
             calendar: calendar,
@@ -327,6 +329,17 @@ struct LockedFeatureTests {
         #expect(vm.lockedPrompt == LockedPrompt(feature: .videoTrimmer, cardID: nil), "and opens the paywall, not silently dropped")
     }
 
+    /// Analytics (JUN-151): a tried edit says it was tried, which feature it used, and how many tries are left.
+    @Test func aTriedEditIsCountedAsATrial() async throws {
+        let events = TrialRecordingEvents()
+        let first = FeedCard.video(video("V1"))
+        let vm = await started([first, photo], trials: oneEach, events: events)
+        vm.decideEdit(trim, cardID: first.id)
+        #expect(events.events.contains(.editCommitted(.trim, savedBytes: trim.savedBytes(from: 400_000_000), viaTrial: true)))
+        #expect(events.events.contains(.featureUsed(.videoTrimmer, access: .trial)))
+        #expect(events.events.contains(.trialUseSpent(.videoTrimmer, usesLeft: 0)))
+    }
+
     @Test func undoGivesTheTryBack() async throws {
         let store = InMemoryTrialUsesStore()
         let first = FeedCard.video(video("V1"))
@@ -504,4 +517,10 @@ struct LockedFeatureTests {
         vm.undo()
         #expect(vm.trials.remaining(.livePhotoFlatten) == 1)
     }
+}
+
+/// Records product events. Unchecked: only touched from the main-actor test that owns it.
+private final class TrialRecordingEvents: ProductEventLogging, @unchecked Sendable {
+    private(set) var events: [ProductEvent] = []
+    func log(_ event: ProductEvent) { events.append(event) }
 }

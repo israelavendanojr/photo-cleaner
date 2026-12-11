@@ -29,6 +29,54 @@ extension FeedViewModel {
         analytics.log(.paywallPlanSelected(plan))
     }
 
+    // MARK: Swiping
+
+    /// The app went to the background: the stretch of swiping ends.
+    func sceneBackgrounded() {
+        endFeedSession(.backgrounded)
+    }
+
+    /// The user went to another tab: the stretch of swiping ends.
+    func feedLeft() {
+        endFeedSession(.leftFeed)
+    }
+
+    /// Not a view intent: the view model's own intents end the stretch (the wall, caught up).
+    func endFeedSession(_ reason: FeedSessionEnd) {
+        analytics.endFeedSession(reason, focus: feedFocus, sort: feedSort)
+    }
+
+    /// Not a view intent: called by `commit` as a real card is decided. Counted for the session, and for the
+    /// features it used. A bundle card uses its feature; each edit is committed and uses its features (on a free
+    /// try or not); each free try spent says how many of that feature's are left today, counting down.
+    func noteCommit(card: FeedCard, direction: SwipeDirection, edits: [LibraryItem.ID: PendingEdit], trialSpend: FreeTrials.Spend?) {
+        analytics.swiped(direction, on: CardKind(card))
+        if let feature = card.feature { analytics.log(.featureUsed(feature, access: .unlocked)) }
+        let tried = Set(trialSpend?.features ?? [])
+        for item in card.items {
+            guard let edit = edits[item.id] else { continue }
+            let features = TrialGate.features(of: edit)
+            analytics.log(.editCommitted(EditKind(edit), savedBytes: edit.savedBytes(from: item.bytes),
+                                         viaTrial: features.contains(where: tried.contains)))
+            for feature in features {
+                analytics.log(.featureUsed(feature, access: tried.contains(feature) ? .trial : .unlocked))
+            }
+        }
+        // Read after all were spent, so each adds back the ones spent after it: two flattens send 1, then 0.
+        let spent = trialSpend?.features ?? []
+        for (offset, feature) in spent.enumerated() {
+            let spentAfter = spent.dropFirst(offset + 1).filter { $0 == feature }.count
+            analytics.log(.trialUseSpent(feature, usesLeft: trials.remaining(feature) + spentAfter))
+        }
+    }
+
+    // MARK: Reminders
+
+    /// A refill reminder was tapped and opened the feed.
+    func reminderOpened(_ tap: ReminderTap) {
+        analytics.reminderOpened(tap)
+    }
+
     /// Registers the super properties sent with every event, if any changed.
     func refreshAnalyticsContext() {
         let plan: SuperProperties.Plan = !isUnlocked ? .free : isSubscribed ? .monthly : .once

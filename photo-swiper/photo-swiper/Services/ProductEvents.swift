@@ -57,6 +57,42 @@ enum ProductEvent: Equatable, Sendable {
     /// The paywall went away without an unlock.
     case paywallDismissed(PaywallSource)
 
+    // MARK: Swiping
+
+    /// A stretch of swiping ended, with what happened in it (`SwipeTally`). One event instead of one per swipe.
+    case feedSessionEnded(FeedSessionSummary)
+    /// A free user ran out of swipes and the wall came up.
+    case swipeWallShown(minutesToRefill: RefillWait)
+    /// The last card was swiped and there were no more.
+    case caughtUpReached
+    /// Every item in the library has been reviewed: the confetti played on the Library tab. Again each time the
+    /// library comes back to 100%.
+    case libraryCompleted
+
+    // MARK: Features
+
+    /// A feature was used at the moment that counts: a filter or sort applied, a share started, a bundle card
+    /// decided, an edit committed, the appearance changed.
+    case featureUsed(TierFeature, access: FeatureUseAccess, focus: FocusTarget? = nil, sort: FeedSort? = nil)
+    /// An edit went into the bin with a keep.
+    case editCommitted(EditKind, savedBytes: Int64, viaTrial: Bool)
+    /// A locked feature's paywall opened: tapped, or a swipe or edit that needed it.
+    case lockedFeatureTapped(TierFeature)
+    /// A free try of a locked feature was used, and how many are left today.
+    case trialUseSpent(TierFeature, usesLeft: Int)
+    /// Settings' "Replay tutorial".
+    case tutorialReplayed
+
+    // MARK: Coming back
+
+    case remindersToggled(on: Bool, from: ReminderSource)
+    /// What the system's notification permission came back as when reminders were turned on.
+    case reminderPermissionResult(granted: Bool)
+    /// A refill reminder was tapped. `line` is which of its kind's lines (`ReminderCopy`) it showed.
+    case reminderOpened(ReminderKindValue, line: Int?)
+    /// The system review prompt was asked for.
+    case reviewPromptAsked
+
     /// The event's name in PostHog: `snake_case`, `object_action`. Stable: renaming one splits its history.
     var name: String {
         switch self {
@@ -86,13 +122,27 @@ enum ProductEvent: Equatable, Sendable {
         case .purchaseFinished: "purchase_finished"
         case .restoreFinished: "restore_finished"
         case .paywallDismissed: "paywall_dismissed"
+        case .feedSessionEnded: "feed_session_ended"
+        case .swipeWallShown: "swipe_wall_shown"
+        case .caughtUpReached: "caught_up_reached"
+        case .libraryCompleted: "library_completed"
+        case .featureUsed: "feature_used"
+        case .editCommitted: "edit_committed"
+        case .lockedFeatureTapped: "locked_feature_tapped"
+        case .trialUseSpent: "trial_use_spent"
+        case .tutorialReplayed: "tutorial_replayed"
+        case .remindersToggled: "reminders_toggled"
+        case .reminderPermissionResult: "reminder_permission_result"
+        case .reminderOpened: "reminder_opened"
+        case .reviewPromptAsked: "review_prompt_asked"
         }
     }
 
     /// The event's properties. Only `EventValue`s, so only counts, bytes, booleans and enum raw values.
     var properties: [String: EventValue] {
         switch self {
-        case .practice(.started), .practice(.finished), .pileFullHit:
+        case .practice(.started), .practice(.finished), .pileFullHit, .caughtUpReached, .libraryCompleted,
+             .tutorialReplayed, .reviewPromptAsked:
             [:]
         case .practice(.stepDone(let step)), .practice(.left(let step)):
             ["step": .token(PracticeStepValue(step))]
@@ -140,6 +190,26 @@ enum ProductEvent: Equatable, Sendable {
             ["result": .token(result)]
         case .paywallDismissed(let source):
             ["source": .token(source)]
+        case .feedSessionEnded(let summary):
+            summary.properties
+        case .swipeWallShown(let wait):
+            ["minutes_to_refill": .token(wait)]
+        case .featureUsed(let feature, let access, let focus, let sort):
+            ["feature": .token(feature), "access": .token(access)]
+                .merging(focus.map(FocusValue.properties(for:)) ?? [:]) { a, _ in a }
+                .merging(sort.map { ["sort": .token($0)] } ?? [:]) { a, _ in a }
+        case .editCommitted(let kind, let saved, let viaTrial):
+            ["type": .token(kind), "saved_bytes": .bytes(saved), "via_trial": .bool(viaTrial)]
+        case .lockedFeatureTapped(let feature):
+            ["feature": .token(feature)]
+        case .trialUseSpent(let feature, let left):
+            ["feature": .token(feature), "uses_left": .int(left)]
+        case .remindersToggled(let on, let from):
+            ["on": .bool(on), "from": .token(from)]
+        case .reminderPermissionResult(let granted):
+            ["granted": .bool(granted)]
+        case .reminderOpened(let kind, let line):
+            ["kind": .token(kind)].merging(line.map { ["line": .int($0)] } ?? [:]) { a, _ in a }
         }
     }
 }
@@ -203,6 +273,8 @@ extension ReasonAnswer: EventToken {}
 extension FeatureTip: EventToken {}
 extension TierFeature: EventToken {}
 extension UnlockPlan.Kind: EventToken {}
+extension FeedSort: EventToken {}
+extension CleanupCategory: EventToken {}
 
 extension [String: EventValue] {
     /// The properties as the SDK takes them.
@@ -279,6 +351,98 @@ enum PracticeStepValue: String, CaseIterable, Sendable, EventToken {
         case .keep: self = .keep
         case .later: self = .later
         case .undo: self = .undo
+        }
+    }
+}
+
+/// How a feature was used: available to this user (bought, or free on their plan), or on one of today's free tries.
+enum FeatureUseAccess: String, CaseIterable, Sendable, EventToken {
+    case unlocked, trial
+}
+
+/// The kind of edit, without anything about the video or photo.
+enum EditKind: String, CaseIterable, Sendable, EventToken {
+    case trim, compress, flatten
+    /// Trimmed and compressed in one edit.
+    case trimCompress = "trim_compress"
+
+    init(_ edit: PendingEdit) {
+        if edit.isFlatten {
+            self = .flatten
+        } else if edit.isTrimmed {
+            self = edit.isCompressed ? .trimCompress : .trim
+        } else {
+            self = .compress
+        }
+    }
+}
+
+/// The feed's focus, by kind. A category focus also names the category (`focus_category`).
+enum FocusValue: String, CaseIterable, Sendable, EventToken {
+    case none, category, livePhotos = "live_photos", allVideos = "all_videos", accidental, blurry, documents
+    case savedForLater = "saved_for_later", recentlyAdded = "recently_added"
+
+    init(_ focus: FocusTarget?) {
+        switch focus {
+        case nil: self = .none
+        case .category: self = .category
+        case .allVideos: self = .allVideos
+        case .livePhotos: self = .livePhotos
+        case .accidental: self = .accidental
+        case .blurry: self = .blurry
+        case .documents: self = .documents
+        case .savedForLater: self = .savedForLater
+        case .recentlyAdded: self = .recentlyAdded
+        }
+    }
+
+    static func properties(for focus: FocusTarget?) -> [String: EventValue] {
+        var properties: [String: EventValue] = ["focus": .token(FocusValue(focus))]
+        if case .category(let category) = focus { properties["focus_category"] = .token(category) }
+        return properties
+    }
+}
+
+/// How long until the next free swipe, bucketed.
+enum RefillWait: String, CaseIterable, Sendable, EventToken {
+    case under5m = "<5m"
+    case from5To30m = "5-30m"
+    case from30To60m = "30-60m"
+    case from1To3h = "1-3h"
+    case over3h = "3h+"
+    case unknown
+
+    init(until next: Date?, now: Date) {
+        guard let next else { self = .unknown; return }
+        let minutes = next.timeIntervalSince(now) / 60
+        switch minutes {
+        case ..<5: self = .under5m
+        case ..<30: self = .from5To30m
+        case ..<60: self = .from30To60m
+        case ..<180: self = .from1To3h
+        default: self = .over3h
+        }
+    }
+}
+
+/// Where reminders were turned on or off.
+enum ReminderSource: String, CaseIterable, Sendable, EventToken {
+    case onboarding, wall, settings
+}
+
+/// Which refill reminder was tapped.
+enum ReminderKindValue: String, CaseIterable, Sendable, EventToken {
+    /// Some swipes are back (`RefillReminder.nextID`).
+    case refill
+    /// All of them are (`RefillReminder.fullID`).
+    case full
+
+    /// The reminder with this notification id, or nil for anything else (Admin Tools' test copies included).
+    init?(id: String) {
+        switch id {
+        case RefillReminder.nextID: self = .refill
+        case RefillReminder.fullID: self = .full
+        default: return nil
         }
     }
 }
