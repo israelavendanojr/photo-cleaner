@@ -25,7 +25,7 @@ enum AppInfo {
 
     /// PostHog's project token (JUN-151). Public by design: it can only send events, never read them.
     /// Empty sends nothing (`AnalyticsPolicy`).
-    static let posthogToken = "" // TODO(launch)
+    static let posthogToken = "phc_mKy8QeJZP3dP9U4zjy6Uw8kmnqs9BLKoPJjH7aoWSWSM" // TODO(launch)
     /// PostHog Cloud's US ingestion host.
     static let posthogHost = "https://us.i.posthog.com"
 
