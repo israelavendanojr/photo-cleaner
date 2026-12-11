@@ -41,6 +41,9 @@ struct AdminToolsView: View {
                 CompressionLevelsPanel()
                 TipsPanel()
                 SaveDefaultsPanel()
+                #if DEBUG
+                AdminAnalyticsPanel()
+                #endif
             }
             .padding(.horizontal, DS.Spacing.l)
             .padding(.bottom, DS.Spacing.xxl)

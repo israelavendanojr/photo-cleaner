@@ -6,6 +6,10 @@
 	objectVersion = 77;
 	objects = {
 
+/* Begin PBXBuildFile section */
+		51A0C0DE0000000000000001 /* PostHog in Frameworks */ = {isa = PBXBuildFile; productRef = 51A0C0DE0000000000000002 /* PostHog */; };
+/* End PBXBuildFile section */
+
 /* Begin PBXContainerItemProxy section */
 		40678EFE307748F900501306 /* PBXContainerItemProxy */ = {
 			isa = PBXContainerItemProxy;
@@ -53,6 +57,7 @@
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				51A0C0DE0000000000000001 /* PostHog in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -114,6 +119,7 @@
 			);
 			name = "photo-swiper";
 			packageProductDependencies = (
+				51A0C0DE0000000000000002 /* PostHog */,
 			);
 			productName = "photo-swiper";
 			productReference = 40678EF0307748F700501306 /* photo-swiper.app */;
@@ -197,6 +203,9 @@
 			);
 			mainGroup = 40678EE7307748F700501306;
 			minimizedProjectReferenceProxies = 1;
+			packageReferences = (
+				51A0C0DE0000000000000003 /* XCRemoteSwiftPackageReference "posthog-ios" */,
+			);
 			preferredProjectObjectVersion = 77;
 			productRefGroup = 40678EF1307748F700501306 /* Products */;
 			projectDirPath = "";
@@ -582,6 +591,25 @@
 			defaultConfigurationName = Release;
 		};
 /* End XCConfigurationList section */
+
+/* Begin XCRemoteSwiftPackageReference section */
+		51A0C0DE0000000000000003 /* XCRemoteSwiftPackageReference "posthog-ios" */ = {
+			isa = XCRemoteSwiftPackageReference;
+			repositoryURL = "https://github.com/PostHog/posthog-ios";
+			requirement = {
+				kind = upToNextMinorVersion;
+				minimumVersion = 4.5.1;
+			};
+		};
+/* End XCRemoteSwiftPackageReference section */
+
+/* Begin XCSwiftPackageProductDependency section */
+		51A0C0DE0000000000000002 /* PostHog */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = 51A0C0DE0000000000000003 /* XCRemoteSwiftPackageReference "posthog-ios" */;
+			productName = PostHog;
+		};
+/* End XCSwiftPackageProductDependency section */
 	};
 	rootObject = 40678EE8307748F700501306 /* Project object */;
 }

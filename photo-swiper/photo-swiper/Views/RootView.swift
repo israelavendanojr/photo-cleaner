@@ -72,13 +72,13 @@ struct RootView: View {
         // A locked feature the user tried to commit. Closing it without buying lets the view model
         // deal a locked card as its photos (`lockedPromptDismissed`).
         .sheet(isPresented: lockedPrompt) {
-            UnlockSheet()
+            UnlockSheet(source: .lockedFeature)
                 .presentationDragIndicator(.visible)
                 .presentationBackground { PaperBackground() }
                 .presentationCornerRadius(DS.Radius.card)
         }
         .sheet(isPresented: $isUpsellPresented) {
-            UnlockSheet()
+            UnlockSheet(source: .postDelete)
                 .presentationDragIndicator(.visible)
                 .presentationBackground { PaperBackground() }
                 .presentationCornerRadius(DS.Radius.card)
@@ -98,7 +98,10 @@ struct RootView: View {
         }
         // Nothing tips over a sheet, the paywall or another tab (JUN-168). Opening the pile is what the bin's tip teaches.
         .onChange(of: isPilePresented) { _, isUp in
-            if isUp { vm.tipFeatureUsed(.bin) }
+            if isUp {
+                vm.tipFeatureUsed(.bin)
+                vm.pileOpened()
+            }
             vm.tipCover(.pile, isUp: isUp)
         }
         .onChange(of: vm.lockedPrompt != nil) { _, isUp in vm.tipCover(.paywall, isUp: isUp) }

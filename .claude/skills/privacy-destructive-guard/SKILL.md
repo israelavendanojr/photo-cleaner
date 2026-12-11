@@ -15,7 +15,7 @@ The properties are defined in `ARCHITECTURE.md` → Safety properties. For each 
 | Limited access never settles items as `gone` | `LimitedAccessTests` pass; any new `settle(…, as: .gone)` is behind `currentAccess() == .full` |
 | Write-through persistence | `ProgressWritesTests` and `ProgressStoreTests` pass; no new deferred or batched save of decisions |
 | Versioned schema | `SchemaVersioningTests` pass; a model change follows `BristleSchema.swift`'s V2 steps; new saved-JSON fields are optional |
-| No new network use; place names stay approximate | `PlaceNamerTests` pass; `git diff origin/main...HEAD` adds no `URLSession`, `import Network`, new `CLGeocoder` or `isNetworkAccessAllowed = true` |
+| No new network use; place names stay approximate; analytics stay anonymous | `PlaceNamerTests`, `ProductEventPayloadTests` and `AnalyticsTests` pass; `git diff origin/main...HEAD` adds no `URLSession`, `import Network`, new `CLGeocoder`, `isNetworkAccessAllowed = true` or SDK; `scripts/check-posthog-import.sh` passes (only `PostHogProductEvents` imports PostHog) |
 | Debug-only stays debug-only | New mocks, launch arguments and unlock paths are inside `#if DEBUG`; `DevModeTests` pass |
 | Permission and privacy copy still match behavior | `Info.plist` usage strings and Settings' privacy text describe what the code now does |
 

@@ -154,7 +154,7 @@ struct SettingsView: View {
             TutorialReplayView { isReplayingTutorial = false }
         }
         .sheet(isPresented: $isUnlockPresented) {
-            UnlockSheet()
+            UnlockSheet(source: .settings)
                 .presentationDragIndicator(.visible)
                 .presentationBackground { PaperBackground() }
                 .presentationCornerRadius(DS.Radius.card)
@@ -245,6 +245,17 @@ struct SettingsView: View {
         .accessibilityIdentifier("settings.reminders")
     }
 
+    /// Anonymous product analytics, on unless turned off here (JUN-151). Takes effect at once.
+    private var shareUsage: some View {
+        Toggle(isOn: Binding(get: { vm.sharesUsage }, set: { vm.setShareUsage($0) })) {
+            SettingsLabel(icon: "chart.bar", title: "Share usage data",
+                          detail: "Anonymous counts, like steps finished and space freed, sent to PostHog. Never your photos or anything about them.")
+        }
+        .tint(DS.Palette.ink)
+        .settingsRowPadding()
+        .accessibilityIdentifier("settings.shareUsage")
+    }
+
     /// System, Light or Dark for the whole app, live (JUN-153). Shows what's applied, so while locked it reads
     /// Dark, and choosing anything else opens the paywall here: RootView's can't show over this sheet.
     private var appearancePicker: some View {
@@ -276,6 +287,7 @@ struct SettingsView: View {
         SettingsSection("About") {
             SettingsLabel(icon: "iphone", title: "Your photos are analyzed on this iPhone and never leave it. Place names are looked up with Apple using approximate locations.")
                 .settingsRowPadding()
+            shareUsage
             SettingsLabel(icon: "info.circle", title: "Version \(AppInfo.version) (build \(AppInfo.build))")
                 .settingsRowPadding()
                 .contentShape(Rectangle())

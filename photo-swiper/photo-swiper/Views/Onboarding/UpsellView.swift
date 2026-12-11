@@ -13,7 +13,7 @@ struct UpsellView: View {
     let onContinue: () -> Void
 
     var body: some View {
-        PaywallView(showsClose: showsClose, topInset: topInset, presentation: .onboarding,
+        PaywallView(source: .onboarding, showsClose: showsClose, topInset: topInset, presentation: .onboarding,
                     heroPhotos: vm.onboardingPhotos, onClose: continueFree)
             .onboardingPreparingNotice(isShown: vm.isLeavingOnboarding)
             .onAppear { vm.resetPurchaseStatus() }

@@ -3,12 +3,13 @@ import Foundation
 import Testing
 @testable import photo_swiper
 
-/// Records every product event, so a test can see what practice reported. Unchecked: the logger protocol is
-/// Sendable, but this fake is only touched from the main-actor test that owns it.
+/// Records practice's events, so a test can see what practice reported; onboarding's own funnel events are
+/// `AnalyticsTests`'. Unchecked: the logger protocol is Sendable, but this fake is only touched from the
+/// main-actor test that owns it.
 private final class RecordingEvents: ProductEventLogging, @unchecked Sendable {
     private(set) var events: [ProductEvent] = []
     func log(_ event: ProductEvent) {
-        events.append(event)
+        if case .practice = event { events.append(event) }
     }
 }
 

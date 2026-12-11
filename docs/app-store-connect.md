@@ -35,6 +35,15 @@ The sandbox and TestFlight don't need products to be reviewed. The first in-app 
 
 New products can take from minutes to a few hours to reach the sandbox.
 
+## Analytics before launch (JUN-151)
+
+The app sends anonymous product events to PostHog Cloud (US) while "Share usage data" is on. Before submitting:
+
+1. Set `AppInfo.posthogToken` (the project token, `phc_…`). Empty sends nothing, and `LaunchGuardTests` fails a Release test run until it's set.
+2. In PostHog's project settings, turn on **Discard client IP data** and set a **$0 billing limit**.
+3. In App Store Connect → App Privacy, change "Data Not Collected" to collected, not linked to the user, not used for tracking, purpose Analytics: **Usage Data → Product Interaction** and **Other Usage Data**, and **Purchases → Purchase History**. This matches `PrivacyInfo.xcprivacy`.
+4. Update getbristle.app/privacy to name PostHog, what's sent (anonymous counts, never photos or anything about them) and the Settings switch.
+
 ## Diagnosing a paywall with no prices
 
 1. Run the build on a device, signed in with a sandbox account, with Console.app open on the Mac and the device selected.

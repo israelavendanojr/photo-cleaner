@@ -1,6 +1,6 @@
 # CLAUDE.md — Bristle (photo-cleaner)
 
-Bristle is a private, on-device SwiftUI photo-cleaner for iOS 18+ (SwiftData, PhotoKit, no third-party dependencies). You swipe to keep or pile photos, and only the pile screen deletes. **Read `ARCHITECTURE.md` before structural work, and `DESIGN.md` (the design system) before UI work.** This file holds rules and commands only; `.claude/rules/` adds rules for persistence, PhotoKit and the unit tests, loaded when you touch those files.
+Bristle is a private, on-device SwiftUI photo-cleaner for iOS 18+ (SwiftData, PhotoKit; one third-party dependency, PostHog, for anonymous analytics). You swipe to keep or pile photos, and only the pile screen deletes. **Read `ARCHITECTURE.md` before structural work, and `DESIGN.md` (the design system) before UI work.** This file holds rules and commands only; `.claude/rules/` adds rules for persistence, PhotoKit and the unit tests, loaded when you touch those files.
 
 ## Commands
 
@@ -32,7 +32,7 @@ Safety properties. Each is spelled out, with the test that guards it, in `ARCHIT
 - **Limited access never settles items as `gone`.** Check `currentAccess() == .full` first.
 - **Persistence is write-through.** Every mutating `ProgressStoring` call is durable when it returns.
 - **Schema changes go through `BristleSchema.swift`.** Follow its V2 steps. New Codable fields on saved JSON (`LibraryItem`, `Session`, `AssetFeatures`) are optional, so old data still decodes.
-- **No new network use.** No `URLSession`, SDKs or analytics. Place names send only an approximate location (`PlaceNamer`).
+- **No new network use.** Apple, plus PostHog through `PostHogProductEvents` only (the one file that may `import PostHog`; `scripts/check-posthog-import.sh` enforces it). No `URLSession`, no other SDKs. Analytics events are `ProductEvent`s whose properties are only counts, bytes, booleans and enum raw values: never anything that describes a photo, nor typed text (`ProductEvents.swift`). Place names send only an approximate location (`PlaceNamer`).
 
 Code:
 
@@ -56,7 +56,7 @@ Say "Needs human review" in the PR, with one sentence of risk, when a change tou
 - `@Model` types or the schema (`ProgressModels.swift`, `AssetFeatureRecord.swift`, `BristleSchema.swift`);
 - StoreKit or entitlements;
 - `DevMode` gating;
-- any new network use;
+- any new network use, a new `ProductEvent` property, or a change to `AnalyticsPolicy` or the PostHog config;
 - privacy copy (Settings, onboarding, usage strings).
 
 ## Git

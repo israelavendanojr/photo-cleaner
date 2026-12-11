@@ -109,6 +109,7 @@ lint: ## SwiftFormat (lint mode) and SwiftLint on Swift files changed against BA
 	if [ $$status -ne 0 ]; then echo "lint: findings above$(if $(filter 1,$(LINT_STRICT)),, (warnings only; LINT_STRICT=1 to fail))"; fi; \
 	[ "$(LINT_STRICT)" != 1 ] || exit $$status
 	@scripts/check-ui-test-map.sh
+	@scripts/check-posthog-import.sh
 
 lint-all: ## Both linters on the whole tree (informational; never fails)
 	-@swiftformat --lint --quiet .
