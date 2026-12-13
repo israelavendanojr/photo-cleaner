@@ -19,6 +19,27 @@ final class SettingsUITests: BristleUITestCase {
         XCTAssertTrue(app.descendants(matching: .any)["settings.title"].exists, "Back in Settings")
     }
 
+    /// JUN-198: "Start a fresh pass" asks first, and Cancel leaves the deck where it was.
+    @MainActor
+    func testFreshPassAsksFirstAndCancelChangesNothing() throws {
+        let app = launch()
+        let first = topCard(app)
+        openSettings(app)
+        let row = app.buttons["settings.freshPass"]
+        XCTAssertTrue(row.waitForExistence(timeout: 3))
+        row.tap()
+        let alert = app.alerts["Start a fresh pass?"]
+        XCTAssertTrue(alert.waitForExistence(timeout: 3), "It asks before forgetting anything")
+        XCTAssertTrue(alert.buttons["Start fresh"].exists)
+        attachScreenshot(app, "fresh pass alert")
+        alert.buttons["Cancel"].tap()
+        XCTAssertTrue(alert.waitForNonExistence(timeout: 3))
+        XCTAssertTrue(app.descendants(matching: .any)["settings.title"].exists, "Still in Settings")
+        closeSettings(app)
+        app.buttons["Feed"].tap()
+        XCTAssertTrue(waitForTopCard(app, is: first), "Cancel kept the deck")
+    }
+
     @MainActor
     func testGearOpensSettings() throws {
         let app = launch()

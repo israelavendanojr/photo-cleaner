@@ -21,6 +21,21 @@ final class FeedUITests: BristleUITestCase {
         XCTAssertTrue(emptyPile(app).waitForExistence(timeout: 3))
     }
 
+    /// JUN-198: caught up on everything, a fresh pass is offered, and confirming it deals a deck.
+    @MainActor
+    func testCaughtUpOffersAFreshPassThatDealsADeck() throws {
+        let app = launch("-startAt", "caughtUp")
+        let link = app.buttons["caughtUp.freshPass"]
+        XCTAssertTrue(link.waitForExistence(timeout: 5))
+        attachScreenshot(app, "caught up with fresh pass")
+        link.tap()
+        let alert = app.alerts["Start a fresh pass?"]
+        XCTAssertTrue(alert.waitForExistence(timeout: 3))
+        alert.buttons["Start fresh"].tap()
+        XCTAssertTrue(cardMarker(app).waitForExistence(timeout: 8), "A new deck is dealt")
+        XCTAssertTrue(link.waitForNonExistence(timeout: 3), "The caught-up screen gives way")
+    }
+
     @MainActor
     func testShortDragSnapsBack() throws {
         let app = launch()

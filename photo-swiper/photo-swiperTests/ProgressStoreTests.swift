@@ -121,6 +121,60 @@ struct ProgressStoreTests {
         #expect(store.loadSession() == nil)
     }
 
+    /// Every kind of row, and exactly which a fresh pass forgets: open keeps and laters with no edit
+    /// waiting. The pile, pending edits, settled rows (so freed bytes), the history, the deck and
+    /// preferences all stay.
+    @Test(arguments: Kind.allCases)
+    func aFreshPassForgetsOnlyOpenKeepsAndLatersWithoutAnEdit(_ kind: Kind) throws {
+        let store = try makeStore(kind)
+        let settlements: [Settlement?] = [nil, .deleted, .gone, .undeletable]
+        let edit = PendingEdit(range: TrimRange(start: 0, end: 1), originalDuration: 3)
+        var expectedGone: Set<LibraryItem.ID> = []
+        var all: Set<LibraryItem.ID> = []
+        var n = 0
+        for decision in [Decision.keep, .later, .delete] {
+            for settlement in settlements {
+                for hasEdit in [false, true] {
+                    n += 1
+                    let item = LibraryItem(id: "row-\(n)", kind: .video(duration: 3), date: now, location: nil, bytes: Int64(n) * 1_000,
+                                           image: .photoKit(localIdentifier: "row-\(n)"))
+                    var stored = record(item, decision)
+                    stored.edit = hasEdit ? edit : nil
+                    store.save([item.id: stored])
+                    if let settlement { store.settle([item.id], as: settlement) }
+                    all.insert(item.id)
+                    // Only a keep keeps its edit; any other decision drops it as it's saved.
+                    let editWaits = hasEdit && decision == .keep
+                    if decision != .delete, settlement == nil, !editWaits { expectedGone.insert(item.id) }
+                }
+            }
+        }
+        store.recordCleanup([CleanupEntry(at: now, category: .video, count: 1, bytes: 5_000)])
+        store.saveSession(SavedSession(session: session, index: 1, marks: [:], finished: false))
+        store.skipFavorites = false
+        let pile = store.pile()
+        let edits = store.pendingEdits()
+        let freed = store.freedBytes()
+        let history = store.cleanupHistory()
+        let saved = store.loadSession()
+
+        store.startFreshPass()
+
+        #expect(Set(store.decisions(for: all).keys) == all.subtracting(expectedGone))
+        #expect(expectedGone.count == 3)
+        #expect(store.pile() == pile)
+        #expect(!pile.isEmpty)
+        #expect(store.pendingEdits() == edits)
+        #expect(!edits.isEmpty)
+        #expect(store.freedBytes() == freed)
+        #expect(freed > 0)
+        #expect(store.cleanupHistory() == history)
+        #expect(store.loadSession() == saved)
+        #expect(!store.skipFavorites)
+        #expect(store.excludedFromNewSession(asOf: now).isDisjoint(with: expectedGone))
+        #expect(store.laterIDs().isDisjoint(with: expectedGone))
+    }
+
     @Test(arguments: Kind.allCases)
     func resetForgetsEverything(_ kind: Kind) throws {
         let store = try makeStore(kind)

@@ -1519,6 +1519,27 @@ final class FeedViewModel {
         apply(next)
     }
 
+    /// "Start a fresh pass" (JUN-198), from Settings or from caught up: forgets open Keep and Later decisions
+    /// (`ProgressStoring.startFreshPass`), then throws the deck away and deals afresh, as a focus change does.
+    /// The pile, pending edits, freed space and cleanup history stay, so binned items are still never
+    /// dealt (`pageOptions` excludes them). The current deck goes whole: nothing on it is decided, and
+    /// undo starts over, since it would only restore decisions the user just chose to forget.
+    func startFreshPass() async {
+        store.startFreshPass()
+        dashboard.clear()
+        dealtWhileFocused = []
+        // A page on its way was built while those items were still excluded.
+        deckGeneration += 1
+        pageTask?.cancel()
+        pageTask = nil
+        let generation = deckGeneration
+        let next = await makeSession(number: nextPageNumber)
+        refreshTotals()
+        // A focus or sort change meanwhile dealt its own deck, already without the forgotten decisions.
+        guard generation == deckGeneration else { return }
+        apply(next)
+    }
+
     /// Under limited access, lets the user add photos to what the app can see. Pending deletes that
     /// come back into view rejoin the pile.
     func addMorePhotos() async {

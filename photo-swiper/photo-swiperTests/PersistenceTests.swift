@@ -213,7 +213,7 @@ struct FeedViewModelPersistenceTests {
     @Test(arguments: ProgressStoreTests.Kind.allCases)
     func laterItemsReturnAfterADayWhenCheckingAgain(_ kind: ProgressStoreTests.Kind) async throws {
         let store = try makeStore(kind)
-        let clock = TestClock(self.clock)
+        let clock = TestClock(clock)
         let exhausting = ExhaustingBuilder()
         let vm = FeedViewModel(library: library, builder: exhausting, store: store, entitlements: TestEntitlements(), now: { clock.now })
         await vm.start()
@@ -239,6 +239,41 @@ struct FeedViewModelPersistenceTests {
         let late = try #require(exhausting.requests.last).excluding
         #expect(late.isSuperset(of: [kept, deleted]))
         #expect(!late.contains(later))
+    }
+
+    /// A fresh pass (JUN-198) from caught up deals again with kept and later items back in play, while the
+    /// pile stays as it was and its items are still never dealt.
+    @Test(arguments: ProgressStoreTests.Kind.allCases)
+    func aFreshPassDealsKeptAndLaterItemsAgainAndLeavesThePile(_ kind: ProgressStoreTests.Kind) async throws {
+        let store = try makeStore(kind)
+        let exhausting = ExhaustingBuilder()
+        let vm = FeedViewModel(library: library, builder: exhausting, store: store, entitlements: TestEntitlements(), now: { [clock] in clock })
+        await vm.start()
+        let kept = vm.cards[0].items[0].id, later = vm.cards[1].items[0].id, deleted = vm.cards[2].items[0].id
+        vm.decideCurrent(.right)
+        vm.decideCurrent(.up)
+        vm.decideCurrent(.left)
+        exhausting.isExhausted = true
+        while vm.currentCard != nil { vm.decideCurrent(.right) }
+        await vm.waitForPage()
+        #expect(vm.phase == .caughtUp)
+        let pile = store.pile()
+        #expect(pile.map(\.id).contains(deleted))
+        let freed = store.freedBytes()
+
+        exhausting.isExhausted = false
+        await vm.startFreshPass()
+
+        #expect(vm.phase == .feed)
+        let excluding = try #require(exhausting.requests.last).excluding
+        #expect(!excluding.contains(kept))
+        #expect(!excluding.contains(later))
+        #expect(excluding.contains(deleted), "The pile is never dealt")
+        #expect(store.pile() == pile)
+        #expect(store.freedBytes() == freed)
+        #expect(store.decisions(for: [kept, later]).isEmpty)
+        #expect(!vm.cards.flatMap(\.items).map(\.id).contains(deleted))
+        #expect(vm.pendingItems.map(\.id).contains(deleted))
     }
 
     @Test(arguments: ProgressStoreTests.Kind.allCases)
