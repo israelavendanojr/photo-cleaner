@@ -24,6 +24,36 @@ private final class ExhaustingBuilder: FeedBuilding, @unchecked Sendable {
     }
 }
 
+/// Builds mock pages, but while `isGated` each build waits until `release()`, to stand for a slow page.
+private final class GatedMockBuilder: FeedBuilding, @unchecked Sendable {
+    private let lock = NSLock()
+    private var waiting: [CheckedContinuation<Void, Never>] = []
+    private var gate = false
+
+    var isGated: Bool {
+        get { lock.withLock { gate } }
+        set { lock.withLock { gate = newValue } }
+    }
+
+    var waitingCount: Int { lock.withLock { waiting.count } }
+
+    func makeSession(number: Int, options: FeedOptions) async -> Session {
+        if isGated {
+            await withCheckedContinuation { continuation in lock.withLock { waiting.append(continuation) } }
+        }
+        return MockFeedBuilder().makeSessionNow(number: number, options: options)
+    }
+
+    /// Lets every waiting build finish.
+    func release() {
+        let all = lock.withLock { () -> [CheckedContinuation<Void, Never>] in
+            defer { waiting = [] }
+            return waiting
+        }
+        all.forEach { $0.resume() }
+    }
+}
+
 /// "Relaunching" means a new view model on the same store, as after a force-quit.
 @MainActor
 struct FeedViewModelPersistenceTests {
@@ -213,7 +243,7 @@ struct FeedViewModelPersistenceTests {
     @Test(arguments: ProgressStoreTests.Kind.allCases)
     func laterItemsReturnAfterADayWhenCheckingAgain(_ kind: ProgressStoreTests.Kind) async throws {
         let store = try makeStore(kind)
-        let clock = TestClock(self.clock)
+        let clock = TestClock(clock)
         let exhausting = ExhaustingBuilder()
         let vm = FeedViewModel(library: library, builder: exhausting, store: store, entitlements: TestEntitlements(), now: { clock.now })
         await vm.start()
@@ -239,6 +269,99 @@ struct FeedViewModelPersistenceTests {
         let late = try #require(exhausting.requests.last).excluding
         #expect(late.isSuperset(of: [kept, deleted]))
         #expect(!late.contains(later))
+    }
+
+    /// A fresh pass (JUN-198) from caught up deals again with kept and later items back in play, while the
+    /// pile stays as it was and its items are still never dealt.
+    @Test(arguments: ProgressStoreTests.Kind.allCases)
+    func aFreshPassDealsKeptAndLaterItemsAgainAndLeavesThePile(_ kind: ProgressStoreTests.Kind) async throws {
+        let store = try makeStore(kind)
+        let exhausting = ExhaustingBuilder()
+        let vm = FeedViewModel(library: library, builder: exhausting, store: store, entitlements: TestEntitlements(), now: { [clock] in clock })
+        await vm.start()
+        let kept = vm.cards[0].items[0].id, later = vm.cards[1].items[0].id, deleted = vm.cards[2].items[0].id
+        vm.decideCurrent(.right)
+        vm.decideCurrent(.up)
+        vm.decideCurrent(.left)
+        exhausting.isExhausted = true
+        while vm.currentCard != nil { vm.decideCurrent(.right) }
+        await vm.waitForPage()
+        #expect(vm.phase == .caughtUp)
+        let pile = store.pile()
+        #expect(pile.map(\.id).contains(deleted))
+        let freed = store.freedBytes()
+
+        exhausting.isExhausted = false
+        await vm.startFreshPass()
+
+        #expect(vm.phase == .feed)
+        let excluding = try #require(exhausting.requests.last).excluding
+        #expect(!excluding.contains(kept))
+        #expect(!excluding.contains(later))
+        #expect(excluding.contains(deleted), "The pile is never dealt")
+        #expect(store.pile() == pile)
+        #expect(store.freedBytes() == freed)
+        #expect(store.decisions(for: [kept, later]).isEmpty)
+        #expect(!vm.cards.flatMap(\.items).map(\.id).contains(deleted))
+        #expect(vm.pendingItems.map(\.id).contains(deleted))
+    }
+
+    /// A fresh pass from Settings, mid-deck: the deck's own pile items stay in the bin and a kept video's edit
+    /// stays queued, the reviewed count drops, and a swipe still naming the old top card is refused.
+    @Test(arguments: ProgressStoreTests.Kind.allCases)
+    func aFreshPassMidDeckKeepsTheBinAndRefusesTheOldTopCard(_ kind: ProgressStoreTests.Kind) async throws {
+        let store = try makeStore(kind)
+        let video = LibraryItem(id: "edited-video", kind: .video(duration: 10), date: clock, location: nil, bytes: 50_000_000,
+                                image: .photoKit(localIdentifier: "edited-video"))
+        let trim = PendingEdit(range: TrimRange(start: 0, end: 5), originalDuration: 10)
+        store.save([video.id: StoredDecision(decision: .keep, decidedAt: clock, sessionNumber: 1, item: video, edit: trim)])
+        let vm = await launch(store)
+        let kept = vm.cards[0].items[0].id
+        vm.decideCurrent(.right)
+        let binned = vm.cards[1].items[0].id
+        vm.decideCurrent(.left)
+        let reviewedBefore = vm.libraryReviewedCount
+        let oldTop = try #require(vm.currentCard)
+        #expect(vm.pendingItems.map(\.id).contains(binned))
+
+        await vm.startFreshPass()
+
+        #expect(vm.pendingItems.map(\.id).contains(binned), "The deck's own pile items stay in the bin")
+        #expect(vm.pendingEdits.map(\.item.id) == [video.id], "A kept video's edit stays queued")
+        #expect(store.decisions(for: [kept]).isEmpty)
+        #expect(vm.libraryReviewedCount < reviewedBefore)
+        #expect(vm.index == 0)
+        try #require(vm.currentCard?.id != oldTop.id)
+        let top = vm.currentCard?.id
+        vm.decide(.left, cardID: oldTop.id)
+        #expect(vm.currentCard?.id == top, "A swipe on the old top card is refused")
+        #expect(store.decisions(for: Set(oldTop.items.map(\.id))).isEmpty)
+    }
+
+    /// Settings is a sheet, so the old deck can still be swiped while a fresh pass builds its page. An item
+    /// binned meanwhile isn't dealt again, and stays in the bin.
+    @Test(arguments: ProgressStoreTests.Kind.allCases)
+    func aSwipeWhileAFreshPassIsDealtStaysDecided(_ kind: ProgressStoreTests.Kind) async throws {
+        let store = try makeStore(kind)
+        let gated = GatedMockBuilder()
+        let vm = FeedViewModel(library: library, builder: gated, store: store, entitlements: TestEntitlements(), now: { [clock] in clock })
+        await vm.start()
+        vm.decideCurrent(.right)
+        await vm.waitForPage()
+
+        gated.isGated = true
+        let pass = Task { await vm.startFreshPass() }
+        for _ in 0..<200 where gated.waitingCount == 0 { await Task.yield() }
+        try #require(gated.waitingCount == 1)
+        let binned = try #require(vm.currentCard).items.map(\.id)
+        vm.decideCurrent(.left)
+        gated.isGated = false
+        gated.release()
+        await pass.value
+
+        #expect(Set(vm.cards.flatMap(\.items).map(\.id)).isDisjoint(with: binned), "Not dealt again")
+        #expect(Set(vm.pendingItems.map(\.id)).isSuperset(of: binned), "Still in the bin")
+        #expect(store.pile().map(\.id).contains(binned[0]))
     }
 
     @Test(arguments: ProgressStoreTests.Kind.allCases)

@@ -351,6 +351,25 @@ final class SwiftDataProgressStore: ProgressStoring {
         }
     }
 
+    /// `StoredDecision.isFreshPassForgettable`, as disk can ask it: a row's `trimData` is only ever a keep's
+    /// saved edit (`stage`), so nil there means no edit waiting. Any row with `trimData` set stays, which is
+    /// the cautious side.
+    func startFreshPass() {
+        let keep = Decision.keep.rawValue
+        let later = Decision.later.rawValue
+        let descriptor = FetchDescriptor<ItemProgress>(predicate: #Predicate {
+            ($0.decisionRaw == keep || $0.decisionRaw == later) && $0.settlementRaw == nil && $0.trimData == nil
+        })
+        let forgotten = fetch(descriptor)
+        guard !forgotten.isEmpty else { return }
+        var staged: [LibraryItem.ID: Mirror.Entry?] = [:]
+        for record in forgotten {
+            staged[record.itemID] = .some(nil)
+            context.delete(record)
+        }
+        persist(staged)
+    }
+
     func reset() {
         do {
             try context.delete(model: ItemProgress.self)

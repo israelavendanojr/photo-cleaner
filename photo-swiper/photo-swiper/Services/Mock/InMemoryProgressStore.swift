@@ -119,6 +119,10 @@ final class InMemoryProgressStore: ProgressStoring {
         return true
     }
 
+    func startFreshPass() {
+        records = records.filter { !$0.value.isFreshPassForgettable }
+    }
+
     func reset() {
         records = [:]
         saved = nil

@@ -22,6 +22,8 @@ struct SettingsView: View {
     @State private var isUnlockPresented = false
     /// "Replay tutorial": the practice deck, full screen over Settings (JUN-168).
     @State private var isReplayingTutorial = false
+    /// "Start a fresh pass" is asking to confirm (JUN-198).
+    @State private var isConfirmingFreshPass = false
     @State private var isManagingSubscription = false
     /// "Email address copied", shown briefly when mail can't open.
     @State private var copiedNotice = false
@@ -53,6 +55,16 @@ struct SettingsView: View {
                         }
                         .buttonStyle(.plain)
                         .accessibilityIdentifier("settings.replayTutorial")
+                        // Any time, not only at 100%: a second pass over what was kept or saved for later.
+                        Button {
+                            isConfirmingFreshPass = true
+                        } label: {
+                            SettingsLabel(icon: "arrow.clockwise", title: FreshPassCopy.action,
+                                          detail: FreshPassCopy.detail)
+                                .settingsRowPadding()
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityIdentifier("settings.freshPass")
                         if vm.canRemind {
                             reminders
                             if vm.areRemindersDenied {
@@ -150,6 +162,7 @@ struct SettingsView: View {
         }
         .tint(DS.Palette.ink)
         .safariSheet($safariLink)
+        .freshPassAlert(isPresented: $isConfirmingFreshPass)
         .fullScreenCover(isPresented: $isReplayingTutorial) {
             TutorialReplayView { isReplayingTutorial = false }
         }

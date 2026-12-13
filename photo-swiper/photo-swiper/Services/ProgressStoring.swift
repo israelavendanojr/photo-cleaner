@@ -55,6 +55,12 @@ protocol ProgressStoring: AnyObject {
 
     var skipFavorites: Bool { get set }
 
+    /// Forgets open Keep and Later decisions, so a new page offers those items again: a second pass
+    /// over the library. Only rows that are keep or later, unsettled, and carry no pending edit go
+    /// (`StoredDecision.isFreshPassForgettable`). The pile, pending edits, every settled row (so
+    /// `freedBytes()`), the cleanup history, the saved deck and preferences all stay.
+    func startFreshPass()
+
     /// Forgets everything, including preferences.
     func reset()
 }
@@ -101,6 +107,12 @@ struct StoredDecision: Equatable, Sendable {
     var savedEdit: PendingEdit? {
         guard decision == .keep, let edit, !edit.isEmpty else { return nil }
         return edit
+    }
+    /// What `ProgressStoring.startFreshPass()` forgets: an open keep or later with no edit waiting.
+    /// A delete is in the pile, a settled row is history (and what freed bytes add up), and a keep
+    /// with an edit is in the bin's Edits section, so none of those may go.
+    var isFreshPassForgettable: Bool {
+        (decision == .keep || decision == .later) && settlement == nil && savedEdit == nil
     }
     /// Not deleted by this app or gone some other way. Undeletable items are still there.
     var isInLibrary: Bool { settlement != .deleted && settlement != .gone }

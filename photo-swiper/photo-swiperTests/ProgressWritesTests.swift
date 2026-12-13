@@ -102,7 +102,7 @@ struct ProgressWritesTests {
 
         for step in 0..<200 {
             let some = Set(items.shuffled(using: &rng).prefix(Int(rng.next() % 5) + 1))
-            switch rng.next() % 9 {
+            switch rng.next() % 10 {
             case 0...3:
                 store.save(Dictionary(uniqueKeysWithValues: some.map { item in
                     let at = now.addingTimeInterval(-Double(rng.next() % 3) * StoredDecision.laterCooldown / 2)
@@ -118,6 +118,8 @@ struct ProgressWritesTests {
                 let item = some.first!
                 store.commit([item.id: record(item, decisions[Int(rng.next() % 3)])],
                              deck: .full(SavedSession(session: session, index: step % 5, marks: [:], finished: false)))
+            case 8:
+                store.startFreshPass()
             default:
                 if step % 50 == 49 { store.reset() }
             }
@@ -212,5 +214,6 @@ private final class CountingStore: ProgressStoring {
         set { base.skipFavorites = newValue }
     }
 
+    func startFreshPass() { base.startFreshPass() }
     func reset() { base.reset() }
 }

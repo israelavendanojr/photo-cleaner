@@ -454,5 +454,6 @@ final class SpyProgressStore: ProgressStoring {
         set { base.skipFavorites = newValue }
     }
 
+    func startFreshPass() { base.startFreshPass() }
     func reset() { base.reset() }
 }

@@ -4,6 +4,7 @@ import SwiftUI
 struct CaughtUpView: View {
     @Environment(FeedViewModel.self) private var vm
     @State private var isChecking = false
+    @State private var isConfirmingFreshPass = false
 
     var body: some View {
         VStack(spacing: 0) {
@@ -25,6 +26,16 @@ struct CaughtUpView: View {
                     .font(.subheadline)
                     .foregroundStyle(DS.Palette.secondary)
                     .padding(.top, DS.Spacing.l)
+            }
+            if vm.feedFocus == nil {
+                // Truly through everything (a focus only ran out of one kind): offer a second pass. Once it's
+                // confirmed, the new deck replaces this screen.
+                Button(FreshPassCopy.action) { isConfirmingFreshPass = true }
+                    .buttonStyle(.pill(.ghost))
+                    .disabled(vm.isStartingFreshPass)
+                    .padding(.top, DS.Spacing.s)
+                    .accessibilityHint(FreshPassCopy.detail)
+                    .accessibilityIdentifier("caughtUp.freshPass")
             }
             Spacer()
             Button(isChecking ? "Checking…" : "Check again", action: checkAgain)
@@ -50,6 +61,7 @@ struct CaughtUpView: View {
         .padding(.horizontal, DS.Spacing.xxl)
         .padding(.bottom, DS.Spacing.m)
         .paperBackground()
+        .freshPassAlert(isPresented: $isConfirmingFreshPass)
     }
 
     /// Back to the feed if new photos turned up, or "later" ones are due again.
@@ -66,5 +78,11 @@ struct CaughtUpView: View {
 #Preview {
     CaughtUpView()
         .environment(FeedViewModel.mock(startingAt: .caughtUp))
+}
+
+#Preview("Large text") {
+    CaughtUpView()
+        .environment(FeedViewModel.mock(startingAt: .caughtUp))
+        .dynamicTypeSize(.xxLarge)
 }
 #endif

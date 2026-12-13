@@ -38,6 +38,7 @@ photo-swiper/photo-swiper/Views/Cards/ScreenshotBatchCardView.swift BundleReview
 photo-swiper/photo-swiper/Views/Cards/DuplicatesCardView.swift  DuplicatesUITests
 photo-swiper/photo-swiper/Views/Cards/CardShareButton.swift     ShareUITests
 photo-swiper/photo-swiper/Views/CaughtUpView.swift              FeedUITests
+photo-swiper/photo-swiper/Views/FreshPassAlert.swift            FeedUITests SettingsUITests
 photo-swiper/photo-swiper/ViewModels/SwipeGate.swift            PaywallUITests SwipeRewindUITests PileUITests
 
 # Full-screen viewers, editing, Live Photos
