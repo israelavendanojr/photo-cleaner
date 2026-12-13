@@ -140,7 +140,7 @@ enum TipCopy {
         case .topCategories: "Top Categories"
         case .sortOnFilter: "Sort a filtered deck"
         case .videoBoost: "Hold for 2x"
-        case .share: "Share"
+        case .share: "Share button"
         }
     }
 

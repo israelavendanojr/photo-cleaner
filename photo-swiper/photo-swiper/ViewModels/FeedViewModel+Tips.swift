@@ -98,8 +98,11 @@ extension FeedViewModel {
     }
 
     /// A paywall, menu, sheet, viewer or other tab came up over the feed, or went. Nothing shows meanwhile.
+    /// Picking a filter or sort deals the new top card while its menu is still up, so its tip is asked for again
+    /// once the menu goes (JUN-195): that's when the sort-on-filter tip can point at the sort pill.
     func tipCover(_ cover: TipCover, isUp: Bool) {
         if isUp, let tip = tips.showing?.tip { events.log(.tip(.dismissed, tip)) }
         tips.cover(cover, isUp: isUp)
+        if cover == .menu, !isUp { tipCardArrived() }
     }
 }

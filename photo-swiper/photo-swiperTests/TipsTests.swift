@@ -540,6 +540,19 @@ struct TipsTests {
         #expect(vm.tips.history.used.contains(.sortOnFilter))
     }
 
+    @Test func closingTheFilterMenuAsksTheNewTopCardForItsTip() async {
+        let vm = FeedViewModel(library: FakeLibrary(), builder: MockFeedBuilder(), entitlements: TestEntitlements(),
+                               defaults: freshDefaults())
+        await vm.start()
+        vm.admin.raiseTip(.sortOnFilter)
+        vm.tipCover(.menu, isUp: true)
+        vm.focusFeed(on: .allVideos)
+        vm.tipCardArrived()
+        #expect(vm.tip == nil, "Not while the menu is up")
+        vm.tipCover(.menu, isUp: false)
+        #expect(vm.tip?.tip == .sortOnFilter)
+    }
+
     @Test func pickingALockedSortDoesntRetireIt() async {
         let vm = FeedViewModel(library: FakeLibrary(), builder: MockFeedBuilder(), entitlements: TestEntitlements(isUnlocked: false),
                                defaults: freshDefaults())
