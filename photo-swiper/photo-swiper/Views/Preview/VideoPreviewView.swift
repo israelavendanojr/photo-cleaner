@@ -243,6 +243,7 @@ struct VideoPreviewView: View {
         withAnimation(DS.Motion.calm) {
             if on {
                 guard !playback.isBoosted else { return }
+                onTipFeatureUsed(.videoBoost)
                 playback.beginBoost()
                 Haptics.advance()
             } else {

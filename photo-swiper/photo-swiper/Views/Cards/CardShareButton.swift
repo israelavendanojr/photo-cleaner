@@ -11,6 +11,7 @@ struct CardShareButton: View {
     var body: some View {
         FrostedIconButton(systemImage: "square.and.arrow.up", accessibilityLabel: state.actionName, isBusy: state == .preparing, action: action)
             .accessibilityHidden(true)
+            .tipAnchor(.shareButton)
     }
 
     /// Room the card's caption leaves on its trailing side so it never runs under the button.

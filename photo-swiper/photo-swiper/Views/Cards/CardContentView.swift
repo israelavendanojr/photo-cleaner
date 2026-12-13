@@ -12,11 +12,17 @@ struct CardContentView: View {
     var allowsShare = false
 
     var body: some View {
+        face
+            // The cards behind the top one have Share buttons too; only the top card's is pointed at.
+            .tipAnchorsHidden(vm.currentCard?.id != card.id)
+    }
+
+    @ViewBuilder private var face: some View {
         switch card {
         case .photo(let item):
-            PhotoCardView(item: item, onOpen: { onOpenPhoto(item) }, share: shareState(item), onShare: { vm.share(item) })
+            PhotoCardView(item: item, onOpen: { onOpenPhoto(item) }, share: shareState(item), onShare: { share(item) })
         case .video(let item):
-            VideoCardView(item: item, onPlay: { onPlayVideo(item) }, share: shareState(item), onShare: { vm.share(item) })
+            VideoCardView(item: item, onPlay: { onPlayVideo(item) }, share: shareState(item), onShare: { share(item) })
         case .similar(let group):
             SimilarShotsCardView(
                 group: group,
@@ -37,6 +43,12 @@ struct CardContentView: View {
 
     private func shareState(_ item: LibraryItem) -> ShareButtonState? {
         allowsShare ? vm.shareButton(for: item) : nil
+    }
+
+    /// Tapping Share is what the Share tip teaches (JUN-195), locked or not.
+    private func share(_ item: LibraryItem) {
+        vm.tipFeatureUsed(.share)
+        vm.share(item)
     }
 }
 

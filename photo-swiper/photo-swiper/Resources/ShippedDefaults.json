@@ -63,6 +63,9 @@
   },
   "tips": {
     "fullScreenCard": 3,
+    "pauseMilliseconds": 1500,
+    "reminderGap": 150,
+    "reminderSpacing": 200,
     "spacing": 5
   },
   "topCategories": {

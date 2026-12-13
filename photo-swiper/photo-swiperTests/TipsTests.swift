@@ -515,6 +515,175 @@ struct TipsTests {
         #expect(vm.tips.raised == nil)
     }
 
+    // MARK: More tips (JUN-195)
+
+    @Test func aFilteredDeckPointsAtTheSortPill() {
+        #expect(pick(.card(.photo, isFiltered: true))?.tip == .sortOnFilter)
+        #expect(pick(.card(.similar, isFiltered: true), TipHistory(retired: [.similarShots]))?.tip == .sortOnFilter,
+                "Any card of a filtered deck")
+        #expect(pick(.card(.photo)) == nil, "Not without a filter")
+        #expect(pick(.card(.photo, isFiltered: true), access: [.feedSort: .off]) == nil, "No sort pill")
+        #expect(pick(.card(.photo, isFiltered: true), access: [.feedFilters: .off]) == nil)
+        #expect(pick(.card(.photo, isFiltered: true), access: [.feedSort: .locked])?.access == .locked)
+        #expect(pick(.card(.photo, isFiltered: true), access: [.feedFilters: .locked])?.access == .unlocked)
+        #expect(FeatureTip.sortOnFilter.target == .sortPill)
+    }
+
+    @Test func pickingASortOnAFilteredDeckRetiresItsTip() async {
+        let vm = FeedViewModel(library: FakeLibrary(), builder: MockFeedBuilder(), entitlements: TestEntitlements(),
+                               defaults: freshDefaults())
+        await vm.start()
+        vm.tipSortPicked()
+        #expect(!vm.tips.history.used.contains(.sortOnFilter), "Sorting an unfiltered deck isn't this tip's feature")
+        vm.focusFeed(on: .allVideos)
+        vm.tipSortPicked()
+        #expect(vm.tips.history.used.contains(.sortOnFilter))
+    }
+
+    @Test func pickingALockedSortDoesntRetireIt() async {
+        let vm = FeedViewModel(library: FakeLibrary(), builder: MockFeedBuilder(), entitlements: TestEntitlements(isUnlocked: false),
+                               defaults: freshDefaults())
+        await vm.start()
+        vm.focusFeed(on: .allVideos)
+        guard vm.featureAccess(.feedSort) == .locked else { return }
+        vm.tipSortPicked()
+        #expect(!vm.tips.history.used.contains(.sortOnFilter), "The paywall opens instead; nothing was sorted")
+    }
+
+    @Test func aVideoViewerOffersHoldFor2xAfterItsOtherTips() {
+        let video = TipMoment.viewer(.video(canTrim: true, canCompress: true))
+        #expect(pick(video, TipHistory(retired: [.fullScreenSwipe]))?.tip == .videoEdit, "One at a time, by order")
+        #expect(pick(video, TipHistory(retired: [.fullScreenSwipe, .videoEdit]))?.tip == .videoBoost)
+        let offEverything = [TierFeature.videoTrimmer: FeatureAccess.off, .videoCompression: .off]
+        #expect(pick(video, TipHistory(retired: [.fullScreenSwipe]), access: offEverything)?.tip == .videoBoost, "Free")
+        #expect(pick(.viewer(.photo(isLive: true, canFlatten: true)), TipHistory(retired: [.fullScreenSwipe, .livePhoto])) == nil,
+                "Videos only")
+        #expect(FeatureTip.videoBoost.target == .fullScreenMedia)
+    }
+
+    @Test func theShareTipWaitsFor30SwipesOnACardWithShare() {
+        let settings = TipSettings(fullScreenCard: 99)
+        #expect(pick(.card(.photo, canShare: true), TipHistory(swipeCount: 29), settings: settings) == nil)
+        #expect(pick(.card(.video, canShare: true), TipHistory(swipeCount: 30), settings: settings)?.tip == .share)
+        #expect(pick(.card(.photo), TipHistory(swipeCount: 30), settings: settings) == nil, "No Share button")
+        #expect(pick(.card(.photo, canShare: true), TipHistory(swipeCount: 30), settings: settings,
+                     access: [.sharing: .off]) == nil)
+        #expect(pick(.card(.photo, canShare: true), TipHistory(swipeCount: 30), settings: settings,
+                     access: [.sharing: .locked])?.access == .locked)
+        #expect(TipCopy.text(for: .share, access: .locked) == TipCopy.text(for: .share), "Describes, never sells")
+        #expect(FeatureTip.share.target == .shareButton)
+    }
+
+    // MARK: Coming back once (JUN-195)
+
+    private static let reminders = TipSettings(spacing: 1, fullScreenCard: 1, pauseMilliseconds: 0, reminderGap: 150,
+                                               reminderSpacing: 200)
+
+    @Test func anUnusedTipComesBackOnceAfterTheGap() {
+        var history = TipHistory(retired: [.fullScreen], swipeCount: 149, lastTipAt: 0, shownAt: [.fullScreen: 0])
+        #expect(pick(.card(.photo), history, settings: Self.reminders) == nil, "Too soon")
+        history.swipeCount = 150
+        #expect(pick(.card(.photo), history, settings: Self.reminders)?.tip == .fullScreen)
+        history.reminded = [.fullScreen]
+        history.swipeCount = 5000
+        #expect(pick(.card(.photo), history, settings: Self.reminders) == nil, "Only once")
+    }
+
+    @Test func aUsedTipNeverComesBack() {
+        let history = TipHistory(retired: [.fullScreen], used: [.fullScreen], swipeCount: 5000, lastTipAt: 0,
+                                 shownAt: [.fullScreen: 0])
+        #expect(pick(.card(.photo), history, settings: Self.reminders) == nil)
+    }
+
+    @Test func aTipShownBeforeShownAtWasKeptNeverComesBack() {
+        let history = TipHistory(retired: [.fullScreen], swipeCount: 5000, lastTipAt: 0)
+        #expect(pick(.card(.photo), history, settings: Self.reminders) == nil)
+    }
+
+    @Test func comebacksAreSpacedApart() {
+        var history = TipHistory(retired: [.fullScreen, .bin], swipeCount: 300, lastTipAt: 0,
+                                 shownAt: [.fullScreen: 0, .bin: 0], reminded: [.bin], lastReminderAt: 150)
+        #expect(pick(.card(.photo), history, settings: Self.reminders) == nil, "150 swipes since the bin came back")
+        history.swipeCount = 350
+        #expect(pick(.card(.photo), history, settings: Self.reminders)?.tip == .fullScreen)
+    }
+
+    @Test func showingAComebackRecordsIt() throws {
+        let tips = TipCoordinator(defaults: freshDefaults(), isEnabled: true)
+        #expect(tips.consider(.deleted, settings: Self.reminders, access: Self.access()) == .bin)
+        #expect(tips.displayed(try #require(tips.showing)))
+        #expect(tips.history.shownAt[.bin] == 0)
+        for _ in 0..<150 { tips.swiped() }
+        #expect(tips.consider(.deleted, settings: Self.reminders, access: Self.access()) == .bin, "Back once")
+        #expect(tips.displayed(try #require(tips.showing)))
+        #expect(tips.history.reminded == [.bin])
+        #expect(tips.history.lastReminderAt == 150)
+        for _ in 0..<500 { tips.swiped() }
+        #expect(tips.consider(.deleted, settings: Self.reminders, access: Self.access()) == nil, "Never again")
+    }
+
+    @Test func aRaisedTipIsntCountedAsAComeback() throws {
+        let tips = TipCoordinator(defaults: freshDefaults(), isEnabled: true)
+        tips.consider(.deleted, settings: Self.reminders, access: Self.access())
+        tips.displayed(try #require(tips.showing))
+        tips.raise(.bin)
+        tips.dismiss()
+        tips.consider(.deleted, settings: Self.reminders, access: Self.access())
+        tips.displayed(try #require(tips.showing))
+        #expect(tips.history.reminded.isEmpty)
+    }
+
+    // MARK: Waiting for a pause (JUN-195)
+
+    private func settle() async {
+        for _ in 0..<10 { await Task.yield() }
+    }
+
+    @Test func aFeedTipWaitsForAPauseInSwiping() async {
+        let pause = ManualPause()
+        let tips = TipCoordinator(defaults: freshDefaults(), isEnabled: true) { _ in await pause.sleep() }
+        let settings = TipSettings(fullScreenCard: 1)
+        #expect(tips.consider(.card(.photo), settings: settings, access: Self.access()) == .fullScreen)
+        #expect(tips.showing == nil, "Held for the pause")
+        #expect(tips.consider(.deleted, settings: settings, access: Self.access()) == nil, "One at a time, held or not")
+        await settle()
+        pause.end()
+        await settle()
+        #expect(tips.showing?.tip == .fullScreen)
+    }
+
+    @Test func aSwipeDuringThePauseDropsTheTipUnretired() async {
+        let pause = ManualPause()
+        let tips = TipCoordinator(defaults: freshDefaults(), isEnabled: true) { _ in await pause.sleep() }
+        let settings = TipSettings(fullScreenCard: 1)
+        tips.consider(.card(.photo), settings: settings, access: Self.access())
+        await settle()
+        tips.swiped()
+        pause.end()
+        await settle()
+        #expect(tips.showing == nil)
+        #expect(tips.history.retired.isEmpty)
+        #expect(tips.consider(.card(.photo), settings: settings, access: Self.access()) == .fullScreen, "The next moment asks again")
+    }
+
+    @Test func exemptTipsShowAtOnce() {
+        let settings = TipSettings(fullScreenCard: 1)
+        let pausing = { TipCoordinator(defaults: freshDefaults(), isEnabled: true) { _ in try? await Task.sleep(for: .seconds(3600)) } }
+        let similar = pausing()
+        similar.consider(.card(.similar), settings: settings, access: Self.access())
+        #expect(similar.showing?.tip == .similarShots, "Skips spacing")
+        let library = pausing()
+        library.consider(.library, settings: settings, access: Self.access(), inside: .otherTab)
+        #expect(library.showing?.tip == .topCategories, "Inside a cover")
+        let viewer = pausing()
+        viewer.consider(.viewer(.video(canTrim: true, canCompress: true)), settings: settings, access: Self.access(), inside: .preview)
+        #expect(viewer.showing != nil, "Inside the viewer")
+        let raised = pausing()
+        raised.raise(.fullScreen)
+        raised.consider(.card(.photo), settings: settings, access: Self.access())
+        #expect(raised.showing?.tip == .fullScreen, "Raised from Admin Tools")
+    }
+
     // MARK: Saved history
 
     @Test func historyFromAnotherBuildStillReads() throws {
@@ -524,6 +693,19 @@ struct TipsTests {
         #expect(history.used.isEmpty)
         #expect(history.swipeCount == 7)
         #expect(history.lastTipAt == nil)
+        #expect(history.shownAt.isEmpty && history.reminded.isEmpty && history.lastReminderAt == nil,
+                "History saved before comebacks reads with none")
+    }
+
+    @Test func comebackHistoryRoundTrips() throws {
+        let history = TipHistory(retired: [.bin, .share], used: [.share], swipeCount: 400, lastTipAt: 380,
+                                 shownAt: [.bin: 10, .share: 380], reminded: [.bin], lastReminderAt: 200)
+        let decoded = try JSONDecoder().decode(TipHistory.self, from: JSONEncoder().encode(history))
+        #expect(decoded == history)
+        let json = #"{"shownAt":{"bin":3,"someTipFromTheFuture":9},"reminded":["someTipFromTheFuture"]}"#
+        let lenient = try JSONDecoder().decode(TipHistory.self, from: Data(json.utf8))
+        #expect(lenient.shownAt == [.bin: 3])
+        #expect(lenient.reminded.isEmpty)
     }
 
     // MARK: Tunables
@@ -565,3 +747,19 @@ private final class RecordingTipEvents: ProductEventLogging, @unchecked Sendable
         if case .tip = event { events.append(event) }
     }
 }
+
+/// The pause before a tip, ended by the test instead of a clock.
+@MainActor
+private final class ManualPause {
+    private var waiting: [CheckedContinuation<Void, Never>] = []
+
+    func sleep() async {
+        await withCheckedContinuation { waiting.append($0) }
+    }
+
+    func end() {
+        waiting.forEach { $0.resume() }
+        waiting = []
+    }
+}
+

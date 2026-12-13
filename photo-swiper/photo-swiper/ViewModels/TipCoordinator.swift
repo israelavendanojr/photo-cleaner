@@ -42,16 +42,23 @@ final class TipCoordinator {
     /// False turns tips off altogether: debug's `-tips NO`, which UI tests pass so tips never land on them.
     let isEnabled: Bool
     private var covers: Set<TipCover> = []
+    /// A tip picked but waiting for a pause in swiping (JUN-195). A swipe drops it unretired.
+    private var pending: TipScheduler.Pick?
+    @ObservationIgnored private var pauseTask: Task<Void, Never>?
     @ObservationIgnored private let defaults: UserDefaults
+    /// How the pause waits. Tests pass one they end by hand, so nothing sleeps.
+    @ObservationIgnored private let sleep: @Sendable (Duration) async -> Void
 
     static let historyKey = "tips.history"
     /// Covers that live inside the tabs' own views (the feed's, and Settings over the Library), which go when the
     /// tabs do.
     private static let feedCovers: Set<TipCover> = [.review, .preview, .menu, .pileFullAlert, .settings]
 
-    init(defaults: UserDefaults, isEnabled: Bool) {
+    init(defaults: UserDefaults, isEnabled: Bool,
+         sleep: @escaping @Sendable (Duration) async -> Void = { try? await Task.sleep(for: $0) }) {
         self.defaults = defaults
         self.isEnabled = isEnabled
+        self.sleep = sleep
         history = defaults.data(forKey: Self.historyKey)
             .flatMap { try? JSONDecoder().decode(TipHistory.self, from: $0) } ?? TipHistory()
     }
@@ -82,18 +89,42 @@ final class TipCoordinator {
 
     /// Picks the tip `moment` calls for, if any. It isn't seen until the view draws it (`displayed`). `inside` is
     /// the cover the tip is drawn in (a full-screen viewer's tips show in the viewer), which doesn't hold it back.
+    ///
+    /// A feed tip then waits for `pauseMilliseconds` without a swipe before it shows (JUN-195), so it never lands
+    /// mid-swipe. Tips that skip spacing, tips inside a cover, and a raised tip show at once.
     @discardableResult
     func consider(_ moment: TipMoment, settings: TipSettings, access: (TierFeature) -> FeatureAccess,
                   inside: TipCover? = nil) -> FeatureTip? {
-        guard isEnabled, covers.subtracting([inside].compactMap { $0 }).isEmpty, showing == nil,
+        guard isEnabled, covers.subtracting([inside].compactMap { $0 }).isEmpty, showing == nil, pending == nil,
               let pick = TipScheduler.tip(for: moment, history: history, settings: settings, raised: raised,
                                           access: access) else {
             return nil
         }
+        let waits = settings.pauseMilliseconds > 0 && inside == nil && !pick.tip.skipsSpacing && pick.tip != raised
+        if waits {
+            hold(pick, for: .milliseconds(settings.pauseMilliseconds))
+        } else {
+            show(pick, inside: inside)
+        }
+        return pick.tip
+    }
+
+    private func show(_ pick: TipScheduler.Pick, inside: TipCover?) {
         showing = pick
         showingInside = inside
         isDisplayed = false
-        return pick.tip
+    }
+
+    /// Shows `pick` once `pause` passes, unless a swipe, a cover or anything else clears it first.
+    private func hold(_ pick: TipScheduler.Pick, for pause: Duration) {
+        pending = pick
+        pauseTask = Task { [weak self, sleep] in
+            await sleep(pause)
+            guard !Task.isCancelled, let self, pending == pick, covers.isEmpty else { return }
+            pending = nil
+            pauseTask = nil
+            show(pick, inside: nil)
+        }
     }
 
     /// The view drew `pick`. Now it's seen: retired, so it never comes back, and the spacing starts from here.
@@ -102,7 +133,14 @@ final class TipCoordinator {
     func displayed(_ pick: TipScheduler.Pick) -> Bool {
         guard showing == pick, !isDisplayed else { return false }
         isDisplayed = true
-        if pick.tip == raised { raised = nil }
+        if pick.tip == raised {
+            raised = nil
+        } else if history.retired.contains(pick.tip) {
+            // Shown before and never used: this is the one time it comes back.
+            history.reminded.insert(pick.tip)
+            history.lastReminderAt = history.swipeCount
+        }
+        history.shownAt[pick.tip] = history.swipeCount
         history.retired.insert(pick.tip)
         history.lastTipAt = history.swipeCount
         save()
@@ -152,6 +190,9 @@ final class TipCoordinator {
     }
 
     private func clear() {
+        pending = nil
+        pauseTask?.cancel()
+        pauseTask = nil
         showing = nil
         showingInside = nil
         isDisplayed = false

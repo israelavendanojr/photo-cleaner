@@ -24,13 +24,19 @@ enum FeatureTip: String, CaseIterable, Codable, Sendable {
     case filterSort
     /// Library's Top Categories rows focus the deck (JUN-168 PR C).
     case topCategories
+    /// A filtered deck can be sorted too (JUN-195).
+    case sortOnFilter
+    /// Full-screen video: hold to play at 2x (JUN-195).
+    case videoBoost
+    /// A single card's Share button (JUN-195).
+    case share
 
     /// P0 first, then P1, then P2. Breaks ties when more than one tip could show at once.
     var priority: Int {
         switch self {
         case .fullScreen, .similarShots, .groupedSet, .bin: 0
-        case .videoEdit, .livePhoto, .fullScreenSwipe: 1
-        case .filterSort, .topCategories: 2
+        case .videoEdit, .livePhoto, .fullScreenSwipe, .videoBoost: 1
+        case .filterSort, .topCategories, .sortOnFilter, .share: 2
         }
     }
 
@@ -47,14 +53,19 @@ enum FeatureTip: String, CaseIterable, Codable, Sendable {
     /// every plan has. Matches what `TipScheduler` offers each moment.
     var features: [TierFeature] {
         switch self {
-        case .fullScreen, .bin, .livePhoto, .fullScreenSwipe: []
+        case .fullScreen, .bin, .livePhoto, .fullScreenSwipe, .videoBoost: []
         case .similarShots: [.similarShots]
         case .groupedSet: [.duplicates, .screenshotBatches]
         case .videoEdit: [.videoTrimmer, .videoCompression]
         case .filterSort: [.feedFilters, .feedSort]
         case .topCategories: [.topCategories]
+        case .sortOnFilter: [.feedFilters, .feedSort]
+        case .share: [.sharing]
         }
     }
+
+    /// The tip needs every one of its `features` on, not just one: sorting a filtered deck needs both pills.
+    var needsEveryFeature: Bool { self == .sortOnFilter }
 
     /// Where the tip points.
     var target: TipTarget {
@@ -65,7 +76,9 @@ enum FeatureTip: String, CaseIterable, Codable, Sendable {
         case .filterSort: .feedPills
         case .topCategories: .topCategories
         case .videoEdit, .livePhoto: .fullScreenControls
-        case .fullScreenSwipe: .fullScreenMedia
+        case .fullScreenSwipe, .videoBoost: .fullScreenMedia
+        case .sortOnFilter: .sortPill
+        case .share: .shareButton
         }
     }
 }
@@ -86,6 +99,10 @@ enum TipTarget: Hashable, Sendable {
     case fullScreenMedia
     /// The full-screen video's Compress button, at the top.
     case fullScreenCompress
+    /// The sort pill, whether or not the filter pill is beside it.
+    case sortPill
+    /// The top card's Share button.
+    case shareButton
 }
 
 /// How a feature stands for the user's plan, as a tip words it. `.off` features get no tip at all, so there's no
@@ -121,6 +138,9 @@ enum TipCopy {
         case .fullScreenSwipe: "Swipe in full screen"
         case .filterSort: "Filter and sort"
         case .topCategories: "Top Categories"
+        case .sortOnFilter: "Sort a filtered deck"
+        case .videoBoost: "Hold for 2x"
+        case .share: "Share"
         }
     }
 
@@ -154,6 +174,9 @@ enum TipCopy {
         case .fullScreenSwipe: "You can swipe here too. Swipe down to close."
         case .filterSort: "Filter and sort the deck from here."
         case .topCategories: "Tap a category to focus the deck on it."
+        case .sortOnFilter: "You can sort a filtered deck too."
+        case .videoBoost: "Hold to play at 2x."
+        case .share: "Tap Share to send it on."
         }
     }
 }

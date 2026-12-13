@@ -16,10 +16,15 @@ extension FeedViewModel {
         TipCopy.text(for: pick.tip, access: pick.access, features: pick.features)
     }
 
-    /// A new card is on top of the feed. Its kind may have a tip.
+    /// A new card is on top of the feed. Its kind may have a tip, as may its Share button and, while the deck is
+    /// filtered, the sort pill.
     func tipCardArrived() {
         guard let card = currentCard else { return }
-        considerTip(.card(TipCardKind(card)))
+        let canShare = switch card {
+        case .photo(let item), .video(let item): shareButton(for: item) != nil
+        default: false
+        }
+        considerTip(.card(TipCardKind(card), canShare: canShare, isFiltered: feedFocus != nil))
     }
 
     /// Shows the tip `moment` calls for, if any is due. Only in the feed.
@@ -77,6 +82,13 @@ extension FeedViewModel {
     func tipDismissed() {
         // Analytics spot: tip dismissed.
         if let tip = tips.dismiss() { events.log(.tip(.dismissed, tip)) }
+    }
+
+    /// A sort was picked from the sort menu. While the deck is filtered and the sort is unlocked, that's what
+    /// the sort-on-filter tip teaches, so it retires (JUN-195).
+    func tipSortPicked() {
+        guard feedFocus != nil, featureAccess(.feedSort) == .unlocked else { return }
+        tipFeatureUsed(.sortOnFilter)
     }
 
     /// The feature behind `tip` was used, so its tip retires, shown or not.

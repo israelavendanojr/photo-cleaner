@@ -28,6 +28,7 @@ struct FeedTopBar: View {
                         .layoutPriority(-2)
                         // The filter pill takes the filter and sort tip where it's shown.
                         .tipAnchor(.feedPills, isActive: !(vm.featureAccess(.feedFilters).isVisible || vm.feedFocus != nil))
+                        .tipAnchor(.sortPill)
                 }
                 Spacer(minLength: 0)
                 Button(action: onOpenPile) {
