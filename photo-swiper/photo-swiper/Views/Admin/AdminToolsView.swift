@@ -2,7 +2,7 @@ import SwiftUI
 
 /// The Admin tab, shown only while Developer mode is on (see `DevMode`, `AppTab.visible`).
 ///
-/// Debug switches, upsell and notification raising, mock cards (debug builds), the free-tier tuning
+/// Debug switches, paywall and notification raising, mock cards (debug builds), the free-tier tuning
 /// panel, feature availability, free trials, the compression levels, and "Save as defaults", which exports those values
 /// as the next build's `ShippedDefaults.json`. It's a tab rather than part of Settings so anything it raises comes
 /// up over it and closes back to it. Settings keeps only the Developer mode switch and the version-row taps.

@@ -78,7 +78,7 @@ Shared helpers: ThumbnailPipeline.shared (PHCachingImageManager), DevMode.shared
 
 - Views never touch PhotoKit or SwiftData. Pixels go through `ItemImage` / `ThumbnailPipeline`, video through `VideoSource`, and a Live Photo's motion through `LivePhotoSource` (played by `LivePhotoPlayer`, a `PHLivePhotoView`).
 - Collaborators never call each other. Effects that span them are sequenced in `FeedViewModel`. `AdminController` changes the deck only through the view model's own intents.
-- Admin Tools are a tab (`AppTab.admin`, `AdminToolsView`) shown only while Developer mode is on; turning it off on that tab goes back to Feed. Settings keeps only the Developer mode switch and the version-row taps. Anything Admin Tools raise (upsell screens, the swipe wall, a test notification) comes up over the Admin tab and closes back to it; RootView presents the swipe wall over any tab.
+- Admin Tools are a tab (`AppTab.admin`, `AdminToolsView`) shown only while Developer mode is on; turning it off on that tab goes back to Feed. Settings keeps only the Developer mode switch and the version-row taps. Anything Admin Tools raise (the paywall, a test notification) comes up over the Admin tab and closes back to it; RootView presents the swipe wall over any tab.
 - Anything that touches the system sits behind a protocol, with a mock in `Services/Mock/` (`#if DEBUG`) or a fake in the tests (`AssetCatalog`, `Geocoding`).
 - Ranking and grouping stay pure and deterministic (ties broken by ID), so they can be tested with made-up features and vectors.
 

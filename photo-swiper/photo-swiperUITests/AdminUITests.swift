@@ -49,12 +49,10 @@ final class AdminUITests: BristleUITestCase {
 
     @MainActor
     func testRaisingThePostDeleteUpsellShowsItOverAdmin() throws {
-        // A pick saved from an earlier run would change what's raised.
-        let app = launch("-unlocked", "NO", "-admin.upsellScreen", "postDelete")
+        let app = launch("-unlocked", "NO")
         openAdmin(app)
         let raise = app.buttons["settings.admin.raiseUpsell"]
         scrollTo(raise, in: app)
-        XCTAssertTrue(raise.label.contains("Post-delete sheet"), "The default pick, read \(raise.label)")
         raise.tap()
 
         let title = app.descendants(matching: .any)["paywall.title"]

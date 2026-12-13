@@ -123,15 +123,10 @@ final class AdminController {
         vm.followUps.adminResetDeleteUpsell()
     }
 
-    /// Readies an upsell screen the Admin tab is about to show over itself: a plausible headline for the
-    /// post-delete offer, or the real wall (RootView presents it over any tab). The sheets and the
-    /// onboarding pitch are presented by the Admin tab, so closing them lands back there.
-    func adminRaiseUpsell(_ screen: AdminUpsell) {
-        switch screen {
-        case .postDelete: vm.followUps.adminPickFreedBytes()
-        case .wall: vm.presentWall()
-        case .onboarding, .unlockSheet: break
-        }
+    /// Readies the paywall the Admin tab is about to show over itself: a plausible headline, as the
+    /// post-delete offer picks one. The Admin tab presents the sheet, so closing it lands back there.
+    func adminRaisePaywall() {
+        vm.followUps.adminPickFreedBytes()
     }
 
     // MARK: Notifications
