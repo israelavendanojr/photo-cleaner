@@ -32,6 +32,7 @@ struct CaughtUpView: View {
                 // confirmed, the new deck replaces this screen.
                 Button(FreshPassCopy.action) { isConfirmingFreshPass = true }
                     .buttonStyle(.pill(.ghost))
+                    .disabled(vm.isStartingFreshPass)
                     .padding(.top, DS.Spacing.s)
                     .accessibilityHint(FreshPassCopy.detail)
                     .accessibilityIdentifier("caughtUp.freshPass")

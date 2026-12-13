@@ -351,8 +351,9 @@ final class SwiftDataProgressStore: ProgressStoring {
         }
     }
 
-    /// The same rule as `StoredDecision.isFreshPassForgettable`, on disk: a row's `trimData` is only ever
-    /// a keep's saved edit (`stage`), so nil there means no edit waiting.
+    /// `StoredDecision.isFreshPassForgettable`, as disk can ask it: a row's `trimData` is only ever a keep's
+    /// saved edit (`stage`), so nil there means no edit waiting. Any row with `trimData` set stays, which is
+    /// the cautious side.
     func startFreshPass() {
         let keep = Decision.keep.rawValue
         let later = Decision.later.rawValue

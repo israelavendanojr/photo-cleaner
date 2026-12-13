@@ -138,7 +138,8 @@ struct ProgressStoreTests {
                     n += 1
                     let item = LibraryItem(id: "row-\(n)", kind: .video(duration: 3), date: now, location: nil, bytes: Int64(n) * 1_000,
                                            image: .photoKit(localIdentifier: "row-\(n)"))
-                    var stored = record(item, decision)
+                    // Each row its own time, so the pile and edits keep one order (oldest decision first).
+                    var stored = record(item, decision, at: now.addingTimeInterval(Double(n)))
                     stored.edit = hasEdit ? edit : nil
                     store.save([item.id: stored])
                     if let settlement { store.settle([item.id], as: settlement) }

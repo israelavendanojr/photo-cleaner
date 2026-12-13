@@ -1519,12 +1519,19 @@ final class FeedViewModel {
         apply(next)
     }
 
+    /// A fresh pass is being dealt, so the caught-up link can't start a second one.
+    private(set) var isStartingFreshPass = false
+
     /// "Start a fresh pass" (JUN-198), from Settings or from caught up: forgets open Keep and Later decisions
     /// (`ProgressStoring.startFreshPass`), then throws the deck away and deals afresh, as a focus change does.
     /// The pile, pending edits, freed space and cleanup history stay, so binned items are still never
-    /// dealt (`pageOptions` excludes them). The current deck goes whole: nothing on it is decided, and
-    /// undo starts over, since it would only restore decisions the user just chose to forget.
+    /// dealt (`pageOptions` excludes them). The current deck goes whole: nothing on it is decided, a decision
+    /// still naming one of its cards is refused (`currentCard(matching:)`), and undo starts over, since it
+    /// would only restore decisions the user just chose to forget.
     func startFreshPass() async {
+        guard !isStartingFreshPass else { return }
+        isStartingFreshPass = true
+        defer { isStartingFreshPass = false }
         store.startFreshPass()
         dashboard.clear()
         dealtWhileFocused = []
@@ -1533,11 +1540,18 @@ final class FeedViewModel {
         pageTask?.cancel()
         pageTask = nil
         let generation = deckGeneration
-        let next = await makeSession(number: nextPageNumber)
+        var next = await makeSession(number: nextPageNumber)
         refreshTotals()
         // A focus or sort change meanwhile dealt its own deck, already without the forgotten decisions.
         guard generation == deckGeneration else { return }
+        // Settings is a sheet, so the old deck can still be swiped while the page is built. Whatever was
+        // decided meanwhile (a just-binned item above all) stays out of the new deck.
+        let decidedMeanwhile = store.excludedFromNewSession(asOf: now()).union(decisions.keys)
+        next.cards = next.cards.compactMap { $0.removing(decidedMeanwhile) }
         apply(next)
+        // The Library tab's numbers were cleared; work them out again now, since the tab may already be on
+        // screen under Settings and won't ask again by itself.
+        await refreshDashboard()
     }
 
     /// Under limited access, lets the user add photos to what the app can see. Pending deletes that
