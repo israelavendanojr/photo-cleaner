@@ -1,31 +1,13 @@
 import SwiftUI
 
-/// An upsell screen Admin Tools can show on demand.
-enum AdminUpsell: String, CaseIterable, Identifiable {
-    case postDelete, wall, onboarding, unlockSheet
-
-    var id: Self { self }
-
-    var title: String {
-        switch self {
-        case .postDelete: "Post-delete sheet"
-        case .wall: "Swipe wall"
-        case .onboarding: "Onboarding pitch"
-        case .unlockSheet: "Unlock sheet"
-        }
-    }
-}
-
-/// Admin Tools' upsell controls: let the post-delete offer show again, and show any upsell screen now.
-/// Each screen comes up over the Admin tab and closes back to it. The sheets and the onboarding pitch
-/// are presented here; the wall is the real one, which RootView presents over any tab.
+/// Admin Tools' upsell controls: let the post-delete offer show again, and raise the paywall now.
+/// The paywall comes up over the Admin tab as the post-delete sheet does, and closes back to it.
+/// Every upsell is the same `PaywallView`, so one button covers them; the wall has `-startAt outOfSwipes`.
 struct AdminUpsellPanel: View {
     @Environment(FeedViewModel.self) private var vm
 
-    @AppStorage("admin.upsellScreen") private var screen = AdminUpsell.postDelete
     @State private var didReset = false
-    /// The raised screen this panel presents itself. Never `.wall`.
-    @State private var raised: AdminUpsell?
+    @State private var isRaised = false
 
     var body: some View {
         SettingsSection("Upsell") {
@@ -39,47 +21,23 @@ struct AdminUpsellPanel: View {
             }
             .buttonStyle(.plain)
             .accessibilityIdentifier("settings.admin.resetDeleteUpsell")
-            Picker(selection: $screen) {
-                ForEach(AdminUpsell.allCases) { Text($0.title).tag($0) }
+            Button {
+                vm.admin.adminRaisePaywall()
+                isRaised = true
             } label: {
-                SettingsLabel(icon: "rectangle.stack", title: "Upsell screen")
-            }
-            .pickerStyle(.menu)
-            .tint(DS.Palette.secondary)
-            .settingsRowPadding()
-            .accessibilityIdentifier("settings.admin.upsellScreen")
-            Button(action: raise) {
-                SettingsLabel(icon: "sparkles.rectangle.stack", title: "Raise upsell", detail: screen.title)
+                SettingsLabel(icon: "sparkles.rectangle.stack", title: "Raise paywall",
+                              detail: "Shows the post-delete sheet over this tab.")
                     .settingsRowPadding()
             }
             .buttonStyle(.plain)
             .accessibilityIdentifier("settings.admin.raiseUpsell")
         }
-        .sheet(isPresented: isRaised(.postDelete)) {
+        .sheet(isPresented: $isRaised) {
             UnlockSheet(source: .unknown)
                 .presentationDragIndicator(.visible)
                 .presentationBackground { PaperBackground() }
                 .presentationCornerRadius(DS.Radius.card)
         }
-        .sheet(isPresented: isRaised(.unlockSheet)) {
-            UnlockSheet(source: .unknown)
-                .presentationDragIndicator(.visible)
-                .presentationBackground { PaperBackground() }
-                .presentationCornerRadius(DS.Radius.card)
-        }
-        .fullScreenCover(isPresented: isRaised(.onboarding)) {
-            UpsellView(showsClose: true) { raised = nil }
-                .paperBackground()
-        }
-    }
-
-    private func raise() {
-        vm.admin.adminRaiseUpsell(screen)
-        if screen != .wall { raised = screen }
-    }
-
-    private func isRaised(_ screen: AdminUpsell) -> Binding<Bool> {
-        Binding(get: { raised == screen }, set: { if !$0, raised == screen { raised = nil } })
     }
 }
 

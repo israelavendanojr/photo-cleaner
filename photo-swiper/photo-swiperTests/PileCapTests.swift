@@ -463,30 +463,14 @@ struct PileCapTests {
         #expect(try await deleteOne(vm), "The reset also forgets the wall this session")
     }
 
-    @Test func raisingThePostDeleteSheetGivesItAFreedSize() {
+    /// Admin's "Raise paywall" readies the post-delete sheet the Admin tab presents itself: it gets a freed
+    /// size, doesn't start the post-delete wait, and never opens the wall.
+    @Test func raisingThePaywallGivesItAFreedSizeAndLeavesTheWallShut() {
         let vm = FeedViewModel(library: FakeLibrary(), builder: MockFeedBuilder(), entitlements: TestEntitlements(isUnlocked: false), defaults: defaults)
 
-        vm.admin.adminRaiseUpsell(.postDelete)
+        vm.admin.adminRaisePaywall()
         #expect((20_000_000...3_000_000_000).contains(vm.upsellFreedBytes))
         #expect(defaults.object(forKey: DefaultsKey.deleteUpsellShownAt) == nil, "Raising it doesn't start the wait")
-        #expect(!vm.isWallPresented)
-    }
-
-    /// The wall is raised in place: RootView presents it over whichever tab is up, Admin included.
-    @Test func raisingTheWallOpensItWithoutAnythingElse() {
-        let vm = FeedViewModel(library: FakeLibrary(), builder: MockFeedBuilder(), entitlements: TestEntitlements(isUnlocked: false), defaults: defaults)
-
-        vm.admin.adminRaiseUpsell(.wall)
-        #expect(vm.isWallPresented)
-        vm.dismissWall()
-        #expect(!vm.isWallPresented)
-    }
-
-    @Test(arguments: [AdminUpsell.onboarding, .unlockSheet])
-    func raisingASheetTheAdminTabPresentsLeavesTheWallShut(_ screen: AdminUpsell) {
-        let vm = FeedViewModel(library: FakeLibrary(), builder: MockFeedBuilder(), entitlements: TestEntitlements(isUnlocked: false), defaults: defaults)
-
-        vm.admin.adminRaiseUpsell(screen)
         #expect(!vm.isWallPresented)
     }
 
