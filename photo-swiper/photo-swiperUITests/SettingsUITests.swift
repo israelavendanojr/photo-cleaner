@@ -30,9 +30,9 @@ final class SettingsUITests: BristleUITestCase {
         row.tap()
         let alert = app.alerts["Start a fresh pass?"]
         XCTAssertTrue(alert.waitForExistence(timeout: 3), "It asks before forgetting anything")
-        XCTAssertTrue(alert.buttons["Start fresh"].exists)
+        XCTAssertTrue(alert.buttons["Start fresh"].firstMatch.exists)
         attachScreenshot(app, "fresh pass alert")
-        alert.buttons["Cancel"].tap()
+        alert.buttons["Cancel"].firstMatch.tap()
         XCTAssertTrue(alert.waitForNonExistence(timeout: 3))
         XCTAssertTrue(app.descendants(matching: .any)["settings.title"].exists, "Still in Settings")
         closeSettings(app)

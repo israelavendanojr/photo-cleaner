@@ -31,7 +31,7 @@ final class FeedUITests: BristleUITestCase {
         link.tap()
         let alert = app.alerts["Start a fresh pass?"]
         XCTAssertTrue(alert.waitForExistence(timeout: 3))
-        alert.buttons["Start fresh"].tap()
+        alert.buttons["Start fresh"].firstMatch.tap()
         XCTAssertTrue(cardMarker(app).waitForExistence(timeout: 8), "A new deck is dealt")
         XCTAssertTrue(link.waitForNonExistence(timeout: 3), "The caught-up screen gives way")
     }
