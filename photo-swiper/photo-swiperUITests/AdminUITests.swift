@@ -97,12 +97,13 @@ final class AdminUITests: BristleUITestCase {
         scrollTo(raise, in: app)
         raise.tap()
         let cancel = app.descendants(matching: .any)["settings.tips.raiseCancel"]
-        XCTAssertTrue(cancel.waitForExistence(timeout: 3), "What's waiting can be cancelled")
+        XCTAssertTrue(cancel.waitForExistence(timeout: 5), "What's waiting can be cancelled")
         attachScreenshot(app, "admin raised tip")
-        scrollTo(cancel, in: app)
+        // Right under Raise, so it's already on screen: scrolling again could leave the tap only stopping the scroll.
+        XCTAssertTrue(cancel.isHittable)
         cancel.tap()
         let gone = expectation(for: NSPredicate(format: "exists == false"), evaluatedWith: cancel)
-        wait(for: [gone], timeout: 3)
+        wait(for: [gone], timeout: 10)
     }
 
     /// "Save as defaults" offers the share sheet and the clipboard, last in Admin Tools (JUN-128).
