@@ -41,15 +41,16 @@ env:
 jobs:
   test:
     if: github.event.action != 'labeled' || github.event.label.name == 'run-ui-tests'
-    runs-on: macos-15
+    runs-on: xcode-27
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
 
-      - name: Select Xcode 16.4
-        run: sudo xcode-select -s /Applications/Xcode_16.4.app
+      - name: Select Xcode 27.2
+        # At least the swift-tools-version of every package (PostHog needs 6.2), or resolving fails.
+        run: sudo xcode-select -s /Applications/Xcode_27.2.app
 
       - name: Pick a simulator
         # The first available iPhone, so a runner image update doesn't break a hard-coded name.
@@ -63,10 +64,10 @@ jobs:
         uses: actions/cache@v4
         with:
           path: ${{ env.DERIVED_DATA }}
-          key: deriveddata-${{ runner.os }}-xcode16.4-${{ hashFiles('photo-swiper/photo-swiper.xcodeproj/project.pbxproj') }}-${{ hashFiles('photo-swiper/**/*.swift') }}
+          key: deriveddata-${{ runner.os }}-xcode27.2-${{ hashFiles('photo-swiper/photo-swiper.xcodeproj/project.pbxproj') }}-${{ hashFiles('photo-swiper/**/*.swift') }}
           restore-keys: |
-            deriveddata-${{ runner.os }}-xcode16.4-${{ hashFiles('photo-swiper/photo-swiper.xcodeproj/project.pbxproj') }}-
-            deriveddata-${{ runner.os }}-xcode16.4-
+            deriveddata-${{ runner.os }}-xcode27.2-${{ hashFiles('photo-swiper/photo-swiper.xcodeproj/project.pbxproj') }}-
+            deriveddata-${{ runner.os }}-xcode27.2-
 
       - name: Build for testing
         run: make build WARNINGS=1
@@ -107,7 +108,7 @@ jobs:
     # test job's. Skipped when ui-plan picks no UI tests.
     needs: ui-plan
     if: needs.ui-plan.outputs.mode != 'none'
-    runs-on: macos-15
+    runs-on: xcode-27
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
@@ -115,8 +116,8 @@ jobs:
       - name: Every UI test is in a shard
         run: scripts/check-ui-shards.sh
 
-      - name: Select Xcode 16.4
-        run: sudo xcode-select -s /Applications/Xcode_16.4.app
+      - name: Select Xcode 27.2
+        run: sudo xcode-select -s /Applications/Xcode_27.2.app
 
       - name: Pick a simulator
         run: |
@@ -128,10 +129,10 @@ jobs:
         uses: actions/cache@v4
         with:
           path: ${{ env.DERIVED_DATA }}
-          key: ui-deriveddata-${{ runner.os }}-xcode16.4-${{ hashFiles('photo-swiper/photo-swiper.xcodeproj/project.pbxproj') }}-${{ hashFiles('photo-swiper/**/*.swift') }}
+          key: ui-deriveddata-${{ runner.os }}-xcode27.2-${{ hashFiles('photo-swiper/photo-swiper.xcodeproj/project.pbxproj') }}-${{ hashFiles('photo-swiper/**/*.swift') }}
           restore-keys: |
-            ui-deriveddata-${{ runner.os }}-xcode16.4-${{ hashFiles('photo-swiper/photo-swiper.xcodeproj/project.pbxproj') }}-
-            ui-deriveddata-${{ runner.os }}-xcode16.4-
+            ui-deriveddata-${{ runner.os }}-xcode27.2-${{ hashFiles('photo-swiper/photo-swiper.xcodeproj/project.pbxproj') }}-
+            ui-deriveddata-${{ runner.os }}-xcode27.2-
 
       - name: Build for testing
         run: make build
@@ -147,7 +148,7 @@ jobs:
   ui-shard:
     needs: [ui-plan, ui-build]
     if: needs.ui-plan.outputs.mode != 'none'
-    runs-on: macos-15
+    runs-on: xcode-27
     timeout-minutes: 40
     strategy:
       # Every shard reports, even when another fails. Full: shards 1-4 of scripts/ui-shards.txt.
@@ -159,8 +160,8 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Select Xcode 16.4
-        run: sudo xcode-select -s /Applications/Xcode_16.4.app
+      - name: Select Xcode 27.2
+        run: sudo xcode-select -s /Applications/Xcode_27.2.app
 
       - name: Download the build
         uses: actions/download-artifact@v4

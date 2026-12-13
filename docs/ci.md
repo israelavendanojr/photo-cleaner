@@ -38,6 +38,7 @@ The full UI suite runs serially, as the scheme requires, split across four shard
 - **One retry.** A failed test runs once more (`-retry-tests-on-failure -test-iterations 2`). One that passes on its retry doesn't fail the shard, but the summary lists it as **flaky**: give it a ticket rather than ignoring it.
 - **Results.** Each shard writes a job summary (`scripts/ui-test-summary.sh`, from `xcrun xcresulttool`) with every failed test, its file:line and message, then the flaky ones. A failed shard also uploads its `.xcresult` as the artifact `ui-shard-N-xcresult` for a week.
 - **Required check.** Not yet. Once the shards have been green on `main` for a week, the owner makes them required in branch protection.
+- **Xcode.** The build, `ui-build` and shard jobs run on the `xcode-27` image with Xcode 27.2, the version used locally. CI's Xcode must support every package's `swift-tools-version` (PostHog needs 6.2): on Xcode 16.4 the build failed with "Could not resolve package dependencies". Change the runner, the `xcode-select` path and the cache keys together.
 - **macOS runners.** The free plan allows five macOS jobs at once: `test` and the four shards. `lint` and `ui-build` queue around them. `ui-plan` runs on Linux.
 
 To rerun a shard, or one test, locally:
