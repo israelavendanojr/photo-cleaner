@@ -66,9 +66,11 @@ help: ## List the targets
 check-dest:
 	@test -n "$(DEST)" || { echo "No simulator destination. Set DEST='platform=iOS Simulator,name=…'." >&2; exit 1; }
 
+# A failed package resolve prints its reason on the lines after the error, which the filter drops, so show them.
 build: check-dest ## Incremental build of the app and test targets; prints errors only (log: build/logs/build.log)
 	@mkdir -p $(LOGS)
-	@$(PIPEFAIL) $(XCB) build-for-testing 2>&1 | tee $(LOGS)/build.log | { grep -E "$(BUILD_FILTER)" || true; }
+	@$(PIPEFAIL) $(XCB) build-for-testing 2>&1 | tee $(LOGS)/build.log | { grep -E "$(BUILD_FILTER)" || true; } \
+		|| { grep -A8 "Could not resolve package dependencies" $(LOGS)/build.log | tail -n +2; exit 1; }
 
 test-unit: build ## Unit tests exactly as CI runs them (skips the three Mac-only tests)
 	@$(PIPEFAIL) $(XCB) test-without-building -only-testing:photo-swiperTests $(SKIP_CI) 2>&1 \
