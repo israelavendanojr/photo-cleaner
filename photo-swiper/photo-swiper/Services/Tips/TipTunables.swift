@@ -12,6 +12,9 @@ extension TipSettings {
 enum TipTunable: String, CaseIterable, Identifiable, Sendable, AdminTunable {
     case spacing
     case fullScreenCard
+    case pauseMilliseconds
+    case reminderGap
+    case reminderSpacing
 
     var id: Self { self }
 
@@ -19,14 +22,18 @@ enum TipTunable: String, CaseIterable, Identifiable, Sendable, AdminTunable {
         switch self {
         case .spacing: "Swipes between tips"
         case .fullScreenCard: "Full-screen tip on card no."
+        case .pauseMilliseconds: "Pause before a tip"
+        case .reminderGap: "Unused tip comes back after"
+        case .reminderSpacing: "Swipes between comebacks"
         }
     }
 
     /// Shown after the value.
     var unit: String {
         switch self {
-        case .spacing: "swipes"
+        case .spacing, .reminderGap, .reminderSpacing: "swipes"
         case .fullScreenCard: ""
+        case .pauseMilliseconds: "ms"
         }
     }
 
@@ -34,10 +41,18 @@ enum TipTunable: String, CaseIterable, Identifiable, Sendable, AdminTunable {
         switch self {
         case .spacing: 1...30
         case .fullScreenCard: 1...20
+        case .pauseMilliseconds: 0...5000
+        case .reminderGap, .reminderSpacing: 10...1000
         }
     }
 
-    var step: Int { 1 }
+    var step: Int {
+        switch self {
+        case .spacing, .fullScreenCard: 1
+        case .pauseMilliseconds: 250
+        case .reminderGap, .reminderSpacing: 10
+        }
+    }
 
     /// Where a saved override lives.
     var defaultsKey: String { "tips.\(rawValue)" }
@@ -46,6 +61,9 @@ enum TipTunable: String, CaseIterable, Identifiable, Sendable, AdminTunable {
         switch self {
         case .spacing: settings.spacing
         case .fullScreenCard: settings.fullScreenCard
+        case .pauseMilliseconds: settings.pauseMilliseconds
+        case .reminderGap: settings.reminderGap
+        case .reminderSpacing: settings.reminderSpacing
         }
     }
 
@@ -53,6 +71,9 @@ enum TipTunable: String, CaseIterable, Identifiable, Sendable, AdminTunable {
         switch self {
         case .spacing: settings.spacing = value
         case .fullScreenCard: settings.fullScreenCard = value
+        case .pauseMilliseconds: settings.pauseMilliseconds = value
+        case .reminderGap: settings.reminderGap = value
+        case .reminderSpacing: settings.reminderSpacing = value
         }
     }
 }

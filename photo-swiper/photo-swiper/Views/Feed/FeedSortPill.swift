@@ -43,6 +43,7 @@ struct FeedSortMenu: View {
                 return
             }
             Haptics.tabChange()
+            vm.tipSortPicked()
             withAnimation(DS.Motion.calm) { vm.sortFeed(by: sort) }
         }
     }

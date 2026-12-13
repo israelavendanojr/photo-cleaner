@@ -11,6 +11,9 @@ enum TipAnchor: Hashable, Sendable {
     case fullScreenControls
     case fullScreenMedia
     case fullScreenCompress
+    case sortPill
+    /// The top card's Share button.
+    case shareButton
 }
 
 extension TipTarget {
@@ -24,6 +27,8 @@ extension TipTarget {
         case .fullScreenControls: .fullScreenControls
         case .fullScreenMedia: .fullScreenMedia
         case .fullScreenCompress: .fullScreenCompress
+        case .sortPill: .sortPill
+        case .shareButton: .shareButton
         }
     }
 
@@ -35,7 +40,9 @@ extension TipTarget {
         case .cardBottom: (CGPoint(x: rect.midX, y: rect.maxY - rect.height * DS.Tip.cardBottomInset), true)
         case .fullScreenControls: (CGPoint(x: rect.midX, y: rect.minY), true)
         case .fullScreenMedia: (CGPoint(x: rect.midX, y: rect.midY), true)
-        case .binCounter, .feedPills, .topCategories, .fullScreenCompress: (CGPoint(x: rect.midX, y: rect.maxY), false)
+        case .shareButton: (CGPoint(x: rect.midX, y: rect.minY), true)
+        case .binCounter, .feedPills, .topCategories, .fullScreenCompress, .sortPill:
+            (CGPoint(x: rect.midX, y: rect.maxY), false)
         }
     }
 }
@@ -50,8 +57,18 @@ private struct TipAnchorKey: PreferenceKey {
 
 extension View {
     /// Marks this view as what tips about `anchor` point at, while `isActive`.
+    /// Adds to what's inside rather than replacing it, so a view can carry two anchors and a container's anchor
+    /// keeps its children's (the deck's, and a card's Share button).
     func tipAnchor(_ anchor: TipAnchor, isActive: Bool = true) -> some View {
-        anchorPreference(key: TipAnchorKey.self, value: .bounds) { isActive ? [anchor: $0] : [:] }
+        transformAnchorPreference(key: TipAnchorKey.self, value: .bounds) { anchors, bounds in
+            if isActive { anchors[anchor] = bounds }
+        }
+    }
+
+    /// Drops the tip anchors inside this view while `isHidden`: the cards behind the top one also have Share
+    /// buttons, and only the top card's may be pointed at.
+    func tipAnchorsHidden(_ isHidden: Bool) -> some View {
+        transformPreference(TipAnchorKey.self) { if isHidden { $0 = [:] } }
     }
 
     /// Draws the view model's current tip over this view, pointing at its anchor inside it. The tip never takes
