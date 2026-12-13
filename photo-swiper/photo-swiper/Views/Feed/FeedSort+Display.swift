@@ -8,6 +8,7 @@ extension FeedSort {
         case .newest: "Newest"
         case .oldest: "Oldest"
         case .largest: "Largest"
+        case .smallest: "Smallest"
         }
     }
 
@@ -18,6 +19,7 @@ extension FeedSort {
         case .newest: "newest first"
         case .oldest: "oldest first"
         case .largest: "largest first"
+        case .smallest: "smallest first"
         }
     }
 }
