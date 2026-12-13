@@ -25,7 +25,7 @@ struct FeedSortPill: View {
 
 /// The orders the feed can deal in, `FeedSort.allCases`, in a `FeedMenu`. Recommended always works; while
 /// the sort is locked the others open the paywall. While the index is still working through the library,
-/// Largest says so, since it can only sort what's been sized.
+/// Largest and Smallest say so, since they can only sort what's been sized.
 struct FeedSortMenu: View {
     @Environment(FeedViewModel.self) private var vm
     @Binding var isOpen: Bool
@@ -36,7 +36,7 @@ struct FeedSortMenu: View {
 
     private func option(_ sort: FeedSort) -> FeedMenuOption {
         FeedMenuOption(id: sort.rawValue, title: sort.title,
-                       subtitle: sort == .largest && vm.isSizingLibrary ? "Still sizing your library" : nil,
+                       subtitle: [.largest, .smallest].contains(sort) && vm.isSizingLibrary ? "Still sizing your library" : nil,
                        isCurrent: vm.feedSort == sort) {
             if sort != .recommended, vm.featureAccess(.feedSort) != .unlocked {
                 vm.requestUnlock(.feedSort)

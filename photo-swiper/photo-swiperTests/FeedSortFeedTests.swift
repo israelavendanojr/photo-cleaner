@@ -109,6 +109,23 @@ struct FeedSortFeedTests {
         #expect(vm.decisions.isEmpty, "Dropping decides nothing")
     }
 
+    @Test func smallestDealsTheSmallestFirst() async throws {
+        let builder = RecordingBuilder()
+        let vm = await started(builder)
+
+        vm.sortFeed(by: .smallest)
+        #expect(vm.feedSort == .smallest)
+        await vm.waitForPage()
+
+        let page = try #require(builder.pages.last)
+        #expect(builder.options.last?.sort == .smallest)
+        #expect(vm.currentCard?.id == page.cards.first?.id)
+        let sizes = upcoming(vm).prefix(page.cards.count).map(bytes)
+        #expect(page.cards.count >= 2)
+        #expect(sizes == sizes.sorted(), "Smallest first")
+        #expect(!sizes.contains(0), "Nothing unsized")
+    }
+
     @Test func aSortKeepsTheFocusAndAFocusKeepsTheSort() async throws {
         let builder = RecordingBuilder()
         let vm = await started(builder)

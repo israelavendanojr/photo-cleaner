@@ -15,6 +15,9 @@ enum FeedSort: String, CaseIterable, Identifiable, Sendable {
     case oldest
     /// Total storage, biggest first. A Live Photo's video and an edited render count (`FileSizeReader`).
     case largest
+    /// Total storage, smallest first: the quick, low-stakes ones. Leaves out what hasn't been sized yet,
+    /// which reads 0 bytes and would otherwise crowd the front.
+    case smallest
 
     var id: Self { self }
 
@@ -38,22 +41,27 @@ enum FeedSort: String, CaseIterable, Identifiable, Sendable {
         }
     }
 
-    /// Whether something with `key` shows under this sort. Newest and Oldest leave out what has no date;
-    /// Recommended and Largest show it.
+    /// Whether something with `key` shows under this sort. Newest and Oldest leave out what has no date,
+    /// and Smallest what has no size yet; Recommended and Largest show everything.
     func includes(_ key: Key) -> Bool {
         switch self {
         case .recommended, .largest: true
         case .newest: key.newest != nil
         case .oldest: key.oldest != nil
+        case .smallest: key.bytes > 0
         }
     }
 
-    /// Whether `a` comes before `b`. Largest breaks ties newer first, then by ID; the dates by ID.
+    /// Whether `a` comes before `b`. Largest and Smallest break ties newer first, then by ID; the dates by ID.
     /// Recommended has no order of its own here, so only IDs count.
     func precedes(_ a: Key, _ b: Key) -> Bool {
         switch self {
         case .largest:
             if a.bytes != b.bytes { return a.bytes > b.bytes }
+            let (x, y) = (a.newest ?? .distantPast, b.newest ?? .distantPast)
+            if x != y { return x > y }
+        case .smallest:
+            if a.bytes != b.bytes { return a.bytes < b.bytes }
             let (x, y) = (a.newest ?? .distantPast, b.newest ?? .distantPast)
             if x != y { return x > y }
         case .newest:

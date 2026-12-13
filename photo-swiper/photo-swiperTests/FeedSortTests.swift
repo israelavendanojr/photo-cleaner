@@ -37,6 +37,24 @@ struct FeedSortTests {
         #expect(planner().plan(pool, sort: .largest, now: now) == [.single("b"), .single("new"), .single("old")])
     }
 
+    @Test func smallestPutsTheSmallestFirst() {
+        let pool = [item("a", mb: 5), item("b", mb: 900), item("c", mb: 0.4)]
+        #expect(planner().plan(pool, sort: .smallest, now: now) == [.single("c"), .single("a"), .single("b")])
+    }
+
+    @Test func smallestBreaksTiesNewerFirstThenByID() {
+        let pool = [item("old", mb: 5, daysOld: 10), item("new", mb: 5, daysOld: 1), item("b", mb: 5, daysOld: 1)]
+        #expect(planner().plan(pool, sort: .smallest, now: now) == [.single("b"), .single("new"), .single("old")])
+    }
+
+    /// Something not sized yet reads 0 bytes. Under Smallest it would crowd the front, so it's left out;
+    /// Largest still shows it, at the back.
+    @Test func smallestLeavesOutWhatHasNoSizeYet() {
+        let pool = [item("unsized", mb: 0), item("a", mb: 3)]
+        #expect(planner().plan(pool, sort: .smallest, now: now) == [.single("a")])
+        #expect(planner().plan(pool, sort: .largest, now: now) == [.single("a"), .single("unsized")])
+    }
+
     @Test func newestAndOldestOrderByDateTakenWithTiesByID() {
         let pool = [item("mid", daysOld: 5), item("b", daysOld: 1), item("a", daysOld: 1), item("old", daysOld: 300)]
         #expect(planner().plan(pool, sort: .newest, now: now) == [.single("a"), .single("b"), .single("mid"), .single("old")])
@@ -122,6 +140,7 @@ struct FeedSortTests {
         let cards = [photo("a", mb: 1, daysOld: 3), photo("b", mb: 9, daysOld: 9), photo("c", mb: 5, daysOld: 1)]
         #expect(FeedSort.recommended.ordered(cards) == cards)
         #expect(FeedSort.largest.ordered(cards).map(\.id) == ["item-b", "item-c", "item-a"])
+        #expect(FeedSort.smallest.ordered(cards).map(\.id) == ["item-a", "item-c", "item-b"])
         #expect(FeedSort.newest.ordered(cards).map(\.id) == ["item-c", "item-a", "item-b"])
         #expect(FeedSort.oldest.ordered(cards).map(\.id) == ["item-b", "item-a", "item-c"])
     }
