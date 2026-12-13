@@ -563,13 +563,14 @@ struct TipsTests {
 
     @Test func theShareTipWaitsFor30SwipesOnACardWithShare() {
         let settings = TipSettings(fullScreenCard: 99)
-        #expect(pick(.card(.photo, canShare: true), TipHistory(swipeCount: 29), settings: settings) == nil)
-        #expect(pick(.card(.video, canShare: true), TipHistory(swipeCount: 30), settings: settings)?.tip == .share)
-        #expect(pick(.card(.photo), TipHistory(swipeCount: 30), settings: settings) == nil, "No Share button")
-        #expect(pick(.card(.photo, canShare: true), TipHistory(swipeCount: 30), settings: settings,
-                     access: [.sharing: .off]) == nil)
-        #expect(pick(.card(.photo, canShare: true), TipHistory(swipeCount: 30), settings: settings,
-                     access: [.sharing: .locked])?.access == .locked)
+        // The filter and sort tip is due from swipe 20 and would go first.
+        let at29 = TipHistory(retired: [.filterSort], swipeCount: 29)
+        let at30 = TipHistory(retired: [.filterSort], swipeCount: 30)
+        #expect(pick(.card(.photo, canShare: true), at29, settings: settings) == nil)
+        #expect(pick(.card(.video, canShare: true), at30, settings: settings)?.tip == .share)
+        #expect(pick(.card(.photo), at30, settings: settings) == nil, "No Share button")
+        #expect(pick(.card(.photo, canShare: true), at30, settings: settings, access: [.sharing: .off]) == nil)
+        #expect(pick(.card(.photo, canShare: true), at30, settings: settings, access: [.sharing: .locked])?.access == .locked)
         #expect(TipCopy.text(for: .share, access: .locked) == TipCopy.text(for: .share), "Describes, never sells")
         #expect(FeatureTip.share.target == .shareButton)
     }
@@ -580,7 +581,7 @@ struct TipsTests {
                                                reminderSpacing: 200)
 
     @Test func anUnusedTipComesBackOnceAfterTheGap() {
-        var history = TipHistory(retired: [.fullScreen], swipeCount: 149, lastTipAt: 0, shownAt: [.fullScreen: 0])
+        var history = TipHistory(retired: [.fullScreen, .filterSort], swipeCount: 149, lastTipAt: 0, shownAt: [.fullScreen: 0])
         #expect(pick(.card(.photo), history, settings: Self.reminders) == nil, "Too soon")
         history.swipeCount = 150
         #expect(pick(.card(.photo), history, settings: Self.reminders)?.tip == .fullScreen)
@@ -590,18 +591,18 @@ struct TipsTests {
     }
 
     @Test func aUsedTipNeverComesBack() {
-        let history = TipHistory(retired: [.fullScreen], used: [.fullScreen], swipeCount: 5000, lastTipAt: 0,
+        let history = TipHistory(retired: [.fullScreen, .filterSort], used: [.fullScreen], swipeCount: 5000, lastTipAt: 0,
                                  shownAt: [.fullScreen: 0])
         #expect(pick(.card(.photo), history, settings: Self.reminders) == nil)
     }
 
     @Test func aTipShownBeforeShownAtWasKeptNeverComesBack() {
-        let history = TipHistory(retired: [.fullScreen], swipeCount: 5000, lastTipAt: 0)
+        let history = TipHistory(retired: [.fullScreen, .filterSort], swipeCount: 5000, lastTipAt: 0)
         #expect(pick(.card(.photo), history, settings: Self.reminders) == nil)
     }
 
     @Test func comebacksAreSpacedApart() {
-        var history = TipHistory(retired: [.fullScreen, .bin], swipeCount: 300, lastTipAt: 0,
+        var history = TipHistory(retired: [.fullScreen, .bin, .filterSort], swipeCount: 300, lastTipAt: 0,
                                  shownAt: [.fullScreen: 0, .bin: 0], reminded: [.bin], lastReminderAt: 150)
         #expect(pick(.card(.photo), history, settings: Self.reminders) == nil, "150 swipes since the bin came back")
         history.swipeCount = 350
@@ -762,4 +763,3 @@ private final class ManualPause {
         waiting = []
     }
 }
-
