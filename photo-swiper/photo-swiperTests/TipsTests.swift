@@ -447,6 +447,74 @@ struct TipsTests {
         #expect(vm.tips.history.retired.contains(.similarShots))
     }
 
+    // MARK: Raised from Admin Tools (JUN-191)
+
+    @Test func aRaisedTipSkipsSpacingTheSwipeWaitsAndRetirement() {
+        let tooSoon = TipHistory(retired: [.fullScreen, .filterSort], swipeCount: 1, lastTipAt: 1)
+        #expect(pick(.card(.photo), tooSoon) == nil, "Unraised, nothing shows")
+        let raised = { (tip: FeatureTip) in
+            TipScheduler.tip(for: .card(.photo), history: tooSoon, settings: TipSettings(), raised: tip, access: Self.access())?.tip
+        }
+        #expect(raised(.fullScreen) == .fullScreen, "Before its card, retired, and inside the spacing")
+        #expect(raised(.filterSort) == .filterSort, "Before swipe 20")
+    }
+
+    @Test func aRaisedTipWinsOverAHigherPriorityOne() {
+        let history = TipHistory(swipeCount: 30)
+        #expect(pick(.card(.photo), history)?.tip == .fullScreen)
+        let raised = TipScheduler.tip(for: .card(.photo), history: history, settings: TipSettings(), raised: .filterSort,
+                                      access: Self.access())
+        #expect(raised?.tip == .filterSort)
+    }
+
+    @Test func aRaisedTipWaitsForItsOwnMoment() {
+        let tips = TipCoordinator(defaults: freshDefaults(), isEnabled: true)
+        tips.raise(.topCategories)
+        #expect(tips.consider(.card(.photo), settings: TipSettings(), access: Self.access()) == nil)
+        #expect(tips.consider(.deleted, settings: TipSettings(), access: Self.access()) == .bin, "Other moments carry on")
+        tips.dismiss()
+        #expect(tips.raised == .topCategories, "Still waiting")
+        #expect(tips.consider(.library, settings: TipSettings(), access: Self.access()) == .topCategories)
+    }
+
+    @Test func aRaisedTipNeverShowsForAnOffFeature() {
+        let off = Self.access([.topCategories: .off])
+        #expect(!TipScheduler.isAvailable(.topCategories, access: off))
+        #expect(TipScheduler.isAvailable(.fullScreen, access: off), "A tip about no feature always can")
+        #expect(TipScheduler.isAvailable(.groupedSet, access: Self.access([.duplicates: .off])), "Batches still on")
+        #expect(TipScheduler.tip(for: .library, history: TipHistory(), settings: TipSettings(), raised: .topCategories,
+                                 access: off) == nil)
+    }
+
+    @Test func showingARaisedTipRetiresItAndClearsTheQueue() throws {
+        let tips = TipCoordinator(defaults: freshDefaults(), isEnabled: true)
+        tips.raise(.bin)
+        #expect(tips.consider(.deleted, settings: TipSettings(), access: Self.access()) == .bin)
+        #expect(tips.raised == .bin, "Only picked: a touch before it's drawn mustn't lose it")
+        #expect(tips.displayed(try #require(tips.showing)))
+        #expect(tips.raised == nil)
+        #expect(tips.history.retired.contains(.bin))
+        #expect(tips.history.lastTipAt == tips.history.swipeCount, "The spacing restarts")
+    }
+
+    @Test func aSecondRaiseReplacesTheFirst() {
+        let tips = TipCoordinator(defaults: freshDefaults(), isEnabled: true)
+        tips.raise(.bin)
+        tips.raise(.similarShots)
+        #expect(tips.raised == .similarShots)
+        tips.cancelRaise()
+        #expect(tips.raised == nil)
+    }
+
+    @Test func adminToolsRaiseAndCancelThroughTheController() {
+        let vm = FeedViewModel(library: FakeLibrary(), builder: MockFeedBuilder(), entitlements: TestEntitlements(),
+                               defaults: freshDefaults())
+        #expect(vm.admin.raiseTip(.fullScreen))
+        #expect(vm.tips.raised == .fullScreen)
+        vm.admin.cancelRaisedTip()
+        #expect(vm.tips.raised == nil)
+    }
+
     // MARK: Saved history
 
     @Test func historyFromAnotherBuildStillReads() throws {
