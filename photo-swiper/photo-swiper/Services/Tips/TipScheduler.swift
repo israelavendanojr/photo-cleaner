@@ -93,16 +93,29 @@ enum TipScheduler {
 
     /// The tip `moment` shows, or nil. One that's retired, off for the plan, or (unless it skips spacing)
     /// too soon after the last tip, doesn't show. When several could, the highest priority wins.
+    ///
+    /// `raised` is a tip Admin Tools asked for (JUN-191). When this moment can show it, it wins, whether or not
+    /// it's retired, inside the spacing, or before its swipe wait, so it can be checked on demand. It still
+    /// needs its own moment and a feature that's on.
     static func tip(
         for moment: TipMoment,
         history: TipHistory,
         settings: TipSettings,
+        raised: FeatureTip? = nil,
         access: (TierFeature) -> FeatureAccess
     ) -> Pick? {
+        let picks = candidates(for: moment, history: history, settings: settings, raised: raised, access: access)
+        if let raised, let pick = picks.first(where: { $0.tip == raised }) { return pick }
         let spaced = history.lastTipAt.map { history.swipeCount - $0 >= settings.spacing } ?? true
-        return candidates(for: moment, history: history, settings: settings, access: access)
+        return picks
             .filter { !history.retired.contains($0.tip) && ($0.tip.skipsSpacing || spaced) }
             .min { ($0.tip.priority, order($0.tip)) < ($1.tip.priority, order($1.tip)) }
+    }
+
+    /// Whether `tip` can show at all on this plan: false when every feature it's about is off. Admin Tools
+    /// checks it before raising a tip, so one that could never show isn't left waiting.
+    static func isAvailable(_ tip: FeatureTip, access: (TierFeature) -> FeatureAccess) -> Bool {
+        tip.features.isEmpty || tip.features.contains { access($0).isVisible }
     }
 
     /// Every tip the moment is about, with how its feature stands. Off features are left out.
@@ -110,6 +123,7 @@ enum TipScheduler {
         for moment: TipMoment,
         history: TipHistory,
         settings: TipSettings,
+        raised: FeatureTip?,
         access: (TierFeature) -> FeatureAccess
     ) -> [Pick] {
         func pick(_ tip: FeatureTip, _ feature: TierFeature?) -> Pick? {
@@ -119,9 +133,11 @@ enum TipScheduler {
         switch moment {
         case .card(.photo), .card(.video):
             var picks: [Pick?] = []
-            // The Nth card of the deck is N - 1 swipes in.
-            if history.swipeCount >= settings.fullScreenCard - 1 { picks.append(pick(.fullScreen, nil)) }
-            if history.swipeCount >= TipSettings.filterSortSwipe { picks.append(filterSort(access)) }
+            // The Nth card of the deck is N - 1 swipes in. A raised tip doesn't wait.
+            if history.swipeCount >= settings.fullScreenCard - 1 || raised == .fullScreen {
+                picks.append(pick(.fullScreen, nil))
+            }
+            if history.swipeCount >= TipSettings.filterSortSwipe || raised == .filterSort { picks.append(filterSort(access)) }
             return picks.compactMap { $0 }
         case .card(.similar):
             return [pick(.similarShots, .similarShots)].compactMap { $0 }

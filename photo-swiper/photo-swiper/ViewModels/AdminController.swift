@@ -274,6 +274,20 @@ final class AdminController {
         vm.tips.resetAll()
     }
 
+    /// Shows `tip` at its next moment, ignoring spacing, its swipe wait and whether it was seen (JUN-191).
+    /// False, with nothing queued, when its feature is off for the plan, since it could never show.
+    @discardableResult
+    func raiseTip(_ tip: FeatureTip) -> Bool {
+        guard TipScheduler.isAvailable(tip, access: vm.featureAccess) else { return false }
+        vm.tips.raise(tip)
+        return true
+    }
+
+    /// The raised tip stops waiting.
+    func cancelRaisedTip() {
+        vm.tips.cancelRaise()
+    }
+
     // MARK: Feature availability
 
     /// Changes what one plan gets of a feature. The next page follows it; `adminRebuildDeck()` applies it now.

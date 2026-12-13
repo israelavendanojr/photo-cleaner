@@ -36,6 +36,9 @@ final class TipCoordinator {
     /// cover, and that cover coming up doesn't drop it.
     private var showingInside: TipCover?
     private(set) var history: TipHistory
+    /// A tip Admin Tools raised (JUN-191), waiting for its next moment. It shows then whatever the spacing, its
+    /// swipe wait, or whether it was seen. Kept in memory only, one at a time: a new raise replaces it.
+    private(set) var raised: FeatureTip?
     /// False turns tips off altogether: debug's `-tips NO`, which UI tests pass so tips never land on them.
     let isEnabled: Bool
     private var covers: Set<TipCover> = []
@@ -83,7 +86,8 @@ final class TipCoordinator {
     func consider(_ moment: TipMoment, settings: TipSettings, access: (TierFeature) -> FeatureAccess,
                   inside: TipCover? = nil) -> FeatureTip? {
         guard isEnabled, covers.subtracting([inside].compactMap { $0 }).isEmpty, showing == nil,
-              let pick = TipScheduler.tip(for: moment, history: history, settings: settings, access: access) else {
+              let pick = TipScheduler.tip(for: moment, history: history, settings: settings, raised: raised,
+                                          access: access) else {
             return nil
         }
         showing = pick
@@ -98,6 +102,7 @@ final class TipCoordinator {
     func displayed(_ pick: TipScheduler.Pick) -> Bool {
         guard showing == pick, !isDisplayed else { return false }
         isDisplayed = true
+        if pick.tip == raised { raised = nil }
         history.retired.insert(pick.tip)
         history.lastTipAt = history.swipeCount
         save()
@@ -127,6 +132,16 @@ final class TipCoordinator {
     func dismiss() -> FeatureTip? {
         defer { clear() }
         return isDisplayed ? showing?.tip : nil
+    }
+
+    /// Admin Tools' Raise (JUN-191): `tip` shows at its next moment, replacing any tip raised before.
+    func raise(_ tip: FeatureTip) {
+        raised = tip
+    }
+
+    /// Admin Tools' cancel: the raised tip stops waiting.
+    func cancelRaise() {
+        raised = nil
     }
 
     /// Settings' "Replay tutorial" (JUN-168 PR C): every tip can show again.

@@ -43,6 +43,19 @@ enum FeatureTip: String, CaseIterable, Codable, Sendable {
         }
     }
 
+    /// The features the tip is about. It can show while any of them is on; empty means it's about something
+    /// every plan has. Matches what `TipScheduler` offers each moment.
+    var features: [TierFeature] {
+        switch self {
+        case .fullScreen, .bin, .livePhoto, .fullScreenSwipe: []
+        case .similarShots: [.similarShots]
+        case .groupedSet: [.duplicates, .screenshotBatches]
+        case .videoEdit: [.videoTrimmer, .videoCompression]
+        case .filterSort: [.feedFilters, .feedSort]
+        case .topCategories: [.topCategories]
+        }
+    }
+
     /// Where the tip points.
     var target: TipTarget {
         switch self {
@@ -96,6 +109,21 @@ enum TipAccess: Equatable, Sendable {
 
 /// The tips' words, together so they're easy to change. One or two short lines each.
 enum TipCopy {
+    /// A short name for each tip, for Admin Tools' tip picker (JUN-191). Users never see it.
+    static func name(for tip: FeatureTip) -> String {
+        switch tip {
+        case .fullScreen: "Full screen"
+        case .similarShots: "Similar shots"
+        case .groupedSet: "Grouped set"
+        case .bin: "Bin"
+        case .videoEdit: "Video trim and compress"
+        case .livePhoto: "Live Photo"
+        case .fullScreenSwipe: "Swipe in full screen"
+        case .filterSort: "Filter and sort"
+        case .topCategories: "Top Categories"
+        }
+    }
+
     /// `features` are the tip's features that are on for the plan, where a tip covers more than one (a video's
     /// trim and compression, a Live Photo's flatten): a feature that's off isn't mentioned.
     static func text(for tip: FeatureTip, access: TipAccess = .unlocked, features: Set<TierFeature>? = nil) -> String {
