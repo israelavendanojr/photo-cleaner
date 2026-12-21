@@ -11,16 +11,19 @@ make test-unit      # unit tests with CI's skips
 make test-ui-affected  # only the UI tests your diff needs (scripts/ui-test-map.txt), and why. Optional: see Rules
 make test-ui ONLY=PaywallUITests[/testName],…   # named UI test classes or tests
 make test-ui        # the full UI suite, serially (~40 min). Only when the owner asks
+make lint           # SwiftFormat (lint mode) and SwiftLint on the Swift files you changed
 make format         # SwiftFormat on the files you changed
+make import-defaults FILE=path   # check an Admin Tools export and make it ShippedDefaults.json (clipboard if no FILE)
 make                # every target
 ```
 
 - Run `xcodebuild` and the build and test targets **outside the Bash sandbox**. Inside it, codesigning silently doesn't run and tests fail to launch.
+- Build with **Xcode 27.2**, the version CI uses. PostHog needs swift-tools 6.2. An older Xcode fails with "Could not resolve package dependencies" (`docs/ci.md` → Xcode).
 - The simulator is the first available iPhone (`scripts/sim-destination.sh`). Override with `DEST='platform=iOS Simulator,name=iPhone 16'`.
 - After opening a PR, move on; run the `ci-results` skill at the end of a session or stack to read CI and fix the PR that broke (`docs/agent-workflow.md` → The loop).
 - `docs/agent-workflow.md` covers skills, hooks (and turning them off), worktrees and when to plan. `docs/ci.md` covers CI and the raw `xcodebuild` forms. XcodeBuildMCP (`.mcp.json`) can also build, launch and screenshot.
 
-**Mock launch arguments** (Debug only; the full list is on `launch()` in `photo_swiperApp.swift`): `-mockLibrary YES`, `-startAt similar|batch|duplicates|video|pending|outOfSwipes|caughtUp|onboarding`, `-resetProgress YES`, `-resetOnboarding YES`, `-unlocked YES|NO`, `-mockProgress YES`, `-swipesLeft N`, `-refillSoon YES`, `-freeBinMB N`, `-toastSeconds N` (how long the trim toast and share notice stay up; 4 s otherwise), `-tips NO` (first-time tips off; the UI test `launch` helper passes it unless a test sets `-tips`), `-resetTips YES`, `-resetTunables YES` (Developer mode's overrides and the saved appearance back to their defaults; every UI test launch passes it), `-resetTrials YES` (forgets the free tries of locked features spent today).
+**Mock launch arguments** (Debug only; the full list is on `launch()` in `photo_swiperApp.swift`): `-mockLibrary YES`, `-startAt first|similar|batch|duplicates|video|pending|outOfSwipes|caughtUp|onboarding`, `-limitedAccess YES` (the mock library acts as limited access), `-mockHistory YES` (about ten weeks of made-up deletes for the Library dashboard), `-showLibrary YES`, `-showPile YES`, `-showSettings YES` (open on that tab or screen), `-simulateComplete YES` (shows 100% reviewed and replays the confetti, nothing saved), `-restoreFails YES` (the mock restore purchase fails), `-resetUpsell YES` (the delete upsell can show again), `-resetDevMode YES` (Developer mode back on, so the Admin tab shows), `-resetProgress YES`, `-resetOnboarding YES`, `-unlocked YES|NO`, `-mockProgress YES`, `-swipesLeft N`, `-refillSoon YES`, `-freeBinMB N`, `-toastSeconds N` (how long the trim toast and share notice stay up; 4 s otherwise), `-tips NO` (first-time tips off; the UI test `launch` helper passes it unless a test sets `-tips`), `-resetTips YES`, `-resetTunables YES` (Developer mode's overrides and the saved appearance back to their defaults; every UI test launch passes it), `-resetTrials YES` (forgets the free tries of locked features spent today).
 
 ## Rules
 
